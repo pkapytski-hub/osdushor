@@ -300,6 +300,10 @@ export interface Tournament {
   matches?: number;
   played?: number;
   winner?: string | null;
+  /** Схема конструктора: round_robin, bracket, groups_bracket … Пусто у турниров прежних форматов. */
+  scheme_id?: string | null;
+  /** Короткое название схемы: «Группы + сетка». */
+  scheme_title?: string | null;
 }
 
 export interface TournamentParticipant {
@@ -407,6 +411,45 @@ export interface TournamentDetail {
   champion: TournamentParticipant | null;
   match_count: number;
   played_count: number;
+  /** Этапы турнира конструктора; у турниров прежних форматов пусто. */
+  stages?: ConstructorStage[];
+  /** Итоговые места турнира конструктора: появляются, когда схема доиграна. */
+  places?: TournamentPlaceRow[];
+}
+
+/** Группа или финал этапа турнира конструктора. */
+export interface ConstructorStageGroup {
+  group_no: number;
+  title: string;
+  /** Таблица группы; у финала пустая — места разыгрывает сетка. */
+  standings: TournamentStanding[];
+  matches: TournamentMatch[];
+  /** Круги сетки финала; у групп пусто. */
+  rounds: TournamentPlayoffRound[];
+  player_count: number;
+  best_of: number;
+  sets_to_win: number;
+}
+
+/** Этап турнира конструктора: групповой круг или сетка. */
+export interface ConstructorStage {
+  no: number;
+  kind: "groups" | "bracket";
+  title: string;
+  match_count: number;
+  played_count: number;
+  groups: ConstructorStageGroup[];
+}
+
+/** Итоговое место турнира конструктора. */
+export interface TournamentPlaceRow {
+  athlete_id: string;
+  full_name: string;
+  place: number;
+  wins: number;
+  losses: number;
+  /** Откуда место: «Группа А», «Финал А», «Сетка». */
+  note: string;
 }
 
 export interface RatingResponse {

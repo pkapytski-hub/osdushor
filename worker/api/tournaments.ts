@@ -23,6 +23,18 @@ import {
   type MatchInput,
   type ParticipantInput,
 } from "../lib/tournament";
+import {
+  bracketRounds,
+  computePlaces as computeStagePlaces,
+  draftFinished,
+  participantName,
+  stageGroupTitle,
+  stageTables,
+  type CompetitionDraft,
+  type StageMatch,
+} from "../lib/stages";
+import { loadCompetition } from "../lib/stages-db";
+import { schemeById } from "../lib/schemes";
 
 export const TOURNAMENT_FORMATS = ["round_robin", "groups_playoff", "olympic"] as const;
 export type TournamentFormat = (typeof TOURNAMENT_FORMATS)[number];
@@ -1190,9 +1202,17 @@ export async function listTournaments(env: Env, url: URL): Promise<Response> {
   const { results } = await env.DB.prepare(
     `SELECT t.*,
        (SELECT COUNT(*) FROM tournament_participants p WHERE p.tournament_id = t.id) AS participants,
-       (SELECT COUNT(*) FROM tournament_matches m WHERE m.tournament_id = t.id) AS matches,
-       (SELECT a.full_name FROM tournament_participants p JOIN athletes a ON a.id = p.athlete_id
-        WHERE p.tournament_id = t.id AND p.place = 1 LIMIT 1) AS winner
+       (SELECT COUNT(*) FROM tournament_matches m WHERE m.tournament_id = t.id)
+         + (SELECT COUNT(*) FROM tournament_stage_matches m
+              JOIN tournament_stages s ON s.id = m.stage_id
+             WHERE s.tournament_id = t.id) AS matches,
+       COALESCE(
+         (SELECT a.full_name FROM tournament_participants p JOIN athletes a ON a.id = p.athlete_id
+          WHERE p.tournament_id = t.id AND p.place = 1 LIMIT 1),
+         (SELECT a.full_name FROM tournament_places p JOIN athletes a ON a.id = p.athlete_id
+          WHERE p.tournament_id = t.id AND p.place = 1 LIMIT 1)
+       ) AS winner,
+       (SELECT COUNT(*) FROM tournament_places p WHERE p.tournament_id = t.id) AS stage_places
      FROM tournaments t WHERE ${where.join(" AND ")}
      ORDER BY t.held_on DESC LIMIT 500`,
   )
@@ -1202,19 +1222,178 @@ export async function listTournaments(env: Env, url: URL): Promise<Response> {
     "SELECT DISTINCT substr(held_on, 1, 4) AS year FROM tournaments WHERE is_published = 1 ORDER BY year DESC",
   ).all<{ year: string }>();
   return ok({
-    items: (results ?? []).map((row) => ({
-      ...mapTournament(row),
-      participants: Number(row.participants ?? 0),
-      matches: Number(row.matches ?? 0),
-      winner: row.winner ? String(row.winner) : null,
-      is_published: true,
-      is_finished: Boolean(row.is_finished),
-    })),
+    items: (results ?? []).map((row) => {
+      const schemeId = row.scheme_id == null ? "" : String(row.scheme_id);
+      const participants = Number(row.participants ?? 0);
+      // У турнира конструктора итог — записанные места: панель пишет их, когда
+      // схема доиграна, и отдельного флага «завершён» там нет.
+      const finishedByPlaces =
+        schemeId !== "" && Number(row.stage_places ?? 0) > 0 && Number(row.stage_places ?? 0) === participants;
+      return {
+        ...mapTournament(row),
+        scheme_id: schemeId || null,
+        scheme_title: schemeId ? schemeById(schemeId)?.short ?? null : null,
+        participants,
+        matches: Number(row.matches ?? 0),
+        winner: row.winner ? String(row.winner) : null,
+        is_published: true,
+        is_finished: Boolean(row.is_finished) || finishedByPlaces,
+      };
+    }),
     years: (years.results ?? []).map((row) => row.year),
   });
 }
 
+/**
+ * Встреча этапа в том же виде, в каком страница турнира показывает встречи
+ * прежних форматов: имена, счёт по партиям и победитель уже посчитаны.
+ */
+function stageMatchView(draft: CompetitionDraft, kind: "groups" | "bracket", match: StageMatch) {
+  const winnerId =
+    match.score_a === null || match.score_b === null
+      ? null
+      : match.score_a > match.score_b
+        ? match.player_a
+        : match.player_b;
+  return {
+    id: match.id,
+    stage: kind === "bracket" ? "playoff" : "group",
+    group_no: match.group_no,
+    round: match.round,
+    slot: match.slot,
+    place_from: match.place_from,
+    place_to: match.place_to,
+    number: null,
+    player_a: match.player_a,
+    player_b: match.player_b,
+    player_a_name: participantName(draft, match.player_a),
+    player_b_name: participantName(draft, match.player_b),
+    score_a: match.score_a,
+    score_b: match.score_b,
+    tech_loss_a: false,
+    tech_loss_b: false,
+    winner_id: winnerId,
+  };
+}
+
+/**
+ * Публичный вид турнира конструктора: этапы по порядку, в каждом — группы
+ * с таблицами и встречами или финалы со сеткой. Итоговые места считаются тем
+ * же движком, что и в панели, и появляются, только когда схема доиграна.
+ */
+async function constructorTournamentView(env: Env, id: string, row: Record<string, unknown>) {
+  const record = await loadCompetition(env, id);
+  if (!record) return null;
+  const { draft } = record;
+  const bestOf = [3, 5, 7].includes(record.tournament.best_of) ? record.tournament.best_of : 5;
+  const win = setsToWin(bestOf);
+  const scheme = schemeById(draft.scheme_id);
+  const finished = draftFinished(draft);
+  const places = finished ? computeStagePlaces(draft) : [];
+  const placeById = new Map(places.map((place) => [place.athlete_id, place]));
+
+  const stages = draft.stages.map((stage) => {
+    const tables = stage.kind === "groups" ? stageTables(stage) : [];
+    const groupNumbers =
+      stage.kind === "groups"
+        ? tables.map((table) => table.no)
+        : [...new Set(stage.entries.map((entry) => entry.group_no).filter((no): no is number => no != null))].sort(
+            (a, b) => a - b,
+          );
+    const groups = groupNumbers.map((groupNo) => {
+      const table = tables.find((item) => item.no === groupNo);
+      const matches = stage.matches
+        .filter((match) => match.group_no === groupNo)
+        .map((match) => stageMatchView(draft, stage.kind, match));
+      return {
+        group_no: groupNo,
+        title: table?.title ?? stageGroupTitle(stage, groupNo),
+        standings: (table?.rows ?? []).map((standing) => ({ ...standing, rating_after: null })),
+        matches,
+        rounds:
+          stage.kind === "bracket"
+            ? bracketRounds(stage, groupNo).map((round) => ({
+                round: round.round,
+                place_from: round.place_from,
+                place_to: round.place_to,
+                label: round.label,
+                matches: round.matches.map((match) => stageMatchView(draft, "bracket", match)),
+                best_of: bestOf,
+                sets_to_win: win,
+              }))
+            : [],
+        player_count: stage.entries.filter((entry) => entry.group_no === groupNo).length,
+        best_of: bestOf,
+        sets_to_win: win,
+      };
+    });
+    return {
+      no: stage.no,
+      kind: stage.kind,
+      title: stage.title,
+      match_count: stage.matches.length,
+      played_count: stage.matches.filter((match) => match.score_a !== null && match.score_b !== null).length,
+      groups,
+    };
+  });
+
+  const participants = (draft.stages[0]?.entries ?? [])
+    .map((entry) => {
+      const place = placeById.get(entry.athlete_id);
+      return {
+        athlete_id: entry.athlete_id,
+        full_name: entry.full_name,
+        birth_year: null,
+        league: null,
+        group_no: entry.group_no,
+        seed: entry.seed,
+        rating_before: entry.rating,
+        rating_after: null,
+        place: place?.place ?? null,
+        wins: place?.wins ?? 0,
+        losses: place?.losses ?? 0,
+      };
+    })
+    .sort((a, b) => (a.place ?? 999) - (b.place ?? 999) || a.seed - b.seed);
+
+  return {
+    tournament: {
+      ...mapTournament(row),
+      is_published: true,
+      is_finished: finished,
+      scheme_id: draft.scheme_id,
+      scheme_title: scheme?.title ?? null,
+    },
+    participants,
+    // Лиги и старый плей-офф — понятия прежних форматов: у конструктора их нет.
+    leagues: [],
+    groups: [],
+    playoff: [],
+    group_done: false,
+    can_playoff: false,
+    can_finalize: false,
+    champion: null,
+    match_count: stages.reduce((sum, stage) => sum + stage.match_count, 0),
+    played_count: stages.reduce((sum, stage) => sum + stage.played_count, 0),
+    stages,
+    places,
+  };
+}
+
 export async function getTournament(env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT * FROM tournaments WHERE id = ?")
+    .bind(id)
+    .first<Record<string, unknown>>();
+  if (!row || Number(row.is_published ?? 0) !== 1) {
+    return fail(404, "not_found", "Турнир не найден или ещё не опубликован.");
+  }
+  // Турнир конструктора собирается из этапов: его встречи лежат в
+  // tournament_stage_matches, а не в прежних tournament_matches.
+  const schemeId = row.scheme_id == null ? "" : String(row.scheme_id);
+  if (schemeId) {
+    const staged = await constructorTournamentView(env, id, row);
+    if (staged) return ok({ item: staged });
+  }
   const data = await loadTournament(env, id);
   if (!data || !data.tournament.is_published) {
     return fail(404, "not_found", "Турнир не найден или ещё не опубликован.");

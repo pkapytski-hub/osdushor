@@ -109,6 +109,10 @@ export default function TournamentDetailPage() {
 
   const item = tournament.data.item;
   const t = item.tournament;
+  // Турнир конструктора приходит этапами: группы с таблицами, финалы со сеткой
+  // и итоговые места. У турниров прежних форматов блоков этапов нет.
+  const stages = item.stages ?? [];
+  const places = item.places ?? [];
   // Место спортсмена появляется в сетке, как только он провёл последнюю встречу.
   const placeByAthlete = new Map(
     item.participants
@@ -138,7 +142,7 @@ export default function TournamentDetailPage() {
           <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-graphite-600">
             <span>{item.participants.length} участников</span>
             <span className="text-graphite-300" aria-hidden="true">·</span>
-            <span>{formatLabel(t.format)}</span>
+            <span>{t.scheme_title ?? formatLabel(t.format)}</span>
             <span className="text-graphite-300" aria-hidden="true">·</span>
             <span>Коэффициент {t.coefficient}</span>
             {!t.is_finished && (
@@ -154,6 +158,96 @@ export default function TournamentDetailPage() {
       <section className="section bg-white">
         <div className="container-site space-y-10">
           {t.notes && <p className="max-w-3xl border-l-2 border-accent-600 pl-4 text-sm leading-relaxed text-graphite-600">{t.notes}</p>}
+
+          {stages.map((stage) => (
+            <div key={stage.no} className="space-y-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 className="text-2xl">
+                  {stages.length > 1 ? `Этап ${stage.no}. ${stage.title}` : stage.title}
+                </h2>
+                <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                  {stage.played_count} из {stage.match_count} встреч
+                </span>
+              </div>
+              {stage.groups.map((group) => (
+                <div key={group.group_no} className="space-y-3">
+                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                    <h3 className="text-lg">
+                      {stage.kind === "groups" && stage.groups.length === 1 ? "Таблица" : group.title}
+                    </h3>
+                    <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                      {group.player_count} участников · до {group.best_of} партий
+                      {stage.kind === "groups" ? " · очки 2/1/0" : ""}
+                    </span>
+                  </div>
+                  {group.standings.length > 0 && (
+                    <CrossTable standings={group.standings} matches={group.matches} />
+                  )}
+                  {group.rounds.length > 0 && <BracketView rounds={group.rounds} places={placeByAthlete} />}
+                  {stage.kind === "bracket" && group.rounds.length === 0 && (
+                    <p className="border border-dashed border-navy-200 bg-mist px-3 py-3 text-sm text-graphite-500">
+                      Пары появятся, когда определятся участники.
+                    </p>
+                  )}
+                  {group.matches.length > 0 && (
+                    <ResultsToggle title="Результаты встреч списком">
+                      {stage.kind === "groups" ? (
+                        <GroupMatchesList matches={group.matches} />
+                      ) : (
+                        <div className="space-y-5">
+                          {group.rounds.map((round) => (
+                            <div key={`${round.place_from ?? 0}:${round.round}`} className="space-y-2">
+                              <h4 className="font-display text-[12px] uppercase tracking-[0.16em] text-graphite-500">
+                                {round.label}
+                              </h4>
+                              <MatchesTable matches={round.matches} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </ResultsToggle>
+                  )}
+                </div>
+              ))}
+            </div>
+          ))}
+
+          {places.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 className="text-2xl">Итоговые места</h2>
+                {places[0] && (
+                  <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                    Победитель: {places[0].full_name}
+                  </span>
+                )}
+              </div>
+              <div className="overflow-x-auto border border-navy-100">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
+                    <tr>
+                      <th scope="col" className="w-14 px-4 py-2.5 font-medium">Место</th>
+                      <th scope="col" className="px-4 py-2.5 font-medium">Спортсмен</th>
+                      <th scope="col" className="w-12 px-4 py-2.5 font-medium">В</th>
+                      <th scope="col" className="w-12 px-4 py-2.5 font-medium">П</th>
+                      <th scope="col" className="px-4 py-2.5 font-medium">Откуда место</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-navy-100">
+                    {places.map((row) => (
+                      <tr key={row.athlete_id} className={row.place === 1 ? "bg-accent-50" : undefined}>
+                        <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
+                        <td className="px-4 py-2 font-medium text-navy-900">{row.full_name}</td>
+                        <td className="px-4 py-2 text-graphite-600">{row.wins}</td>
+                        <td className="px-4 py-2 text-graphite-600">{row.losses}</td>
+                        <td className="px-4 py-2 text-graphite-500">{row.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {item.playoff.length > 0 && (
             <div className="space-y-3">
@@ -213,7 +307,7 @@ export default function TournamentDetailPage() {
             </div>
           ))}
 
-          {t.format === "olympic" && !t.is_finished && placeByAthlete.size > 0 && (
+          {stages.length === 0 && t.format === "olympic" && !t.is_finished && placeByAthlete.size > 0 && (
             <div className="space-y-3">
               <h2 className="text-2xl">Занятые места</h2>
               <div className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
@@ -233,7 +327,7 @@ export default function TournamentDetailPage() {
             </div>
           )}
 
-          {t.is_finished && item.participants.length > 0 && (
+          {stages.length === 0 && t.is_finished && item.participants.length > 0 && (
             <div className="space-y-3">
               <h2 className="text-2xl">Итоговые места и рейтинг</h2>
               <div className="overflow-x-auto border border-navy-100">
@@ -280,7 +374,7 @@ export default function TournamentDetailPage() {
             </div>
           )}
 
-          {item.leagues.length === 0 && item.participants.length > 0 && (
+          {stages.length === 0 && item.leagues.length === 0 && item.participants.length > 0 && (
             <div className="space-y-3">
               <h2 className="text-2xl">Участники</h2>
               <p className="text-sm text-graphite-600">Состав опубликован, жеребьёвка ещё не проведена.</p>
