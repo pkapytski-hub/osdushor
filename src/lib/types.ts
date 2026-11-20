@@ -299,6 +299,8 @@ export interface Tournament {
   participants?: number;
   matches?: number;
   played?: number;
+  /** Сколько мест записано в турнире: у конструктора — из tournament_places. */
+  places?: number;
   winner?: string | null;
   /** Схема конструктора: round_robin, bracket, groups_bracket … Пусто у турниров прежних форматов. */
   scheme_id?: string | null;

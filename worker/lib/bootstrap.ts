@@ -93,6 +93,13 @@ export async function ensureSchema(env: Env): Promise<void> {
       } catch {
         /* колонка уже есть */
       }
+      // Вызов встречи на стол появился и у встреч конструктора: у групп
+      // встреча вызывается по кругам, как в протоколе.
+      try {
+        await env.DB.prepare("ALTER TABLE tournament_stage_matches ADD COLUMN called_at TEXT").run();
+      } catch {
+        /* колонка уже есть */
+      }
       // Карточка спортсмена из «Книги учащихся»: полная дата рождения
       // (нужна для блока «Сегодня день рождения»), разряд, группа, тренер.
       for (const column of ["birth_date", "notion_id", "sport_rank", "group_name", "coach", "athlete_status"]) {

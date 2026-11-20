@@ -511,12 +511,27 @@ export async function handleTournamentsAdmin(
 
 async function listAdminTournaments(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT t.*,
+    // Список общий для обоих редакторов: турнир конструктора считается по этапам,
+     // турнир прежнего формата — по tournament_matches, поэтому счётчики и победитель
+     // складываются из обеих моделей.
+     `SELECT t.*,
        (SELECT COUNT(*) FROM tournament_participants p WHERE p.tournament_id = t.id) AS participants,
-       (SELECT COUNT(*) FROM tournament_matches m WHERE m.tournament_id = t.id) AS matches,
-       (SELECT COUNT(*) FROM tournament_matches m WHERE m.tournament_id = t.id AND m.score_a IS NOT NULL AND m.score_b IS NOT NULL) AS played,
-       (SELECT a.full_name FROM tournament_participants p JOIN athletes a ON a.id = p.athlete_id
-        WHERE p.tournament_id = t.id AND p.place = 1 LIMIT 1) AS winner
+       (SELECT COUNT(*) FROM tournament_matches m WHERE m.tournament_id = t.id)
+         + (SELECT COUNT(*) FROM tournament_stage_matches m
+              JOIN tournament_stages s ON s.id = m.stage_id
+             WHERE s.tournament_id = t.id) AS matches,
+       (SELECT COUNT(*) FROM tournament_matches m
+         WHERE m.tournament_id = t.id AND m.score_a IS NOT NULL AND m.score_b IS NOT NULL)
+         + (SELECT COUNT(*) FROM tournament_stage_matches m
+              JOIN tournament_stages s ON s.id = m.stage_id
+             WHERE s.tournament_id = t.id AND m.score_a IS NOT NULL AND m.score_b IS NOT NULL) AS played,
+       (SELECT COUNT(*) FROM tournament_places p WHERE p.tournament_id = t.id) AS places,
+       COALESCE(
+         (SELECT a.full_name FROM tournament_participants p JOIN athletes a ON a.id = p.athlete_id
+           WHERE p.tournament_id = t.id AND p.place = 1 LIMIT 1),
+         (SELECT a.full_name FROM tournament_places p JOIN athletes a ON a.id = p.athlete_id
+           WHERE p.tournament_id = t.id AND p.place = 1 LIMIT 1)
+       ) AS winner
      FROM tournaments t ORDER BY t.held_on DESC, t.created_at DESC`,
   ).all<Record<string, unknown>>();
   return ok({ items: (results ?? []).map((row) => ({ ...mapTournament(row), ...row, is_published: Boolean(row.is_published), is_finished: Boolean(row.is_finished) })) });

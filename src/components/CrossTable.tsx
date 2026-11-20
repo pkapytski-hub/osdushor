@@ -1,10 +1,35 @@
 import { cn, formatRating } from "@/lib/utils";
-import type { TournamentMatch, TournamentStanding } from "@/lib/types";
+
+/** Строка таблицы: подходит и сохранённый вид турнира, и черновик конструктора. */
+export interface CrossTableRow {
+  athlete_id: string;
+  full_name: string;
+  seed?: number | null;
+  rating_before: number;
+  played: number;
+  wins: number;
+  losses: number;
+  points?: number;
+  sets_for: number;
+  sets_against: number;
+  place?: number | null;
+}
+
+/** Встреча для таблицы: счёт по партиям и техническое поражение, если оно есть. */
+export interface CrossTableMatch {
+  player_a: string;
+  player_b: string;
+  score_a: number | null;
+  score_b: number | null;
+  tech_loss_a?: boolean;
+  tech_loss_b?: boolean;
+  winner_id?: string | null;
+}
 
 export interface CrossTableProps {
   title?: string;
-  standings: TournamentStanding[];
-  matches: TournamentMatch[];
+  standings: CrossTableRow[];
+  matches: CrossTableMatch[];
   className?: string;
   /** Рейтинг спортсмена отдельной колонкой сразу после фамилии. */
   showRating?: boolean;
@@ -51,7 +76,7 @@ export function CrossTable({
     pointsCount.set(points, (pointsCount.get(points) ?? 0) + 1);
   }
 
-  const matchMap = new Map<string, TournamentMatch>();
+  const matchMap = new Map<string, CrossTableMatch>();
   for (const m of matches) {
     matchMap.set(`${m.player_a}|${m.player_b}`, m);
   }

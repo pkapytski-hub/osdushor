@@ -6,7 +6,6 @@ import {
   CalendarDays,
   ClipboardList,
   ExternalLink,
-  GitBranch,
   FileText,
   Gauge,
   Image,
@@ -50,8 +49,7 @@ const NAV_GROUPS: { title: string; items: { to: string; label: string; icon: typ
     items: [
       { to: "/admin/news", label: "Новости", icon: Newspaper },
       { to: "/admin/competitions", label: "Соревнования", icon: CalendarDays },
-      { to: "/admin/tournaments", label: "Турниры и рейтинг", icon: Trophy },
-      { to: "/admin/konstruktor", label: "Конструктор турнира", icon: GitBranch },
+      { to: "/admin/tournaments", label: "Турниры", icon: Trophy },
       { to: "/admin/athletes", label: "Спортсмены", icon: Users },
       { to: "/admin/achievements", label: "Достижения", icon: Medal },
       { to: "/admin/coaches", label: "Тренеры", icon: Users },

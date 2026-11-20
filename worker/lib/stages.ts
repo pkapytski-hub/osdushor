@@ -20,7 +20,7 @@ import {
   type ParticipantInput,
   type StandingRow,
 } from "./tournament";
-import { schemeById, type SchemeId, type SchemeStage } from "./schemes";
+import { GROUP_SIZE_OPTIONS, schemeById, type SchemeId, type SchemeStage } from "./schemes";
 
 /** Участник, которого отдаёт страница соревнования или база. */
 export interface DraftParticipant {
@@ -62,6 +62,8 @@ export interface StageMatch {
   player_b: string;
   score_a: number | null;
   score_b: number | null;
+  /** Когда встречу вызвали на стол; null — вызова нет. */
+  called_at: string | null;
 }
 
 export interface Stage {
@@ -221,6 +223,7 @@ function buildGroupMatches(stageNo: number, entries: StageEntry[], rounds: 1 | 2
             player_b: swap ? first.athlete_id : second.athlete_id,
             score_a: null,
             score_b: null,
+            called_at: null,
           });
         }
       });
@@ -280,6 +283,8 @@ function buildBracketMatches(stageNo: number, entries: StageEntry[], existing: S
         player_b: match.player_b,
         score_a: stored?.score_a ?? null,
         score_b: stored?.score_b ?? null,
+        // Вызов на стол не зависит от состава пар: он остаётся за встречей.
+        called_at: stored?.called_at ?? null,
       });
     }
   }
@@ -318,15 +323,26 @@ function makeStage(no: number, recipe: SchemeStage, entries: StageEntry[]): Stag
   };
 }
 
+/**
+ * Размер группы из настроек турнира. Меняется только у схем с групповым этапом:
+ * у круговой группы нет, у сетки группового этапа нет вовсе.
+ */
+function withGroupSize(recipe: SchemeStage, groupSize: number): SchemeStage {
+  if (recipe.kind !== "groups" || recipe.groupSize === 0) return recipe;
+  if (!GROUP_SIZE_OPTIONS.includes(groupSize)) return recipe;
+  return { ...recipe, groupSize };
+}
+
 /** Создаёт черновик соревнования: первый этап по схеме, жеребьёвка, встречи. */
 export function createDraft(
   schemeId: SchemeId,
   participants: DraftParticipant[],
   bestOf = 5,
+  groupSize = 0,
 ): CompetitionDraft {
   const scheme = schemeById(schemeId);
   if (!scheme) throw new Error(`Неизвестная схема: ${schemeId}`);
-  const first = scheme.stages[0];
+  const first = withGroupSize(scheme.stages[0], groupSize);
   const entries = first.kind === "groups" ? drawGroupEntries(participants, first) : bracketEntries(participants);
   return syncDraft({
     scheme_id: schemeId,

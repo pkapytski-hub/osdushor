@@ -119,6 +119,8 @@ export interface ConstructorTournament {
   title: string;
   held_on: string;
   scheme_id: string;
+  /** Размер группы у схем с группами: 5 или 6. */
+  group_size: number;
   best_of: number;
   is_published: number;
   is_finished: number;
@@ -299,6 +301,8 @@ export const api = {
         title: string;
         held_on: string;
         scheme_id: string;
+        /** Размер группы для схем «Группы + сетка» и «Группы + два финала». */
+        group_size?: number;
         best_of: number;
         athlete_ids: string[];
       }) =>
@@ -314,6 +318,13 @@ export const api = {
           `/api/admin/constructor/tournaments/${encodeURIComponent(id)}/matches/${encodeURIComponent(matchId)}`,
           "PATCH",
           { score_a: scoreA, score_b: scoreB },
+        ),
+      /** Вызов встречи на стол: отметка времени, которую ставит судья. */
+      call: (id: string, matchId: string, called: boolean) =>
+        mutate<{ item: ConstructorRecord | null }>(
+          `/api/admin/constructor/tournaments/${encodeURIComponent(id)}/matches/${encodeURIComponent(matchId)}/call`,
+          "PATCH",
+          { called },
         ),
       /** Публикация турнира: флаг is_published открывает страницу /turniry/<id>. */
       publish: (id: string, published: boolean) =>

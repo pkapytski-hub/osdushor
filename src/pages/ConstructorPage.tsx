@@ -10,6 +10,7 @@ import {
   Info,
   ListOrdered,
   Loader2,
+  Megaphone,
   RefreshCw,
   Search,
   Trophy,
@@ -23,10 +24,17 @@ import {
   type ConstructorRecord,
   type ConstructorTournament,
 } from "@/lib/api";
+import { CrossTable } from "@/components/CrossTable";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AdminCard, AdminPageHeader } from "@/pages/admin/admin-ui";
-import { SCHEMES, schemeById, type SchemeId } from "../../worker/lib/schemes";
+import {
+  GROUP_SIZE_OPTIONS,
+  hasGroupSize,
+  SCHEMES,
+  schemeById,
+  type SchemeId,
+} from "../../worker/lib/schemes";
 import {
   bracketRounds,
   computePlaces,
@@ -75,6 +83,7 @@ export default function ConstructorPage() {
   const [title, setTitle] = useState("Турнир школы");
   const [heldOn, setHeldOn] = useState(today);
   const [schemeId, setSchemeId] = useState<SchemeId>("groups_bracket");
+  const [groupSize, setGroupSize] = useState(6);
   const [bestOf, setBestOf] = useState(5);
   const [selected, setSelected] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -156,6 +165,7 @@ export default function ConstructorPage() {
         title: title.trim(),
         held_on: heldOn,
         scheme_id: schemeId,
+        group_size: groupSize,
         best_of: bestOf,
         athlete_ids: selected,
       });
@@ -183,6 +193,41 @@ export default function ConstructorPage() {
       toast.error(messageOf(cause));
     } finally {
       setPublishing(false);
+    }
+  }
+
+  // Вызов встречи на стол меняет только отметку времени: введённый, но ещё
+  // не сохранённый счёт в полях должен остаться.
+  async function saveCall(matchId: string, called: boolean) {
+    if (!record) return;
+    setSavingMatch(matchId);
+    try {
+      const response = await api.admin.constructor.call(record.tournament.id, matchId, called);
+      const stamp =
+        response.item?.draft.stages
+          .flatMap((stage) => stage.matches)
+          .find((match) => match.id === matchId)?.called_at ?? null;
+      setRecord((current) =>
+        current
+          ? {
+              ...current,
+              draft: {
+                ...current.draft,
+                stages: current.draft.stages.map((stage) => ({
+                  ...stage,
+                  matches: stage.matches.map((match) =>
+                    match.id === matchId ? { ...match, called_at: stamp } : match,
+                  ),
+                })),
+              },
+            }
+          : current,
+      );
+      toast.success(called ? "Встреча вызвана на стол" : "Вызов снят");
+    } catch (cause) {
+      toast.error(messageOf(cause));
+    } finally {
+      setSavingMatch("");
     }
   }
 
@@ -231,8 +276,8 @@ export default function ConstructorPage() {
               >
                 <RefreshCw size={14} aria-hidden="true" /> Обновить
               </button>
-              <Link to="/admin/konstruktor" className="btn btn-outline btn-sm">
-                <ArrowLeft size={14} aria-hidden="true" /> К списку
+              <Link to="/admin/tournaments" className="btn btn-outline btn-sm">
+                <ArrowLeft size={14} aria-hidden="true" /> К списку турниров
               </Link>
             </>
           ) : undefined
@@ -380,6 +425,27 @@ export default function ConstructorPage() {
               </div>
 
               <div>
+                {hasGroupSize(schemeById(schemeId)) && (
+                  <div className="mb-5">
+                    <p className={LABEL}>Размер группы</p>
+                    <div className="mt-2 flex gap-2">
+                      {GROUP_SIZE_OPTIONS.map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          className={cn("chip", value === groupSize && "chip-active")}
+                          onClick={() => setGroupSize(value)}
+                          aria-pressed={value === groupSize}
+                        >
+                          {value} человек
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-graphite-500">
+                      Участники делятся подряд по рейтингу: первая группа — сильнейшие.
+                    </p>
+                  </div>
+                )}
                 <p className={LABEL}>Партии во встрече</p>
                 <div className="mt-2 flex gap-2">
                   {BEST_OF.map((value) => (
@@ -537,6 +603,11 @@ export default function ConstructorPage() {
               <span className="inline-flex items-center gap-2">
                 <CircleDot size={15} aria-hidden="true" /> до {draft.best_of} партий
               </span>
+              {hasGroupSize(scheme) && (
+                <span className="inline-flex items-center gap-2">
+                  <Users size={15} aria-hidden="true" /> группы по {record.tournament.group_size}
+                </span>
+              )}
               <span className="inline-flex items-center gap-2">
                 <ListOrdered size={15} aria-hidden="true" /> встреч: {played} из {total}
               </span>
@@ -568,6 +639,7 @@ export default function ConstructorPage() {
                     stage={stage}
                     savingMatch={savingMatch}
                     onScore={saveScore}
+                    onCall={saveCall}
                   />
                 ) : (
                   <BracketStage
@@ -702,77 +774,178 @@ function GroupStage({
   stage,
   savingMatch,
   onScore,
+  onCall,
 }: {
   draft: CompetitionDraft;
   stage: Stage;
   savingMatch: string;
   onScore: ScoreHandler;
+  onCall: (matchId: string, called: boolean) => Promise<void> | void;
 }) {
+  const tables = stageTables(stage);
+
+  // Вызов встреч идёт по кругам: сначала 1-й круг 1-й группы, затем 1-й круг
+  // 2-й группы и так далее — все группы проходят круг, прежде чем начнётся
+  // следующий. Нумерация встреч сквозная, как в протоколе.
+  const callPlan = useMemo(() => {
+    const rounds = [...new Set(stage.matches.map((match) => match.round))].sort((a, b) => a - b);
+    let number = 0;
+    return rounds.map((round) => ({
+      round,
+      groups: stage.groups
+        .map((group) => ({
+          group,
+          matches: stage.matches
+            .filter((match) => match.group_no === group.no && match.round === round)
+            .sort((a, b) => a.slot - b.slot)
+            .map((match) => ({ match, number: (number += 1) })),
+        }))
+        .filter((entry) => entry.matches.length > 0),
+    }));
+  }, [stage]);
+
   return (
-    <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-2">
-      {stageTables(stage).map((table) => (
-        <div key={table.no} className="border border-navy-100">
-          <div className="flex items-center justify-between gap-2 bg-mist px-3 py-2">
-            <h3 className="text-sm leading-none">{table.title}</h3>
-            <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
-              {table.rows.length} человек
-            </span>
-          </div>
-          <table className="w-full border-collapse text-left text-[13px]">
-            <thead className="text-[10px] uppercase tracking-[0.12em] text-graphite-500">
-              <tr>
-                <th scope="col" className="w-8 px-2 py-1.5 font-medium">№</th>
-                <th scope="col" className="px-2 py-1.5 font-medium">Спортсмен</th>
-                <th scope="col" className="w-8 px-1 py-1.5 text-center font-medium">И</th>
-                <th scope="col" className="w-8 px-1 py-1.5 text-center font-medium">В</th>
-                <th scope="col" className="w-8 px-1 py-1.5 text-center font-medium">П</th>
-                <th scope="col" className="w-10 px-1 py-1.5 text-center font-medium">О</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-navy-100/80">
-              {table.rows.map((row) => (
-                <tr key={row.athlete_id}>
-                  <td className="px-2 py-1.5 font-display text-navy-900">{row.place}</td>
-                  <td className="px-2 py-1.5 text-navy-900">{row.full_name}</td>
-                  <td className="px-1 py-1.5 text-center text-graphite-600">{row.played}</td>
-                  <td className="px-1 py-1.5 text-center text-graphite-600">{row.wins}</td>
-                  <td className="px-1 py-1.5 text-center text-graphite-600">{row.losses}</td>
-                  <td className="px-1 py-1.5 text-center font-semibold text-navy-900">{row.points}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="divide-y divide-navy-100 border-t border-navy-100">
-            {stage.matches
-              .filter((match) => match.group_no === table.no)
-              .map((match) => (
-                <div
-                  key={match.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-1.5 text-[13px]"
-                >
-                  <span className={cn("truncate text-navy-900", winner(match) === "a" && "font-semibold")}>
-                    {participantName(draft, match.player_a)}
-                  </span>
-                  <ScorePick
-                    draft={draft}
-                    match={match}
-                    saving={savingMatch === match.id}
-                    onScore={onScore}
-                  />
-                  <span
-                    className={cn(
-                      "truncate text-right text-navy-900",
-                      winner(match) === "b" && "font-semibold",
-                    )}
-                  >
-                    {participantName(draft, match.player_b)}
-                  </span>
+    <div className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg">Круговые таблицы и встречи</h2>
+        <p className="max-w-xl text-xs text-graphite-500">
+          Встречи вызываются по кругам: сначала 1-й круг 1-й группы, затем 1-й круг 2-й группы и
+          так далее — все группы проходят круг, прежде чем начнётся следующий.
+        </p>
+      </div>
+
+      <div className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start">
+        {/* Слева — круговые таблицы всех групп: в них сразу видны очки и места. */}
+        <div className="min-w-0 space-y-5">
+          {tables.map((table) => (
+            <div key={table.no} className="min-w-0">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 className="text-base">{table.title}</h3>
+                <p className="text-xs text-graphite-500">
+                  {table.rows.length} человек · встречи до {draft.best_of} партий (победа —{" "}
+                  {setsToWin(draft.best_of)})
+                </p>
+              </div>
+              <CrossTable
+                standings={table.rows}
+                matches={stage.matches.filter((match) => match.group_no === table.no)}
+                showRating
+                showSetsRatio
+                className="mt-2 border border-navy-100 bg-white"
+              />
+              <p className="mt-1 text-[11px] text-graphite-500 xl:hidden">
+                На телефоне таблицу можно прокручивать вбок.
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* Справа — встречи по кругам: счёт вводится в этом же порядке. */}
+        <div className="min-w-0">
+          <h3 className="text-base">Встречи по кругам</h3>
+          <p className="mt-1 text-xs text-graphite-500">
+            Счёт сохраняется сразу: таблицы слева обновятся после записи результата.
+          </p>
+          <div className="mt-3 space-y-3">
+            {callPlan.map((round) => (
+              <div key={round.round} className="border border-navy-100">
+                <div className="border-b border-navy-100 bg-mist px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-graphite-600">
+                  {round.round}-й круг
                 </div>
-              ))}
+                {round.groups.map((entry) => (
+                  <div key={entry.group.no}>
+                    <div className="border-b border-navy-100 px-3 py-1 text-[11px] font-medium text-graphite-500">
+                      {entry.group.title}
+                    </div>
+                    <div className="divide-y divide-navy-100">
+                      {entry.matches.map(({ match, number }) => (
+                        <div
+                          key={match.id}
+                          className="grid grid-cols-[24px_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2 px-3 py-1.5 text-[13px]"
+                        >
+                          <span className="text-[11px] tabular-nums text-graphite-400">{number}</span>
+                          <span
+                            className={cn(
+                              "truncate text-navy-900",
+                              winner(match) === "a" && "font-semibold",
+                            )}
+                          >
+                            {participantName(draft, match.player_a)}
+                          </span>
+                          <ScorePick
+                            draft={draft}
+                            match={match}
+                            saving={savingMatch === match.id}
+                            onScore={onScore}
+                          />
+                          <span
+                            className={cn(
+                              "truncate text-right text-navy-900",
+                              winner(match) === "b" && "font-semibold",
+                            )}
+                          >
+                            {participantName(draft, match.player_b)}
+                          </span>
+                          {!isScored(match) && (
+                            <CallButton
+                              calledAt={match.called_at}
+                              disabled={savingMatch === match.id}
+                              onCall={(called) => void onCall(match.id, called)}
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
           </div>
         </div>
-      ))}
+      </div>
     </div>
+  );
+}
+
+/** Вызов встречи на стол: та же отметка времени, что в старом редакторе. */
+function CallButton({
+  calledAt,
+  disabled,
+  onCall,
+}: {
+  calledAt: string | null;
+  disabled: boolean;
+  onCall: (called: boolean) => void;
+}) {
+  const time = calledAt
+    ? new Date(calledAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+    : "";
+  return (
+    <button
+      type="button"
+      className={cn(
+        "flex h-8 shrink-0 items-center justify-center gap-1 text-[11px] font-semibold uppercase tracking-wide",
+        calledAt
+          ? "bg-amber-100 px-2 text-amber-900 hover:bg-amber-200"
+          : "w-8 text-graphite-500 hover:bg-mist hover:text-navy-900",
+      )}
+      disabled={disabled}
+      onClick={() => onCall(!calledAt)}
+      title={
+        calledAt
+          ? `Встреча вызвана в ${time}. Нажмите, чтобы снять вызов.`
+          : "Вызвать встречу на стол"
+      }
+      aria-label={calledAt ? `Снять вызов (встреча вызвана в ${time})` : "Вызвать встречу на стол"}
+    >
+      {calledAt ? (
+        <>
+          <X size={13} aria-hidden="true" /> {time}
+        </>
+      ) : (
+        <Megaphone size={15} aria-hidden="true" />
+      )}
+    </button>
   );
 }
 

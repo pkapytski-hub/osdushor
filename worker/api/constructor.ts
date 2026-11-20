@@ -4,9 +4,20 @@
 
 import { ApiProblem, bool, fail, int, ok, readJson, str, uuid } from "../lib/http";
 import { audit, type SessionUser } from "../lib/auth";
-import { legacyFormatForScheme, schemeById, type SchemeId } from "../lib/schemes";
+import {
+  GROUP_SIZE_OPTIONS,
+  hasGroupSize,
+  legacyFormatForScheme,
+  schemeById,
+  type SchemeId,
+} from "../lib/schemes";
 import { applyScore, createDraft, scoreError, type DraftParticipant } from "../lib/stages";
-import { listConstructorTournaments, loadCompetition, saveCompetition } from "../lib/stages-db";
+import {
+  listConstructorTournaments,
+  loadCompetition,
+  saveCompetition,
+  setStageMatchCalled,
+} from "../lib/stages-db";
 
 const BEST_OF_OPTIONS = [3, 5, 7];
 const MAX_PARTICIPANTS = 128;
@@ -33,6 +44,8 @@ interface TournamentPayload {
   title: string;
   heldOn: string;
   schemeId: SchemeId;
+  /** Размер группы: 5 или 6 у схем с группами, иначе 0. */
+  groupSize: number;
   bestOf: number;
   athleteIds: string[];
   errors: Record<string, string>;
@@ -43,6 +56,7 @@ function tournamentPayload(body: Record<string, unknown>): TournamentPayload {
   const heldOn = str(body.held_on, 10);
   const schemeId = str(body.scheme_id, 40);
   const bestOf = int(body.best_of, 5);
+  const requestedGroupSize = int(body.group_size, 0);
   const raw = Array.isArray(body.athlete_ids) ? body.athlete_ids : [];
   const athleteIds = [...new Set(raw.map((value) => str(value, 80)).filter(Boolean))].slice(
     0,
@@ -51,10 +65,19 @@ function tournamentPayload(body: Record<string, unknown>): TournamentPayload {
   const errors: Record<string, string> = {};
   if (title.length < 2) errors.title = "Укажите название турнира.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(heldOn)) errors.held_on = "Укажите дату в формате ГГГГ-ММ-ДД.";
-  if (!schemeById(schemeId)) errors.scheme_id = "Выберите схему проведения.";
+  const scheme = schemeById(schemeId);
+  if (!scheme) errors.scheme_id = "Выберите схему проведения.";
   if (!BEST_OF_OPTIONS.includes(bestOf)) errors.best_of = "Встреча: до 3, 5 или 7 партий.";
   if (athleteIds.length < 2) errors.athlete_ids = "Выберите хотя бы двух участников.";
-  return { title, heldOn, schemeId: schemeId as SchemeId, bestOf, athleteIds, errors };
+  // Размер группы есть только у схем с групповым этапом: у остальных он не нужен.
+  const plannedGroupSize = hasGroupSize(scheme)
+    ? scheme?.stages.find((stage) => stage.kind === "groups" && stage.groupSize > 0)?.groupSize ?? 6
+    : 0;
+  const groupSize = plannedGroupSize === 0 ? 0 : requestedGroupSize || plannedGroupSize;
+  if (plannedGroupSize > 0 && !GROUP_SIZE_OPTIONS.includes(groupSize)) {
+    errors.group_size = "В группе 5 или 6 человек.";
+  }
+  return { title, heldOn, schemeId: schemeId as SchemeId, groupSize, bestOf, athleteIds, errors };
 }
 
 async function createTournament(env: Env, user: SessionUser, request: Request): Promise<Response> {
@@ -85,7 +108,7 @@ async function createTournament(env: Env, user: SessionUser, request: Request): 
     }))
     .sort((a, b) => b.rating - a.rating || a.full_name.localeCompare(b.full_name, "ru"));
 
-  const groupStage = scheme.stages.find((stage) => stage.kind === "groups");
+  const groupSize = payload.groupSize || 6;
   const tournamentId = uuid();
   await env.DB.batch([
     env.DB.prepare(
@@ -98,7 +121,7 @@ async function createTournament(env: Env, user: SessionUser, request: Request): 
       payload.heldOn,
       legacyFormatForScheme(payload.schemeId),
       payload.schemeId,
-      groupStage?.groupSize || 6,
+      groupSize,
       payload.bestOf,
     ),
     ...participants.map((participant, index) =>
@@ -109,7 +132,7 @@ async function createTournament(env: Env, user: SessionUser, request: Request): 
     ),
   ]);
 
-  const draft = createDraft(payload.schemeId, participants, payload.bestOf);
+  const draft = createDraft(payload.schemeId, participants, payload.bestOf, payload.groupSize);
   await saveCompetition(env, tournamentId, draft);
   await audit(env, user, "create", "tournament_constructor", tournamentId, payload.title);
 
@@ -161,6 +184,35 @@ async function updateMatch(
     "tournament_stage_match",
     matchId,
     `${scoreA ?? "—"}:${scoreB ?? "—"}`,
+  );
+  const item = await loadCompetition(env, id);
+  return ok({ item });
+}
+
+/** Вызов встречи на стол: время ставит судья, отметку видят все организаторы. */
+async function setMatchCall(
+  env: Env,
+  user: SessionUser,
+  id: string,
+  matchId: string,
+  request: Request,
+): Promise<Response> {
+  const record = await loadCompetition(env, id);
+  if (!record) return fail(404, "not_found", "Турнир не найден.");
+  const match = record.draft.stages
+    .flatMap((stage) => stage.matches)
+    .find((item) => item.id === matchId);
+  if (!match) return fail(404, "not_found", "Встреча не найдена.");
+
+  const called = bool((await readJson(request)).called);
+  await setStageMatchCalled(env, id, matchId, called);
+  await audit(
+    env,
+    user,
+    "update",
+    "tournament_stage_match",
+    matchId,
+    called ? "вызов на стол" : "вызов снят",
   );
   const item = await loadCompetition(env, id);
   return ok({ item });
@@ -229,6 +281,9 @@ export async function handleConstructorAdmin(
     if (method === "GET") return getTournament(env, id);
     if (method === "PATCH" || method === "PUT") return setPublished(env, user, id, request);
     return fail(405, "method_not_allowed", "Метод не поддерживается.");
+  }
+  if (action === "matches" && matchId && rest[4] === "call" && (method === "PATCH" || method === "PUT")) {
+    return setMatchCall(env, user, id, matchId, request);
   }
   if (action === "matches" && matchId && (method === "PATCH" || method === "PUT")) {
     return updateMatch(env, user, id, matchId, request);

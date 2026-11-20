@@ -28,6 +28,8 @@ export interface ConstructorTournament {
   title: string;
   held_on: string;
   scheme_id: string;
+  /** Размер группы, выбранный при заведении турнира: 5 или 6. */
+  group_size: number;
   best_of: number;
   is_published: number;
   is_finished: number;
@@ -88,9 +90,14 @@ function recipeFor(
   scheme: SchemeId,
   ordinal: number,
   row: Record<string, unknown>,
+  groupSize: number,
 ): SchemeStage {
   const planned = schemeById(scheme)?.stages[ordinal - 1];
-  if (planned) return planned;
+  if (planned) {
+    // Размер группы хранится у турнира, а не у этапа: возвращаем выбранный
+    // при заведении, иначе после перезагрузки черновик показывал бы схему по умолчанию.
+    return planned.kind === "groups" && planned.groupSize > 0 ? { ...planned, groupSize } : planned;
+  }
   // Этап сохранён, а в справочнике схемы его уже нет: собираем параметры из базы,
   // чтобы турнир всё равно открывался.
   return {
@@ -111,6 +118,7 @@ function mapTournamentRow(row: Record<string, unknown>): ConstructorTournament {
     title: String(row.title),
     held_on: String(row.held_on),
     scheme_id: String(row.scheme_id ?? ""),
+    group_size: Number(row.group_size ?? 6),
     best_of: Number(row.best_of ?? 5),
     is_published: Number(row.is_published ?? 0),
     is_finished: Number(row.is_finished ?? 0),
@@ -121,7 +129,7 @@ function mapTournamentRow(row: Record<string, unknown>): ConstructorTournament {
   };
 }
 
-const SUMMARY_COLUMNS = `t.id, t.title, t.held_on, t.scheme_id, t.best_of, t.is_published, t.is_finished,
+const SUMMARY_COLUMNS = `t.id, t.title, t.held_on, t.scheme_id, t.group_size, t.best_of, t.is_published, t.is_finished,
   (SELECT COUNT(*) FROM tournament_participants p WHERE p.tournament_id = t.id) AS participants,
   (SELECT COUNT(*) FROM tournament_stage_matches m
      JOIN tournament_stages s ON s.id = m.stage_id
@@ -222,12 +230,13 @@ export async function loadCompetition(env: Env, id: string): Promise<Constructor
         player_b: String(match.player_b),
         score_a: numberOrNull(match.score_a),
         score_b: numberOrNull(match.score_b),
+        called_at: match.called_at == null ? null : String(match.called_at),
       }));
     return {
       no: ordinal,
       kind,
       title: String(stageRow.title ?? ""),
-      recipe: recipeFor(schemeId, ordinal, stageRow),
+      recipe: recipeFor(schemeId, ordinal, stageRow, tournament.group_size),
       groups,
       entries,
       matches,
@@ -242,6 +251,24 @@ export async function loadCompetition(env: Env, id: string): Promise<Constructor
     },
     draft,
   };
+}
+
+/**
+ * Вызов встречи на стол — отдельная отметка времени. Пишется точечным UPDATE:
+ * пересчёт черновика и перезапись этапов для этого не нужны.
+ */
+export async function setStageMatchCalled(
+  env: Env,
+  tournamentId: string,
+  matchId: string,
+  called: boolean,
+): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE tournament_stage_matches SET called_at = ?
+      WHERE id = ? AND stage_id IN (SELECT id FROM tournament_stages WHERE tournament_id = ?)`,
+  )
+    .bind(called ? new Date().toISOString() : null, matchKey(tournamentId, matchId), tournamentId)
+    .run();
 }
 
 /**
@@ -304,6 +331,7 @@ export async function saveCompetition(
         match.player_b,
         match.score_a,
         match.score_b,
+        match.called_at,
       ]);
     }
   }
@@ -337,6 +365,7 @@ export async function saveCompetition(
         "player_b",
         "score_a",
         "score_b",
+        "called_at",
       ],
       matchRows,
     ),

@@ -6,11 +6,12 @@
 // Названия и порядок этапов держим простыми: у схемы не больше двух этапов,
 // а всё, что относится к подсчёту, живёт в worker/lib/stages.ts.
 
-/** Пять схем, которые программа предлагает в «Экспорте результатов». */
+/** Шесть схем, которые программа предлагает в «Экспорте результатов». */
 export type SchemeId =
   | "round_robin"
   | "round_robin_2"
   | "bracket"
+  | "groups"
   | "groups_bracket"
   | "groups_two_finals";
 
@@ -101,6 +102,15 @@ export const SCHEMES: Scheme[] = [
     stages: [bracket({ title: "Сетка" })],
   },
   {
+    id: "groups",
+    title: "Группы 5–6",
+    short: "Группы",
+    description:
+      "Участники делятся подряд по рейтингу: первая группа — сильнейшие, в каждой 5 или 6 человек. Каждый играет с каждым в своей группе, места — по таблицам групп.",
+    flow: "Только группы · один круг",
+    stages: [groups({ title: "Группы", groupSize: 6 })],
+  },
+  {
     id: "groups_bracket",
     title: "Группы + Сетка",
     short: "Группы + сетка",
@@ -128,6 +138,17 @@ export const SCHEMES: Scheme[] = [
 
 export const DEFAULT_SCHEME: SchemeId = "groups_bracket";
 
+/** Размер группы выбирается у схем с групповым этапом: 5 или 6 человек. */
+export const GROUP_SIZE_OPTIONS = [5, 6];
+
+/**
+ * Есть ли в схеме групповой этап с настраиваемым размером группы. У круговой
+ * схемы и у сетки размер группы не нужен.
+ */
+export function hasGroupSize(scheme: Scheme | null | undefined): boolean {
+  return Boolean(scheme?.stages.some((stage) => stage.kind === "groups" && stage.groupSize > 0));
+}
+
 export function schemeById(id: string): Scheme | null {
   return SCHEMES.find((scheme) => scheme.id === id) ?? null;
 }
@@ -147,5 +168,7 @@ export function schemeForLegacyFormat(format: string): SchemeId {
 export function legacyFormatForScheme(id: SchemeId): "round_robin" | "groups_playoff" | "olympic" {
   if (id === "bracket") return "olympic";
   if (id === "groups_bracket" || id === "groups_two_finals") return "groups_playoff";
+  // «Группы 5–6» — тот же круговой подсчёт, только в нескольких группах:
+  // старый формат round_robin остаётся для публичных страниц и запасного вида.
   return "round_robin";
 }

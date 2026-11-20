@@ -1,24 +1,48 @@
 import { Link } from "react-router-dom";
-import { CalendarDays, Plus, Trophy } from "lucide-react";
+import { CalendarDays, GitBranch, Plus, Trophy } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { AdminPageHeader } from "./admin-ui";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { TOURNAMENT_FORMATS, type Tournament } from "@/lib/types";
+import { schemeById } from "../../../worker/lib/schemes";
+
+/** Подпись схемы: у турнира конструктора — из справочника, у прежнего — по формату. */
+function formatLabel(item: Tournament): string {
+  const scheme = schemeById(item.scheme_id ?? "");
+  if (scheme) return scheme.title;
+  return TOURNAMENT_FORMATS.find((format) => format.value === item.format)?.label ?? "Турнир";
+}
+
+/** Турнир конструктора продолжается в конструкторе, прежний — в старом редакторе. */
+function editorHref(item: Tournament): string {
+  return item.scheme_id
+    ? `/admin/konstruktor?id=${encodeURIComponent(item.id)}`
+    : `/admin/tournaments/${item.id}`;
+}
+
+function isFinished(item: Tournament): boolean {
+  if (item.is_finished) return true;
+  // У конструктора итоги — это записанные места: is_finished там не ставится.
+  const participants = item.participants ?? 0;
+  return Boolean(item.scheme_id) && participants > 0 && (item.places ?? 0) >= participants;
+}
 
 export default function TournamentsAdminPage() {
   const list = useAsync((signal) => api.admin.tournaments.list(signal), []);
   const items = list.data?.items ?? [];
+  const courses = items.filter((item) => item.scheme_id).length;
 
   return (
     <div className="space-y-6">
       <AdminPageHeader
         eyebrow="Соревнования"
         title="Турниры"
-        description="Проведение турниров: состав, жеребьёвка, результаты встреч, итоговые места и пересчёт рейтинга."
+        description="Один список для всех турниров школы: новые собираются в конструкторе, турниры прежнего формата открываются в старом редакторе, где подводятся итоги и пересчитывается рейтинг."
         actions={
-          <Link to="/admin/tournaments/new" className="btn btn-primary btn-sm">
-            <Plus size={15} aria-hidden="true" /> Новый турнир
+          <Link to="/admin/konstruktor" className="btn btn-primary btn-sm">
+            <Plus size={15} aria-hidden="true" /> Собрать турнир
           </Link>
         }
       />
@@ -41,10 +65,10 @@ export default function TournamentsAdminPage() {
           <div className="p-10 text-center">
             <p className="font-display text-lg uppercase text-navy-900">Турниров пока нет</p>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-graphite-500">
-              Создайте турнир, выберите участников из списка спортсменов и проведите жеребьёвку.
+              Соберите турнир в конструкторе: выберите схему и участников — жеребьёвка сохранится в базу сразу.
             </p>
-            <Link to="/admin/tournaments/new" className="btn btn-primary btn-sm mt-4">
-              <Plus size={14} aria-hidden="true" /> Создать турнир
+            <Link to="/admin/konstruktor" className="btn btn-primary btn-sm mt-4">
+              <Plus size={14} aria-hidden="true" /> Собрать турнир
             </Link>
           </div>
         )}
@@ -62,39 +86,49 @@ export default function TournamentsAdminPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-navy-100">
-                {items.map((item) => (
-                  <tr key={item.id} className="hover:bg-mist/50">
-                    <td className="px-4 py-3 font-medium text-navy-900">{item.title}</td>
-                    <td className="px-4 py-3 text-graphite-600">{formatDate(item.held_on)}</td>
-                    <td className="px-4 py-3 text-graphite-600">{item.participants ?? 0}</td>
-                    <td className="px-4 py-3 text-graphite-600">
-                      {item.winner ? (
-                        <span className="inline-flex items-center gap-1.5 text-accent-700">
-                          <Trophy size={13} aria-hidden="true" /> {item.winner}
+                {items.map((item) => {
+                  const finished = isFinished(item);
+                  return (
+                    <tr key={item.id} className="hover:bg-mist/50">
+                      <td className="px-4 py-3">
+                        <span className="block font-medium text-navy-900">{item.title}</span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-graphite-500">
+                          {item.scheme_id && <GitBranch size={12} aria-hidden="true" />}
+                          {formatLabel(item)}
+                          {item.scheme_id ? " · конструктор" : ""}
                         </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={cn(
-                          "badge",
-                          item.is_finished
-                            ? "border border-emerald-600/30 bg-emerald-50 text-emerald-800"
-                            : "border border-graphite-300 bg-mist text-graphite-500",
+                      </td>
+                      <td className="px-4 py-3 text-graphite-600">{formatDate(item.held_on)}</td>
+                      <td className="px-4 py-3 text-graphite-600">{item.participants ?? 0}</td>
+                      <td className="px-4 py-3 text-graphite-600">
+                        {item.winner ? (
+                          <span className="inline-flex items-center gap-1.5 text-accent-700">
+                            <Trophy size={13} aria-hidden="true" /> {item.winner}
+                          </span>
+                        ) : (
+                          "—"
                         )}
-                      >
-                        {item.is_finished ? "Итоги подведены" : item.is_published ? "Опубликован" : "Черновик"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link to={`/admin/tournaments/${item.id}`} className="btn btn-outline btn-sm">
-                        Открыть
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={cn(
+                            "badge",
+                            finished
+                              ? "border border-emerald-600/30 bg-emerald-50 text-emerald-800"
+                              : "border border-graphite-300 bg-mist text-graphite-500",
+                          )}
+                        >
+                          {finished ? "Итоги подведены" : item.is_published ? "Опубликован" : "Черновик"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Link to={editorHref(item)} className="btn btn-outline btn-sm">
+                          Открыть
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -103,8 +137,12 @@ export default function TournamentsAdminPage() {
 
       <p className="flex items-start gap-2 border-l-2 border-navy-300 bg-white px-4 py-3 text-xs leading-relaxed text-graphite-500">
         <CalendarDays size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-        Турнир становится виден на сайте после публикации. Итоги и рейтинг применяются кнопкой «Подвести итоги» —
-        после этого результаты нельзя менять без отмены итогов.
+        Турнир виден на сайте после публикации — кнопка в открытом турнире. Турниры конструктора
+        ({courses}) считают итоговые места по этапам; турнир прежнего формата можно завести в старом
+        редакторе, если нужен пересчёт рейтинга.{" "}
+        <Link to="/admin/tournaments/new" className="text-navy-800 underline decoration-navy-300 underline-offset-2 hover:text-accent-600">
+          Турнир прежнего формата
+        </Link>
       </p>
     </div>
   );
