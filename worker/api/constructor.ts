@@ -2,7 +2,7 @@
 // схеме из настоящего списка спортсменов, жеребьёвка и встречи сохраняются
 // в те же таблицы, что читает страница после перезагрузки.
 
-import { ApiProblem, fail, int, ok, readJson, str, uuid } from "../lib/http";
+import { ApiProblem, bool, fail, int, ok, readJson, str, uuid } from "../lib/http";
 import { audit, type SessionUser } from "../lib/auth";
 import { legacyFormatForScheme, schemeById, type SchemeId } from "../lib/schemes";
 import { applyScore, createDraft, scoreError, type DraftParticipant } from "../lib/stages";
@@ -166,6 +166,36 @@ async function updateMatch(
   return ok({ item });
 }
 
+/**
+ * Публикация турнира: флаг is_published открывает страницу /turniry/<id>.
+ * Снять турнир с публикации можно в любой момент — этапы и счёт остаются в базе.
+ */
+async function setPublished(
+  env: Env,
+  user: SessionUser,
+  id: string,
+  request: Request,
+): Promise<Response> {
+  const record = await loadCompetition(env, id);
+  if (!record) return fail(404, "not_found", "Турнир не найден.");
+  const published = bool((await readJson(request)).is_published);
+  await env.DB.prepare(
+    "UPDATE tournaments SET is_published = ?, updated_at = datetime('now') WHERE id = ?",
+  )
+    .bind(published ? 1 : 0, id)
+    .run();
+  await audit(
+    env,
+    user,
+    "update",
+    "tournament_publish",
+    id,
+    published ? "опубликован" : "снят с публикации",
+  );
+  const item = await loadCompetition(env, id);
+  return ok({ item });
+}
+
 async function listTournaments(env: Env): Promise<Response> {
   return ok({ items: await listConstructorTournaments(env) });
 }
@@ -197,6 +227,7 @@ export async function handleConstructorAdmin(
   }
   if (!action) {
     if (method === "GET") return getTournament(env, id);
+    if (method === "PATCH" || method === "PUT") return setPublished(env, user, id, request);
     return fail(405, "method_not_allowed", "Метод не поддерживается.");
   }
   if (action === "matches" && matchId && (method === "PATCH" || method === "PUT")) {

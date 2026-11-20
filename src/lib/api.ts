@@ -315,6 +315,13 @@ export const api = {
           "PATCH",
           { score_a: scoreA, score_b: scoreB },
         ),
+      /** Публикация турнира: флаг is_published открывает страницу /turniry/<id>. */
+      publish: (id: string, published: boolean) =>
+        mutate<{ item: ConstructorRecord | null }>(
+          `/api/admin/constructor/tournaments/${encodeURIComponent(id)}`,
+          "PATCH",
+          { is_published: published },
+        ),
     },
   },
 };

@@ -5,6 +5,8 @@ import {
   ArrowLeft,
   Check,
   CircleDot,
+  ExternalLink,
+  Globe,
   Info,
   ListOrdered,
   Loader2,
@@ -67,6 +69,7 @@ export default function ConstructorPage() {
   const [loading, setLoading] = useState(Boolean(openId));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [savingMatch, setSavingMatch] = useState("");
 
   const [title, setTitle] = useState("Турнир школы");
@@ -165,6 +168,21 @@ export default function ConstructorPage() {
       setError(messageOf(cause));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function publishTournament(published: boolean) {
+    if (!record) return;
+    setPublishing(true);
+    try {
+      const response = await api.admin.constructor.publish(record.tournament.id, published);
+      if (response.item) setRecord(response.item);
+      toast.success(published ? "Турнир опубликован на сайте" : "Турнир снят с публикации");
+      void reloadList();
+    } catch (cause) {
+      toast.error(messageOf(cause));
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -422,7 +440,8 @@ export default function ConstructorPage() {
                         {schemeById(item.scheme_id)?.short ?? item.scheme_id}
                       </span>
                       <span className="mt-1 block text-xs text-graphite-500">
-                        встреч {item.played} из {item.matches} · мест в базе {item.places}
+                        встреч {item.played} из {item.matches} · мест в базе {item.places} ·{" "}
+                        {item.is_published ? "на сайте" : "черновик"}
                       </span>
                     </Link>
                   </li>
@@ -470,6 +489,46 @@ export default function ConstructorPage() {
                   Этап {draft.stages.length} из {scheme.stages.length}
                 </p>
               </div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-navy-100 pt-3">
+              <span
+                className={cn(
+                  "badge",
+                  record.tournament.is_published
+                    ? "border border-emerald-600/30 bg-emerald-50 text-emerald-800"
+                    : "border border-graphite-300 bg-mist text-graphite-500",
+                )}
+              >
+                {record.tournament.is_published
+                  ? "Опубликован на сайте"
+                  : "Черновик — на сайте не виден"}
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => void publishTournament(record.tournament.is_published !== 1)}
+                disabled={publishing}
+              >
+                {publishing ? (
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Globe size={14} aria-hidden="true" />
+                )}
+                {record.tournament.is_published ? "Снять с публикации" : "Опубликовать"}
+              </button>
+              {record.tournament.is_published === 1 && (
+                <Link
+                  to={`/turniry/${record.tournament.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-outline btn-sm"
+                >
+                  <ExternalLink size={14} aria-hidden="true" /> Открыть на сайте
+                </Link>
+              )}
+              <span className="text-xs leading-relaxed text-graphite-500">
+                Опубликованный турнир открывается на странице «Турниры».
+              </span>
             </div>
             <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-navy-100 pt-3 text-sm text-graphite-600">
               <span className="inline-flex items-center gap-2">
