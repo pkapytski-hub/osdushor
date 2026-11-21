@@ -181,6 +181,43 @@ export async function getSeo(env: Env, origin: string, pathname: string): Promis
     };
   }
 
+  // Турнир школы: страница есть, пока турнир опубликован.
+  const tournamentMatch = path.match(/^\/turniry\/([^/]+)$/);
+  if (tournamentMatch) {
+    const tournamentId = decodeURIComponent(tournamentMatch[1]);
+    const row = await env.DB.prepare(
+      "SELECT title, held_on, notes FROM tournaments WHERE id = ? AND is_published = 1",
+    )
+      .bind(tournamentId)
+      .first<{ title: string; held_on: string; notes: string | null }>();
+    if (!row)
+      return { ...fallback, title: "Турнир не найден", canonical: `${origin}${path}`, noindex: true, known: false, status: 404, jsonLd: null };
+    const months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+    const parts = row.held_on.split("-").map(Number);
+    const dateText =
+      parts.length === 3 && months[parts[1] - 1] ? `${parts[2]} ${months[parts[1] - 1]} ${parts[0]}` : row.held_on;
+    return {
+      ...fallback,
+      title: `${row.title} — турнир по настольному теннису`,
+      description: plain(
+        row.notes ||
+          `${row.title}: турнир по настольному теннису Гродненской ОСДЮШОР ${dateText} года — сетки, результаты встреч и итоговые места.`,
+        300,
+      ),
+      type: "article",
+      jsonLd: {
+        "@context": "https://schema.org",
+        "@type": "SportsEvent",
+        name: row.title,
+        startDate: row.held_on,
+        eventStatus: "https://schema.org/EventScheduled",
+        sport: "Настольный теннис",
+        location: { "@type": "Place", name: "Гродно", address: { "@type": "PostalAddress", addressLocality: "Гродно", addressCountry: "BY" } },
+        organizer: { "@type": "Organization", name: settings.org_short_name, url: origin },
+      },
+    };
+  }
+
   const seo = await env.DB.prepare(
     "SELECT title, description, og_image, is_indexable FROM page_seo WHERE path = ?",
   )
