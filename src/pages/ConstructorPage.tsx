@@ -11,10 +11,12 @@ import {
   ListOrdered,
   Loader2,
   Megaphone,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Search,
   Trophy,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -24,6 +26,8 @@ import {
   type ConstructorAthlete,
   type ConstructorRating,
   type ConstructorRecord,
+  type ConstructorRedraw,
+  type ConstructorRedrawMatch,
   type ConstructorTournament,
 } from "@/lib/api";
 import { CrossTable } from "@/components/CrossTable";
@@ -90,6 +94,22 @@ export default function ConstructorPage() {
   const [bestOf, setBestOf] = useState(5);
   const [selected, setSelected] = useState<string[]>([]);
   const [query, setQuery] = useState("");
+
+  // Правка сведений идущего турнира и добавление спортсмена прямо в его составе.
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editHeldOn, setEditHeldOn] = useState(today);
+  const [editBestOf, setEditBestOf] = useState(5);
+  const [editGroupSize, setEditGroupSize] = useState(6);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newYear, setNewYear] = useState("");
+  const [newGender, setNewGender] = useState("");
+  const [newRating, setNewRating] = useState("0");
+  const [savingParticipant, setSavingParticipant] = useState(false);
+  // План пересборки от сервера: показывается до подтверждения добавления.
+  const [redraw, setRedraw] = useState<ConstructorRedraw | null>(null);
 
   async function reloadList() {
     try {
@@ -273,6 +293,87 @@ export default function ConstructorPage() {
     }
   }
 
+  function startEditing() {
+    if (!record) return;
+    setEditTitle(record.tournament.title);
+    setEditHeldOn(record.tournament.held_on);
+    setEditBestOf(record.draft.best_of);
+    setEditGroupSize(record.tournament.group_size || 6);
+    setAdding(false);
+    setEditing(true);
+  }
+
+  async function saveDetails(event: React.FormEvent) {
+    event.preventDefault();
+    if (!record) return;
+    setSavingEdit(true);
+    try {
+      const response = await api.admin.constructor.update(record.tournament.id, {
+        title: editTitle.trim(),
+        held_on: editHeldOn,
+        best_of: editBestOf,
+        group_size: editGroupSize,
+      });
+      if (response.item) setRecord(response.item);
+      setEditing(false);
+      toast.success("Сведения турнира сохранены");
+      void reloadList();
+    } catch (cause) {
+      toast.error(messageOf(cause));
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function addNewAthlete(event: React.FormEvent) {
+    event.preventDefault();
+    await submitParticipant(false);
+  }
+
+  // Без подтверждения сервер только возвращает план пересборки; турнир
+  // меняется лишь со вторым запросом — после явного согласия.
+  async function submitParticipant(confirm: boolean) {
+    if (!record) return;
+    if (newName.trim().length < 2) {
+      toast.error("Укажите фамилию и имя спортсмена");
+      return;
+    }
+    setSavingParticipant(true);
+    try {
+      const response = await api.admin.constructor.addParticipant(record.tournament.id, {
+        new_athlete: {
+          full_name: newName.trim(),
+          birth_year: newYear.trim() === "" ? null : Number(newYear),
+          gender: newGender,
+          rating: Number(newRating) || 0,
+        },
+        confirm,
+      });
+      if (response.item) setRecord(response.item);
+      setNewName("");
+      setNewYear("");
+      setNewGender("");
+      setNewRating("0");
+      setAdding(false);
+      setRedraw(null);
+      toast.success("Спортсмен добавлен в турнир");
+      // Новый спортсмен появился в общем списке школы.
+      api.admin.constructor
+        .athletes()
+        .then((listResponse) => setAthletes(listResponse.items))
+        .catch(() => undefined);
+      void reloadList();
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "redraw_required" && cause.details) {
+        setRedraw(cause.details as ConstructorRedraw);
+        return;
+      }
+      toast.error(messageOf(cause));
+    } finally {
+      setSavingParticipant(false);
+    }
+  }
+
   async function saveScore(matchId: string, scoreA: number | null, scoreB: number | null) {
     if (!record) return;
     setSavingMatch(matchId);
@@ -326,6 +427,31 @@ export default function ConstructorPage() {
               <Link to="/admin/tournaments" className="btn btn-outline btn-sm">
                 <ArrowLeft size={14} aria-hidden="true" /> К списку турниров
               </Link>
+              {record && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={startEditing}
+                    disabled={loading}
+                  >
+                    <Pencil size={14} aria-hidden="true" /> Изменить
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      setEditing(false);
+                      setRedraw(null);
+                      setAdding((current) => !current);
+                    }}
+                    disabled={loading || finalized}
+                    title={finalized ? "Сначала отмените итоги" : undefined}
+                  >
+                    <UserPlus size={14} aria-hidden="true" /> Добавить спортсмена
+                  </button>
+                </>
+              )}
             </>
           ) : undefined
         }
@@ -697,6 +823,165 @@ export default function ConstructorPage() {
             </div>
           </AdminCard>
 
+          {editing && (
+            <form onSubmit={saveDetails} className="border border-navy-100 bg-white p-4 sm:p-5">
+              <h2 className="text-lg">Изменить турнир</h2>
+              <p className="mt-1 text-xs leading-relaxed text-graphite-500">
+                Название и дату можно менять в любой момент. Длину встречи и размер группы —
+                только пока не сыграно ни одной встречи: они задают пары и счёт.
+              </p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <label className="block sm:col-span-2">
+                  <span className={LABEL}>Название</span>
+                  <input
+                    className={INPUT}
+                    value={editTitle}
+                    maxLength={200}
+                    onChange={(event) => setEditTitle(event.target.value)}
+                    required
+                  />
+                </label>
+                <label className="block">
+                  <span className={LABEL}>Дата</span>
+                  <input
+                    className={INPUT}
+                    type="date"
+                    value={editHeldOn}
+                    onChange={(event) => setEditHeldOn(event.target.value)}
+                    required
+                  />
+                </label>
+                <div className="sm:col-span-2 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <span className={LABEL}>Партии во встрече</span>
+                    <div className="mt-2 flex gap-2">
+                      {BEST_OF.map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          className={cn("chip", value === editBestOf && "chip-active")}
+                          onClick={() => setEditBestOf(value)}
+                          disabled={played > 0}
+                        >
+                          до {value}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {hasGroupSize(scheme) && (
+                    <div>
+                      <span className={LABEL}>Размер группы</span>
+                      <div className="mt-2 flex gap-2">
+                        {GROUP_SIZE_OPTIONS.map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            className={cn("chip", value === editGroupSize && "chip-active")}
+                            onClick={() => setEditGroupSize(value)}
+                            disabled={played > 0}
+                          >
+                            {value} человек
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+              {played > 0 && (
+                <p className="mt-3 border-l-2 border-amber-500 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+                  Уже сыграно встреч: {played}. Длину встречи и размер группы изменить нельзя —
+                  сначала снимите результаты этих встреч.
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-navy-100 pt-3">
+                <button type="submit" className="btn btn-primary btn-sm" disabled={savingEdit}>
+                  {savingEdit ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
+                  Сохранить сведения
+                </button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing(false)}>
+                  Отмена
+                </button>
+              </div>
+            </form>
+          )}
+
+          {adding && (
+            <form onSubmit={addNewAthlete} className="border border-navy-100 bg-white p-4 sm:p-5">
+              <h2 className="text-lg">Новый спортсмен в турнире</h2>
+              <p className="mt-1 text-xs leading-relaxed text-graphite-500">
+                Спортсмен появится в списке школы и сразу вступит в турнир. Жеребьёвка
+                пересоберётся: счёт сохранится только у пар, которые встретятся и после
+                пересборки. Перед изменением покажем, что останется, а что пропадёт.
+              </p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <label className="block sm:col-span-2">
+                  <span className={LABEL}>Фамилия и имя</span>
+                  <input
+                    className={INPUT}
+                    value={newName}
+                    maxLength={160}
+                    onChange={(event) => setNewName(event.target.value)}
+                    placeholder="Иванов Иван"
+                    required
+                  />
+                </label>
+                <label className="block">
+                  <span className={LABEL}>Год рождения</span>
+                  <input
+                    className={INPUT}
+                    type="number"
+                    min={1990}
+                    max={new Date().getFullYear()}
+                    value={newYear}
+                    onChange={(event) => setNewYear(event.target.value)}
+                    placeholder="2013"
+                  />
+                </label>
+                <label className="block">
+                  <span className={LABEL}>Пол</span>
+                  <select
+                    className={INPUT}
+                    value={newGender}
+                    onChange={(event) => setNewGender(event.target.value)}
+                  >
+                    <option value="">Не указан</option>
+                    <option value="m">Мужской</option>
+                    <option value="f">Женский</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className={LABEL}>Рейтинг</span>
+                  <input
+                    className={INPUT}
+                    type="number"
+                    min={0}
+                    max={3000}
+                    value={newRating}
+                    onChange={(event) => setNewRating(event.target.value)}
+                  />
+                </label>
+              </div>
+              {redraw && <RedrawWarning redraw={redraw} saving={savingParticipant} onConfirm={() => void submitParticipant(true)} onCancel={() => setRedraw(null)} />}
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-navy-100 pt-3">
+                <button type="submit" className="btn btn-primary btn-sm" disabled={savingParticipant}>
+                  {savingParticipant ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
+                  Добавить в турнир
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => {
+                    setAdding(false);
+                    setRedraw(null);
+                  }}
+                >
+                  Отмена
+                </button>
+              </div>
+            </form>
+          )}
+
           {draft.stages.map((stage, index) => {
             const stagePlayed = stage.matches.filter(isScored).length;
             const next = scheme.stages[index + 1];
@@ -856,6 +1141,78 @@ export default function ConstructorPage() {
 
 function isScored(match: StageMatch): boolean {
   return match.score_a !== null && match.score_b !== null;
+}
+
+function redrawLine(row: ConstructorRedrawMatch): string {
+  const group = row.group_no == null ? "" : `, группа ${row.group_no}`;
+  return `${row.player_a} — ${row.player_b}: ${row.score_a}:${row.score_b} (этап ${row.stage_no}${group})`;
+}
+
+/**
+ * Предупреждение перед пересборкой жеребьёвки: конкретные встречи, которые
+ * сохранят счёт, и конкретные, которые пропадут. Без согласия турнир не меняется.
+ */
+function RedrawWarning({
+  redraw,
+  saving,
+  onConfirm,
+  onCancel,
+}: {
+  redraw: ConstructorRedraw;
+  saving: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="mt-4 border-l-2 border-amber-500 bg-amber-50 px-3 py-3 text-xs leading-relaxed text-amber-900">
+      <p className="text-sm font-medium">
+        {redraw.athlete} вступит в турнир — жеребьёвка пересоберётся
+      </p>
+      <p className="mt-1">Группы соберутся заново, поэтому часть пар больше не встретится.</p>
+
+      <p className="mt-3 font-medium">Счёт сохранится: {redraw.kept.length}</p>
+      {redraw.kept.length === 0 ? (
+        <p>Ни одной сыгранной встречи не останется.</p>
+      ) : (
+        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+          {redraw.kept.map((row, index) => (
+            <li key={`kept-${index}`}>{redrawLine(row)}</li>
+          ))}
+        </ul>
+      )}
+
+      <p className="mt-3 font-medium">Результаты пропадут: {redraw.lost.length}</p>
+      {redraw.lost.length === 0 ? (
+        <p>Все сыгранные встречи сохранятся.</p>
+      ) : (
+        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+          {redraw.lost.map((row, index) => (
+            <li key={`lost-${index}`}>
+              {redrawLine(row)} —{" "}
+              {row.reason === "repeat"
+                ? "пара встречалась в турнире дважды, счёт не переносится"
+                : "пара разошлась по разным группам и больше не встречается"}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={onConfirm}
+          disabled={saving}
+        >
+          {saving ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
+          Пересобрать и добавить
+        </button>
+        <button type="button" className="btn btn-outline btn-sm" onClick={onCancel} disabled={saving}>
+          Не пересобирать
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** Три колонки рейтинга в таблице мест: было, стало и изменение. */

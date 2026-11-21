@@ -2,7 +2,7 @@
 // схеме из настоящего списка спортсменов, жеребьёвка и встречи сохраняются
 // в те же таблицы, что читает страница после перезагрузки.
 
-import { ApiProblem, bool, fail, int, ok, readJson, str, uuid } from "../lib/http";
+import { ApiProblem, bool, fail, int, json, ok, readJson, str, uuid } from "../lib/http";
 import { audit, type SessionUser } from "../lib/auth";
 import {
   GROUP_SIZE_OPTIONS,
@@ -16,7 +16,9 @@ import {
   computePlaces,
   createDraft,
   draftFinished,
+  participantName,
   scoreError,
+  syncDraft,
   type CompetitionDraft,
   type DraftParticipant,
 } from "../lib/stages";
@@ -345,11 +347,8 @@ async function setPublished(
   env: Env,
   user: SessionUser,
   id: string,
-  request: Request,
+  published: boolean,
 ): Promise<Response> {
-  const record = await loadCompetition(env, id);
-  if (!record) return fail(404, "not_found", "Турнир не найден.");
-  const published = bool((await readJson(request)).is_published);
   await env.DB.prepare(
     "UPDATE tournaments SET is_published = ?, updated_at = datetime('now') WHERE id = ?",
   )
@@ -365,6 +364,348 @@ async function setPublished(
   );
   const item = await loadCompetition(env, id);
   return ok({ item });
+}
+
+/**
+ * Изменение сведений турнира после заведения. Название и дату можно править
+ * всегда. Длину встречи и размер группы — только пока не сыграно ни одной
+ * встречи: они задают пары и счёт, поэтому требуют новой жеребьёвки.
+ */
+async function updateTournament(
+  env: Env,
+  user: SessionUser,
+  id: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const record = await loadCompetition(env, id);
+  if (!record) return fail(404, "not_found", "Турнир не найден.");
+
+  const scheme = schemeById(record.draft.scheme_id);
+  const title = body.title === undefined ? record.tournament.title : str(body.title, 200).trim();
+  const heldOn = body.held_on === undefined ? record.tournament.held_on : str(body.held_on, 10);
+  const bestOf = body.best_of === undefined ? record.draft.best_of : int(body.best_of, 5);
+  const plannedGroupSize = hasGroupSize(scheme)
+    ? scheme?.stages.find((stage) => stage.kind === "groups" && stage.groupSize > 0)?.groupSize ?? 6
+    : 0;
+  const groupSize =
+    body.group_size === undefined
+      ? record.tournament.group_size
+      : plannedGroupSize === 0
+        ? 0
+        : int(body.group_size, plannedGroupSize);
+
+  const errors: Record<string, string> = {};
+  if (title.length < 2) errors.title = "Укажите название турнира.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(heldOn)) errors.held_on = "Укажите дату в формате ГГГГ-ММ-ДД.";
+  if (!BEST_OF_OPTIONS.includes(bestOf)) errors.best_of = "Встреча: до 3, 5 или 7 партий.";
+  if (plannedGroupSize > 0 && groupSize !== 0 && !GROUP_SIZE_OPTIONS.includes(groupSize)) {
+    errors.group_size = "В группе 5 или 6 человек.";
+  }
+  if (Object.keys(errors).length > 0) {
+    throw new ApiProblem(400, "validation_failed", "Проверьте данные турнира.", errors);
+  }
+
+  const matches = record.draft.stages.flatMap((stage) => stage.matches);
+  const hasScores = matches.some((match) => match.score_a !== null && match.score_b !== null);
+  const changesFormat = bestOf !== record.draft.best_of || groupSize !== record.tournament.group_size;
+  if (changesFormat && hasScores) {
+    return fail(
+      409,
+      "scores_present",
+      "Турнир уже идёт: длину встречи и размер группы можно менять только до первого результата.",
+    );
+  }
+
+  await env.DB.prepare(
+    `UPDATE tournaments SET title = ?, held_on = ?, best_of = ?, group_size = ?, updated_at = datetime('now')
+      WHERE id = ?`,
+  )
+    .bind(title, heldOn, bestOf, groupSize, id)
+    .run();
+
+  if (changesFormat) {
+    const participants = await loadDraftParticipants(env, id);
+    const draft = createDraft(record.draft.scheme_id, participants, bestOf, groupSize);
+    await saveCompetition(env, id, draft);
+  }
+
+  await audit(env, user, "update", "tournament_constructor", id, title);
+  const item = await loadCompetition(env, id);
+  return ok({ item });
+}
+
+/** Участники турнира так, как их видит движок жеребьёвки: от сильнейшего. */
+async function loadDraftParticipants(env: Env, id: string): Promise<DraftParticipant[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT a.id, a.full_name, a.rating
+       FROM tournament_participants p JOIN athletes a ON a.id = p.athlete_id
+      WHERE p.tournament_id = ?`,
+  )
+    .bind(id)
+    .all<{ id: string; full_name: string; rating: number }>();
+  return (results ?? [])
+    .map((row) => ({
+      athlete_id: String(row.id),
+      full_name: String(row.full_name),
+      rating: Number(row.rating ?? 0),
+    }))
+    .sort((a, b) => b.rating - a.rating || a.full_name.localeCompare(b.full_name, "ru"));
+}
+
+/** Сыгранная встреча, которую пересборка жеребьёвки либо сохранит, либо потеряет. */
+export interface RedrawMatch {
+  stage_no: number;
+  stage_title: string;
+  group_no: number | null;
+  player_a: string;
+  player_b: string;
+  score_a: number;
+  score_b: number;
+}
+
+/** Почему результат не переносится: пара разошлась по разным группам или встречалась дважды. */
+export type RedrawLossReason = "pair_split" | "repeat";
+
+/** Итог пересборки: что сохранится и что пропадёт. */
+export interface RedrawPlan {
+  kept: RedrawMatch[];
+  lost: (RedrawMatch & { reason: RedrawLossReason })[];
+}
+
+/** Ключ переноса счёта: номер этапа и пара игроков без порядка сторон. */
+function pairKey(stageNo: number, a: string, b: string): string {
+  return `${stageNo}|${[a, b].sort().join("|")}`;
+}
+
+/**
+ * Сравнивает прежнюю жеребьёвку с новой и честно перечисляет, каким результатам
+ * найдётся та же пара на том же этапе, а какие исчезнут вместе со встречей.
+ */
+function redrawPlan(previous: CompetitionDraft, next: CompetitionDraft): RedrawPlan {
+  const saved = new Map<string, { match: RedrawMatch; repeats: number }>();
+  for (const stage of previous.stages) {
+    for (const match of stage.matches) {
+      if (match.score_a === null || match.score_b === null) continue;
+      const key = pairKey(stage.no, match.player_a, match.player_b);
+      const row: RedrawMatch = {
+        stage_no: stage.no,
+        stage_title: stage.title,
+        group_no: match.group_no,
+        player_a: participantName(previous, match.player_a),
+        player_b: participantName(previous, match.player_b),
+        score_a: match.score_a,
+        score_b: match.score_b,
+      };
+      const known = saved.get(key);
+      saved.set(key, { match: known?.match ?? row, repeats: (known?.repeats ?? 0) + 1 });
+    }
+  }
+  const targets = new Map<string, number>();
+  for (const stage of next.stages) {
+    for (const match of stage.matches) {
+      const key = pairKey(stage.no, match.player_a, match.player_b);
+      targets.set(key, (targets.get(key) ?? 0) + 1);
+    }
+  }
+  const kept: RedrawMatch[] = [];
+  const lost: RedrawPlan["lost"] = [];
+  for (const [key, entry] of saved) {
+    if (entry.repeats > 1) lost.push({ ...entry.match, reason: "repeat" });
+    else if (targets.get(key) !== 1) lost.push({ ...entry.match, reason: "pair_split" });
+    else kept.push(entry.match);
+  }
+  return { kept, lost };
+}
+
+/**
+ * Переносит счёт уже сыгранных встреч на новую жеребьёвку. Ключ — этап и пара
+ * игроков: группы после добавления участника пересобираются, но сами пары,
+ * которые снова сведутся в том же этапе, остаются. Повторы пары не переносятся.
+ */
+function carryScores(previous: CompetitionDraft, next: CompetitionDraft): CompetitionDraft {
+  const scores = new Map<string, { a: number; b: number } | null>();
+  for (const stage of previous.stages) {
+    for (const match of stage.matches) {
+      if (match.score_a === null || match.score_b === null) continue;
+      const key = pairKey(stage.no, match.player_a, match.player_b);
+      const value = { a: match.score_a, b: match.score_b };
+      // Пара встречалась дважды — однозначно перенести нечего.
+      scores.set(key, scores.has(key) ? null : value);
+    }
+  }
+  const targets = new Map<string, number>();
+  for (const stage of next.stages) {
+    for (const match of stage.matches) {
+      const key = pairKey(stage.no, match.player_a, match.player_b);
+      targets.set(key, (targets.get(key) ?? 0) + 1);
+    }
+  }
+  const stages = next.stages.map((stage) => ({
+    ...stage,
+    matches: stage.matches.map((match) => {
+      const key = pairKey(stage.no, match.player_a, match.player_b);
+      const saved = targets.get(key) === 1 ? scores.get(key) : null;
+      return saved ? { ...match, score_a: saved.a, score_b: saved.b } : match;
+    }),
+  }));
+  return syncDraft({ ...next, stages });
+}
+
+interface NewAthletePayload {
+  full_name: string;
+  birth_year: number | null;
+  gender: string;
+  rating: number;
+}
+
+function newAthletePayload(body: Record<string, unknown>): NewAthletePayload {
+  const fullName = str(body.full_name, 160).trim();
+  const birthYearRaw = body.birth_year;
+  const birthYear =
+    birthYearRaw === null || birthYearRaw === undefined || String(birthYearRaw).trim() === ""
+      ? null
+      : int(birthYearRaw, 0);
+  const gender = str(body.gender, 8).trim();
+  const rating = Number(body.rating ?? 0);
+  const errors: Record<string, string> = {};
+  if (fullName.length < 2) errors.full_name = "Укажите фамилию и имя.";
+  if (birthYear !== null && (birthYear < 1990 || birthYear > new Date().getFullYear())) {
+    errors.birth_year = "Проверьте год рождения.";
+  }
+  if (!["", "m", "f"].includes(gender)) errors.gender = "Выберите пол.";
+  if (!Number.isFinite(rating) || rating < 0 || rating > 3000) errors.rating = "Проверьте рейтинг.";
+  if (Object.keys(errors).length > 0) {
+    throw new ApiProblem(400, "validation_failed", "Проверьте данные спортсмена.", errors);
+  }
+  return { full_name: fullName, birth_year: birthYear, gender, rating };
+}
+
+/**
+ * Добавляет спортсмена в идущий турнир. Нового можно завести сразу здесь:
+ * тогда он появляется и в списке школы, и в составе турнира. Жеребьёвка
+ * пересобирается, поэтому при сыгранных встречах сервер сначала возвращает
+ * план (что сохранится, а что пропадёт) и меняет турнир только по `confirm`.
+ */
+async function addParticipant(
+  env: Env,
+  user: SessionUser,
+  id: string,
+  request: Request,
+): Promise<Response> {
+  const record = await loadCompetition(env, id);
+  if (!record) return fail(404, "not_found", "Турнир не найден.");
+  if (record.tournament.is_finished) {
+    return fail(409, "tournament_finished", "Итоги турнира уже подведены. Сначала отмените итоги.");
+  }
+  if (record.draft.stages.length > 1) {
+    return fail(
+      409,
+      "stage_started",
+      "Турнир уже вышел в следующий этап: добавить участника можно только до плей-офф.",
+    );
+  }
+
+  const body = await readJson(request);
+  // Без явного согласия турнир не пересобирается: сначала показываем,
+  // какие сыгранные встречи переживут новую жеребьёвку, а какие пропадут.
+  const confirmed = bool(body.confirm);
+  let athleteId = str(body.athlete_id, 80);
+  let created: { id: string; full_name: string } | null = null;
+  // Нового спортсмена заводим в базу только после согласия на пересборку.
+  let pending: (NewAthletePayload & { id: string }) | null = null;
+
+  if (!athleteId) {
+    if (!body.new_athlete || typeof body.new_athlete !== "object") {
+      return fail(400, "invalid_participant", "Выберите спортсмена или заполните данные нового.");
+    }
+    pending = { ...newAthletePayload(body.new_athlete as Record<string, unknown>), id: uuid() };
+    athleteId = pending.id;
+  }
+
+  const athlete = pending
+    ? { id: pending.id, full_name: pending.full_name, rating: pending.rating }
+    : await env.DB.prepare(
+        "SELECT id, full_name, rating FROM athletes WHERE id = ? AND is_active = 1",
+      )
+        .bind(athleteId)
+        .first<{ id: string; full_name: string; rating: number }>();
+  if (!athlete) return fail(404, "athlete_not_found", "Спортсмен не найден.");
+
+  const already = record.draft.stages.some((stage) =>
+    stage.entries.some((entry) => entry.athlete_id === athleteId),
+  );
+  if (already) return fail(409, "already_participant", "Спортсмен уже участвует в турнире.");
+
+  const count = await env.DB.prepare(
+    "SELECT COUNT(*) AS count FROM tournament_participants WHERE tournament_id = ?",
+  )
+    .bind(id)
+    .first<{ count: number }>();
+  if (Number(count?.count ?? 0) >= MAX_PARTICIPANTS) {
+    return fail(400, "too_many_participants", `В турнире не больше ${MAX_PARTICIPANTS} участников.`);
+  }
+
+  // Новая жеребьёвка считается до записи в базу — по ней и проверяем,
+  // что случится со счётом уже сыгранных встреч.
+  const current = await loadDraftParticipants(env, id);
+  const prospect = [
+    ...current,
+    {
+      athlete_id: String(athlete.id),
+      full_name: String(athlete.full_name),
+      rating: Number(athlete.rating ?? 0),
+    },
+  ].sort((a, b) => b.rating - a.rating || a.full_name.localeCompare(b.full_name, "ru"));
+  const proposed = createDraft(
+    record.draft.scheme_id,
+    prospect,
+    record.draft.best_of,
+    record.tournament.group_size,
+  );
+  const plan = redrawPlan(record.draft, proposed);
+  if (!confirmed && plan.kept.length + plan.lost.length > 0) {
+    return json(
+      {
+        ok: false,
+        error: "redraw_required",
+        message:
+          "Добавление участника пересобирает жеребьёвку: часть сыгранных встреч не перенесётся. Проверьте список потерь и подтвердите пересборку.",
+        details: { athlete: String(athlete.full_name), kept: plan.kept, lost: plan.lost },
+      },
+      { status: 409 },
+    );
+  }
+
+  if (pending) {
+    await env.DB.prepare(
+      `INSERT INTO athletes (id, full_name, birth_year, gender, rating, is_active, is_archived)
+       VALUES (?, ?, ?, ?, ?, 1, 0)`,
+    )
+      .bind(pending.id, pending.full_name, pending.birth_year, pending.gender, pending.rating)
+      .run();
+    created = { id: pending.id, full_name: pending.full_name };
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO tournament_participants (tournament_id, athlete_id, seed, rating_before)
+     VALUES (?, ?, ?, ?)`,
+  )
+    .bind(id, athleteId, Number(count?.count ?? 0) + 1, Number(athlete.rating ?? 0))
+    .run();
+
+  const draft = carryScores(record.draft, proposed);
+  await saveCompetition(env, id, draft);
+  await audit(
+    env,
+    user,
+    created ? "create" : "update",
+    "tournament_participant",
+    id,
+    created ? `новый спортсмен: ${created.full_name}` : String(athlete.full_name),
+  );
+
+  const item = await loadCompetition(env, id);
+  return ok({ item, athlete: created });
 }
 
 async function listTournaments(env: Env): Promise<Response> {
@@ -398,9 +739,17 @@ export async function handleConstructorAdmin(
   }
   if (!action) {
     if (method === "GET") return getTournament(env, id);
-    if (method === "PATCH" || method === "PUT") return setPublished(env, user, id, request);
+    if (method === "PATCH" || method === "PUT") {
+      const body = await readJson(request);
+      // Публикация — отдельный флаг: остальные поля меняют сведения турнира.
+      if (Object.keys(body).length === 1 && body.is_published !== undefined) {
+        return setPublished(env, user, id, bool(body.is_published));
+      }
+      return updateTournament(env, user, id, body);
+    }
     return fail(405, "method_not_allowed", "Метод не поддерживается.");
   }
+  if (action === "participants" && method === "POST") return addParticipant(env, user, id, request);
   if (action === "finalize" && method === "POST") return finalizeTournament(env, user, id);
   if (action === "reopen" && method === "POST") return reopenTournament(env, user, id);
   if (action === "matches" && matchId && rest[4] === "call" && (method === "PATCH" || method === "PUT")) {

@@ -3,6 +3,8 @@ export interface ApiErrorShape {
   error: string;
   message: string;
   fields?: Record<string, string>;
+  /** Машиночитаемые данные ошибки: например, что именно потеряется при пересборке. */
+  details?: unknown;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -24,9 +26,11 @@ export function fail(
   error: string,
   message: string,
   fields?: Record<string, string>,
+  details?: unknown,
 ): Response {
   const body: ApiErrorShape = { ok: false, error, message };
   if (fields && Object.keys(fields).length > 0) body.fields = fields;
+  if (details !== undefined) body.details = details;
   return json(body, { status });
 }
 

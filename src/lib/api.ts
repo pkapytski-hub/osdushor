@@ -35,6 +35,8 @@ export class ApiError extends Error {
     readonly code: string,
     readonly status: number = 0,
     readonly fields: Record<string, string> = {},
+    /** Данные ошибки, которые не помещаются в текстовые поля. */
+    readonly details: unknown = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -82,6 +84,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       typeof body?.error === "string" ? body.error : "request_failed",
       response.status,
       fields,
+      body?.details ?? null,
     );
   }
   return data as T;
@@ -103,6 +106,26 @@ const mutate = <T>(path: string, method: string, payload?: unknown) =>
     method,
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });
+
+/** Сыгранная встреча, которую пересборка жеребьёвки сохранит или потеряет. */
+export interface ConstructorRedrawMatch {
+  stage_no: number;
+  stage_title: string;
+  group_no: number | null;
+  player_a: string;
+  player_b: string;
+  score_a: number;
+  score_b: number;
+  /** Только у потерянных: пара разошлась по группам или встречалась дважды. */
+  reason?: "pair_split" | "repeat";
+}
+
+/** План пересборки: сервер сам говорит, что останется, а что исчезнет. */
+export interface ConstructorRedraw {
+  athlete: string;
+  kept: ConstructorRedrawMatch[];
+  lost: ConstructorRedrawMatch[];
+}
 
 /** Спортсмен в списке выбора конструктора. */
 export interface ConstructorAthlete {
@@ -342,6 +365,35 @@ export const api = {
           `/api/admin/constructor/tournaments/${encodeURIComponent(id)}`,
           "PATCH",
           { is_published: published },
+        ),
+      /** Название, дата, длина встречи и размер группы: формат меняется до первого счёта. */
+      update: (
+        id: string,
+        payload: { title: string; held_on: string; best_of: number; group_size: number },
+      ) =>
+        mutate<{ item: ConstructorRecord | null }>(
+          `/api/admin/constructor/tournaments/${encodeURIComponent(id)}`,
+          "PATCH",
+          payload,
+        ),
+      /**
+       * Добавляет участника: существующего по id или сразу заводит нового.
+       * Без `confirm` сервер только проверит пересборку и ответит ошибкой
+       * `redraw_required` с планом: что сохранится, а что пропадёт.
+       */
+      addParticipant: (
+        id: string,
+        payload:
+          | { athlete_id: string; confirm?: boolean }
+          | {
+              new_athlete: { full_name: string; birth_year: number | null; gender: string; rating: number };
+              confirm?: boolean;
+            },
+      ) =>
+        mutate<{ item: ConstructorRecord | null; athlete: { id: string; full_name: string } | null }>(
+          `/api/admin/constructor/tournaments/${encodeURIComponent(id)}/participants`,
+          "POST",
+          payload,
         ),
       /** Итоги: места по последнему этапу и пересчёт рейтинга участников. */
       finalize: (id: string) =>
