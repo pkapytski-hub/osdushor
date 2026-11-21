@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ChevronDown, Download, Search, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
 import { Seo } from "@/components/Seo";
@@ -16,10 +16,13 @@ function isTopPlace(place: number | null): boolean {
   return typeof place === "number" && place <= 3;
 }
 
-/** У архивных спортсменов лиги нет — вместо номера показываем пояснение. */
-function leagueLabel(league: number | null): string {
-  return league ? `${league} лига` : "вне рейтинга";
-}
+/** Ссылки-фильтры по лигам: лига — это место в общем рейтинге школы. */
+const LEAGUES = [
+  { value: "", label: "Все" },
+  { value: "1", label: "1 лига" },
+  { value: "2", label: "2 лига" },
+  { value: "3", label: "3 лига" },
+];
 
 export default function RatingPage() {
   const [search, setSearch] = useState("");
@@ -27,6 +30,17 @@ export default function RatingPage() {
   const [year, setYear] = useState("");
   const [gender, setGender] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [params] = useSearchParams();
+  const leagueParam = params.get("league") ?? "";
+  const league = /^[123]$/.test(leagueParam) ? Number(leagueParam) : null;
+
+  const leagueHref = (value: string): string => {
+    const next = new URLSearchParams(params);
+    if (value) next.set("league", value);
+    else next.delete("league");
+    const qs = next.toString();
+    return qs ? `/reyting?${qs}` : "/reyting";
+  };
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(search.trim()), 300);
@@ -35,13 +49,15 @@ export default function RatingPage() {
 
   const rating = useAsync((signal) => api.public.rating({ q: query, year, gender }, signal), [query, year, gender]);
   const items = rating.data?.items ?? [];
+  // Лигу фильтруем на месте: места и лиги в ответе сквозные по всему рейтингу.
+  const visibleItems = league ? items.filter((item) => item.league === league) : items;
 
-  // Выгружается то, что сейчас на экране: фильтры поиска, пола и года учитываются.
+  // Выгружается то, что сейчас на экране: фильтры поиска, пола, года и лиги учитываются.
   const handleExport = async () => {
-    if (items.length === 0 || exporting) return;
+    if (visibleItems.length === 0 || exporting) return;
     setExporting(true);
     try {
-      await downloadRatingExcel(items);
+      await downloadRatingExcel(visibleItems);
       toast.success("Рейтинг выгружен в Excel", { description: "Отдельный лист на каждую лигу." });
     } catch {
       toast.error("Не удалось подготовить файл", { description: "Попробуйте ещё раз или обновите страницу." });
@@ -72,6 +88,18 @@ export default function RatingPage() {
       <section className="section bg-white">
         <div className="container-site">
           <div className="flex flex-col gap-5 border-b border-navy-100 pb-6">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Фильтр по лиге">
+              {LEAGUES.map((entry) => (
+                <Link
+                  key={entry.value || "all"}
+                  to={leagueHref(entry.value)}
+                  className={cn("chip", leagueParam === entry.value && "chip-active")}
+                  aria-current={leagueParam === entry.value ? "page" : undefined}
+                >
+                  {entry.label}
+                </Link>
+              ))}
+            </div>
             <div className="flex flex-wrap items-center gap-3">
               <form
                 className="flex min-w-0 flex-1 gap-2 sm:max-w-xl"
@@ -108,7 +136,7 @@ export default function RatingPage() {
                 type="button"
                 className="btn btn-outline btn-sm whitespace-nowrap disabled:opacity-60"
                 onClick={handleExport}
-                disabled={exporting || items.length === 0}
+                disabled={exporting || visibleItems.length === 0}
                 title="Отдельный лист на каждую лигу"
               >
                 <Download size={15} aria-hidden="true" />
@@ -158,7 +186,10 @@ export default function RatingPage() {
                 action={<Link to="/turniry" className="btn btn-outline btn-sm">Перейти к турнирам</Link>}
               />
             )}
-            {items.length > 0 && (
+            {!rating.loading && !rating.error && items.length > 0 && visibleItems.length === 0 && (
+              <p className="text-sm text-graphite-600">В этой лиге пока никого нет.</p>
+            )}
+            {visibleItems.length > 0 && (
               <>
                 <div className="hidden overflow-x-auto border border-navy-100 md:block">
                   <table className="w-full border-collapse text-left text-sm">
@@ -166,13 +197,11 @@ export default function RatingPage() {
                       <tr>
                         <th scope="col" className="w-20 px-4 py-3 font-medium">Место</th>
                         <th scope="col" className="px-4 py-3 font-medium">Спортсмен</th>
-                        <th scope="col" className="px-4 py-3 font-medium">Лига</th>
-                        <th scope="col" className="px-4 py-3 font-medium">Год рождения</th>
                         <th scope="col" className="px-4 py-3 text-right font-medium">Рейтинг</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-navy-100">
-                      {items.map((item) => (
+                      {visibleItems.map((item) => (
                         <tr key={item.id} className={cn("hover:bg-mist/50", isTopPlace(item.place) && "bg-mist/40")}>
                           <td className="px-4 py-3">
                             <span className={cn("font-display text-lg", item.place === 1 ? "text-accent-600" : "text-navy-900")}>
@@ -184,8 +213,6 @@ export default function RatingPage() {
                               {item.full_name}
                             </Link>
                           </td>
-                          <td className="px-4 py-3 text-graphite-600">{leagueLabel(item.league)}</td>
-                          <td className="px-4 py-3 text-graphite-600">{item.birth_year ?? "—"}</td>
                           <td className="px-4 py-3 text-right font-display text-base text-navy-900">
                             {formatRating(item.rating)}
                           </td>
@@ -195,7 +222,7 @@ export default function RatingPage() {
                   </table>
                 </div>
                 <ul className="divide-y divide-navy-100 border border-navy-100 md:hidden">
-                  {items.map((item) => (
+                  {visibleItems.map((item) => (
                     <li key={item.id} className="flex items-center gap-3 p-4">
                       <span className={cn("w-8 shrink-0 font-display text-lg", isTopPlace(item.place) ? "text-accent-600" : "text-graphite-500")}>
                         {item.place ?? "—"}
@@ -204,9 +231,6 @@ export default function RatingPage() {
                         <Link to={`/sportsmeny/${item.id}`} className="block truncate font-medium text-navy-900 transition-colors hover:text-accent-600">
                           {item.full_name}
                         </Link>
-                        <p className="text-xs text-graphite-500">
-                          {leagueLabel(item.league)} · {item.birth_year ?? "год не указан"}
-                        </p>
                       </div>
                       <span className="font-display text-base text-navy-900">{formatRating(item.rating)}</span>
                     </li>
