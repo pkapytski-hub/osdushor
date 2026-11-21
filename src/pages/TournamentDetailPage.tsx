@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
 import { cn, formatRating } from "@/lib/utils";
-import { tournamentDescription, tournamentTitle } from "../../worker/lib/seo";
+import { TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } from "../../worker/lib/seo";
 import type { TournamentMatch } from "@/lib/types";
 
 function scoreText(match: TournamentMatch): string {
@@ -98,7 +98,7 @@ export default function TournamentDetailPage() {
   if (tournament.error || !tournament.data) {
     return (
       <div className="container-site py-16">
-        <Seo title="Турнир не найден — Гродненская ОСДЮШОР" description="Запрошенный турнир не найден." path={`/turniry/${id}`} noindex />
+        <Seo title={TOURNAMENT_NOT_FOUND_TITLE} description="Запрошенный турнир не найден." path={`/turniry/${id}`} noindex />
         <EmptyState
           title="Турнир не найден"
           text="Возможно, запись снята с публикации или адрес изменился."

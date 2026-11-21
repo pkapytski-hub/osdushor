@@ -31,6 +31,9 @@ export function tournamentTitle(row: { title: string }): string {
   return `${row.title} — турнир по настольному теннису`;
 }
 
+/** Заголовок ненайденного турнира: одинаковый в серверном 404 и в <Seo>. */
+export const TOURNAMENT_NOT_FOUND_TITLE = "Турнир не найден — Гродненская ОСДЮШОР";
+
 /** Описание страницы турнира: примечание турнира или сборный текст из названия и даты. */
 export function tournamentDescription(row: { title: string; held_on: string; notes: string | null }): string {
   return plain(

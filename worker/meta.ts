@@ -1,5 +1,5 @@
 import { escapeHtml } from "./lib/http";
-import { plain, tournamentDescription, tournamentTitle } from "./lib/seo";
+import { plain, TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } from "./lib/seo";
 
 interface SeoData {
   title: string;
@@ -205,7 +205,7 @@ export async function getSeo(env: Env, origin: string, pathname: string): Promis
       .bind(decodeURIComponent(tournamentMatch[1]))
       .first<{ title: string; held_on: string; notes: string | null }>();
     if (!row)
-      return { ...fallback, title: "Турнир не найден", canonical: `${origin}${path}`, noindex: true, known: false, status: 404, jsonLd: null };
+      return { ...fallback, title: TOURNAMENT_NOT_FOUND_TITLE, canonical: `${origin}${path}`, noindex: true, known: false, status: 404, jsonLd: null };
     return {
       ...fallback,
       title: tournamentTitle(row),
