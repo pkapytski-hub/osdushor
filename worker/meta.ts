@@ -1,5 +1,5 @@
 import { escapeHtml } from "./lib/http";
-import { plain, tournamentDescription } from "./lib/seo";
+import { plain, tournamentDescription, tournamentTitle } from "./lib/seo";
 
 interface SeoData {
   title: string;
@@ -208,7 +208,7 @@ export async function getSeo(env: Env, origin: string, pathname: string): Promis
       return { ...fallback, title: "Турнир не найден", canonical: `${origin}${path}`, noindex: true, known: false, status: 404, jsonLd: null };
     return {
       ...fallback,
-      title: `${row.title} — турнир по настольному теннису`,
+      title: tournamentTitle(row),
       description: tournamentDescription(row),
       type: "article",
       jsonLd: sportsEventJsonLd(origin, settings, { name: row.title, startsOn: row.held_on }),

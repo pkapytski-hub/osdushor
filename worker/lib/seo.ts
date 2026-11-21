@@ -26,6 +26,11 @@ export function longDate(value: string): string {
   return parts.length === 3 && MONTHS_RU[parts[1] - 1] ? `${parts[2]} ${MONTHS_RU[parts[1] - 1]} ${parts[0]}` : value;
 }
 
+/** Заголовок страницы турнира: один и тот же текст в серверной разметке и в <Seo>. */
+export function tournamentTitle(row: { title: string }): string {
+  return `${row.title} — турнир по настольному теннису`;
+}
+
 /** Описание страницы турнира: примечание турнира или сборный текст из названия и даты. */
 export function tournamentDescription(row: { title: string; held_on: string; notes: string | null }): string {
   return plain(

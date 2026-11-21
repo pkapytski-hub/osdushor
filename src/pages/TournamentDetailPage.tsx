@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
 import { cn, formatRating } from "@/lib/utils";
-import { tournamentDescription } from "../../worker/lib/seo";
+import { tournamentDescription, tournamentTitle } from "../../worker/lib/seo";
 import type { TournamentMatch } from "@/lib/types";
 
 function scoreText(match: TournamentMatch): string {
@@ -126,7 +126,7 @@ export default function TournamentDetailPage() {
   return (
     <>
       <Seo
-        title={`${t.title} — результаты турнира`}
+        title={tournamentTitle(t)}
         description={tournamentDescription(t)}
         path={`/turniry/${t.id}`}
         type="article"
