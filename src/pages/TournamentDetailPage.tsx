@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
 import { cn, formatRating } from "@/lib/utils";
+import { tournamentDescription } from "../../worker/lib/seo";
 import type { TournamentMatch } from "@/lib/types";
 
 function scoreText(match: TournamentMatch): string {
@@ -126,7 +127,7 @@ export default function TournamentDetailPage() {
     <>
       <Seo
         title={`${t.title} — результаты турнира`}
-        description={`Турнир по настольному теннису ${t.title}: участники, встречи, итоговые места и изменения рейтинга.`}
+        description={tournamentDescription(t)}
         path={`/turniry/${t.id}`}
         type="article"
       />

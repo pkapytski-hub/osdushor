@@ -1,4 +1,5 @@
 import { escapeHtml } from "./lib/http";
+import { plain, tournamentDescription } from "./lib/seo";
 
 interface SeoData {
   title: string;
@@ -17,17 +18,6 @@ function absoluteImage(origin: string, path: string | null | undefined): string 
   if (path.startsWith("http://") || path.startsWith("https://")) return path;
   if (path.startsWith("/")) return `${origin}${path}`;
   return `${origin}/api/files/${path}`;
-}
-
-function plain(value: string, max = 300): string {
-  return value.replace(/\s+/g, " ").trim().slice(0, max);
-}
-
-const MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
-
-function longDate(value: string): string {
-  const parts = value.split("-").map(Number);
-  return parts.length === 3 && MONTHS_RU[parts[1] - 1] ? `${parts[2]} ${MONTHS_RU[parts[1] - 1]} ${parts[0]}` : value;
 }
 
 /** Общая разметка соревнования: и календарь, и турниры школы — это SportsEvent. */
@@ -219,11 +209,7 @@ export async function getSeo(env: Env, origin: string, pathname: string): Promis
     return {
       ...fallback,
       title: `${row.title} — турнир по настольному теннису`,
-      description: plain(
-        row.notes ||
-          `${row.title}: турнир по настольному теннису Гродненской ОСДЮШОР ${longDate(row.held_on)} года — сетки, результаты встреч и итоговые места.`,
-        300,
-      ),
+      description: tournamentDescription(row),
       type: "article",
       jsonLd: sportsEventJsonLd(origin, settings, { name: row.title, startsOn: row.held_on }),
     };
