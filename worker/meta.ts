@@ -23,6 +23,36 @@ function plain(value: string, max = 300): string {
   return value.replace(/\s+/g, " ").trim().slice(0, max);
 }
 
+const MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+
+function longDate(value: string): string {
+  const parts = value.split("-").map(Number);
+  return parts.length === 3 && MONTHS_RU[parts[1] - 1] ? `${parts[2]} ${MONTHS_RU[parts[1] - 1]} ${parts[0]}` : value;
+}
+
+/** Общая разметка соревнования: и календарь, и турниры школы — это SportsEvent. */
+function sportsEventJsonLd(
+  origin: string,
+  settings: Record<string, string>,
+  event: { name: string; startsOn: string; endsOn?: string | null; place?: string },
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "SportsEvent",
+    name: event.name,
+    startDate: event.startsOn,
+    ...(event.endsOn ? { endDate: event.endsOn } : {}),
+    eventStatus: "https://schema.org/EventScheduled",
+    sport: "Настольный теннис",
+    location: {
+      "@type": "Place",
+      name: event.place ?? "Гродно",
+      address: { "@type": "PostalAddress", addressLocality: "Гродно", addressCountry: "BY" },
+    },
+    organizer: { "@type": "Organization", name: settings.org_short_name, url: origin },
+  };
+}
+
 function orgJsonLd(origin: string, settings: Record<string, string>): Record<string, unknown> {
   const data: Record<string, unknown> = {
     "@context": "https://schema.org",
@@ -133,17 +163,12 @@ export async function getSeo(env: Env, origin: string, pathname: string): Promis
       title: row.meta_title || `${row.title} — календарь соревнований`,
       description: plain(row.meta_description || row.description, 300),
       noindex: Boolean(row.is_demo),
-      jsonLd: {
-        "@context": "https://schema.org",
-        "@type": "SportsEvent",
+      jsonLd: sportsEventJsonLd(origin, settings, {
         name: row.title,
-        startDate: row.starts_on,
-        endDate: row.ends_on ?? row.starts_on,
-        eventStatus: "https://schema.org/EventScheduled",
-        sport: "Настольный теннис",
-        location: { "@type": "Place", name: row.location, address: { "@type": "PostalAddress", addressLocality: "Гродно", addressCountry: "BY" } },
-        organizer: { "@type": "Organization", name: settings.org_short_name, url: origin },
-      },
+        startsOn: row.starts_on,
+        endsOn: row.ends_on ?? row.starts_on,
+        place: row.location,
+      }),
     };
   }
 
@@ -184,37 +209,23 @@ export async function getSeo(env: Env, origin: string, pathname: string): Promis
   // Турнир школы: страница есть, пока турнир опубликован.
   const tournamentMatch = path.match(/^\/turniry\/([^/]+)$/);
   if (tournamentMatch) {
-    const tournamentId = decodeURIComponent(tournamentMatch[1]);
     const row = await env.DB.prepare(
       "SELECT title, held_on, notes FROM tournaments WHERE id = ? AND is_published = 1",
     )
-      .bind(tournamentId)
+      .bind(decodeURIComponent(tournamentMatch[1]))
       .first<{ title: string; held_on: string; notes: string | null }>();
     if (!row)
       return { ...fallback, title: "Турнир не найден", canonical: `${origin}${path}`, noindex: true, known: false, status: 404, jsonLd: null };
-    const months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
-    const parts = row.held_on.split("-").map(Number);
-    const dateText =
-      parts.length === 3 && months[parts[1] - 1] ? `${parts[2]} ${months[parts[1] - 1]} ${parts[0]}` : row.held_on;
     return {
       ...fallback,
       title: `${row.title} — турнир по настольному теннису`,
       description: plain(
         row.notes ||
-          `${row.title}: турнир по настольному теннису Гродненской ОСДЮШОР ${dateText} года — сетки, результаты встреч и итоговые места.`,
+          `${row.title}: турнир по настольному теннису Гродненской ОСДЮШОР ${longDate(row.held_on)} года — сетки, результаты встреч и итоговые места.`,
         300,
       ),
       type: "article",
-      jsonLd: {
-        "@context": "https://schema.org",
-        "@type": "SportsEvent",
-        name: row.title,
-        startDate: row.held_on,
-        eventStatus: "https://schema.org/EventScheduled",
-        sport: "Настольный теннис",
-        location: { "@type": "Place", name: "Гродно", address: { "@type": "PostalAddress", addressLocality: "Гродно", addressCountry: "BY" } },
-        organizer: { "@type": "Organization", name: settings.org_short_name, url: origin },
-      },
+      jsonLd: sportsEventJsonLd(origin, settings, { name: row.title, startsOn: row.held_on }),
     };
   }
 
