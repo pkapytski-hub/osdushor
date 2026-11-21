@@ -119,6 +119,8 @@ export default function TournamentDetailPage() {
       .filter((participant) => participant.place !== null)
       .map((participant) => [participant.athlete_id, Number(participant.place)]),
   );
+  // Рейтинг участников турнира конструктора: «до» и «после» итогов.
+  const ratingByAthlete = new Map(item.participants.map((participant) => [participant.athlete_id, participant]));
 
   return (
     <>
@@ -230,19 +232,41 @@ export default function TournamentDetailPage() {
                       <th scope="col" className="px-4 py-2.5 font-medium">Спортсмен</th>
                       <th scope="col" className="w-12 px-4 py-2.5 font-medium">В</th>
                       <th scope="col" className="w-12 px-4 py-2.5 font-medium">П</th>
+                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Было</th>
+                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Стало</th>
+                      <th scope="col" className="px-4 py-2.5 text-right font-medium">+ / −</th>
                       <th scope="col" className="px-4 py-2.5 font-medium">Откуда место</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-navy-100">
-                    {places.map((row) => (
-                      <tr key={row.athlete_id} className={row.place === 1 ? "bg-accent-50" : undefined}>
-                        <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
-                        <td className="px-4 py-2 font-medium text-navy-900">{row.full_name}</td>
-                        <td className="px-4 py-2 text-graphite-600">{row.wins}</td>
-                        <td className="px-4 py-2 text-graphite-600">{row.losses}</td>
-                        <td className="px-4 py-2 text-graphite-500">{row.note}</td>
-                      </tr>
-                    ))}
+                    {places.map((row) => {
+                      const rating = ratingByAthlete.get(row.athlete_id);
+                      const after = rating?.rating_after ?? null;
+                      const delta = rating && after !== null ? after - rating.rating_before : 0;
+                      return (
+                        <tr key={row.athlete_id} className={row.place === 1 ? "bg-accent-50" : undefined}>
+                          <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
+                          <td className="px-4 py-2 font-medium text-navy-900">{row.full_name}</td>
+                          <td className="px-4 py-2 text-graphite-600">{row.wins}</td>
+                          <td className="px-4 py-2 text-graphite-600">{row.losses}</td>
+                          <td className="px-4 py-2 text-right text-graphite-600">
+                            {rating ? formatRating(rating.rating_before) : "—"}
+                          </td>
+                          <td className="px-4 py-2 text-right font-display text-navy-900">
+                            {after === null ? "—" : formatRating(after)}
+                          </td>
+                          <td
+                            className={cn(
+                              "px-4 py-2 text-right font-medium",
+                              after === null ? "text-graphite-500" : delta > 0 ? "text-emerald-700" : delta < 0 ? "text-accent-700" : "text-graphite-500",
+                            )}
+                          >
+                            {after === null ? "—" : `${delta > 0 ? "+" : ""}${formatRating(delta)}`}
+                          </td>
+                          <td className="px-4 py-2 text-graphite-500">{row.note}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
