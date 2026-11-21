@@ -122,6 +122,8 @@ export interface ConstructorTournament {
   /** Размер группы у схем с группами: 5 или 6. */
   group_size: number;
   best_of: number;
+  /** Коэффициент турнира: по нему считается изменение рейтинга. */
+  coefficient: number;
   is_published: number;
   is_finished: number;
   participants: number;
@@ -131,10 +133,18 @@ export interface ConstructorTournament {
   places: number;
 }
 
+/** Рейтинг участника турнира конструктора: после итогов показывается «было → стало». */
+export interface ConstructorRating {
+  athlete_id: string;
+  rating_before: number;
+  rating_after: number | null;
+}
+
 /** Турнир конструктора вместе с этапами, группами, встречами и счётом. */
 export interface ConstructorRecord {
   tournament: ConstructorTournament;
   draft: CompetitionDraft;
+  ratings: ConstructorRating[];
 }
 
 export interface SettingsResponse {
@@ -332,6 +342,18 @@ export const api = {
           `/api/admin/constructor/tournaments/${encodeURIComponent(id)}`,
           "PATCH",
           { is_published: published },
+        ),
+      /** Итоги: места по последнему этапу и пересчёт рейтинга участников. */
+      finalize: (id: string) =>
+        mutate<{ item: ConstructorRecord | null }>(
+          `/api/admin/constructor/tournaments/${encodeURIComponent(id)}/finalize`,
+          "POST",
+        ),
+      /** Отмена итогов: рейтинги возвращаются к значениям до турнира. */
+      reopen: (id: string) =>
+        mutate<{ item: ConstructorRecord | null }>(
+          `/api/admin/constructor/tournaments/${encodeURIComponent(id)}/reopen`,
+          "POST",
         ),
     },
   },

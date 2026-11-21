@@ -23,6 +23,7 @@ import {
   type MatchInput,
   type ParticipantInput,
 } from "../lib/tournament";
+import { applyRatings, revertRatings, type RatingPlace } from "../lib/rating";
 import {
   bracketRounds,
   computePlaces as computeStagePlaces,
@@ -1042,57 +1043,37 @@ async function finalizeTournament(env: Env, user: SessionUser, id: string): Prom
     ...participant,
     rating_before: participant.rating_before,
   }));
-  const plan = planFinalize(withCurrentRatings, refreshed.matches, tournament.coefficient, tournament.format);
   const overall = standings(withCurrentRatings, refreshed.matches);
   const stats = new Map(overall.map((row) => [row.athlete_id, row]));
   // Зачёт общий: группы смешанные, поэтому места считаются по всему турниру.
   const places = computePlaces(withCurrentRatings, refreshed.matches, tournament.format);
-  const statements = [];
+  const placeMap = new Map<string, RatingPlace>();
   for (const participant of withCurrentRatings) {
-    const after = plan.ratingAfter.get(participant.athlete_id) ?? participant.rating_before;
-    const place = places.get(participant.athlete_id) ?? null;
     const row = stats.get(participant.athlete_id);
-    statements.push(
-      env.DB.prepare(
-        `UPDATE tournament_participants SET rating_before = ?, rating_after = ?, place = ?, wins = ?, losses = ?
-         WHERE tournament_id = ? AND athlete_id = ?`,
-      ).bind(
-        participant.rating_before,
-        after,
-        place,
-        row?.wins ?? 0,
-        row?.losses ?? 0,
-        id,
-        participant.athlete_id,
-      ),
-      env.DB.prepare("UPDATE athletes SET rating = ?, updated_at = datetime('now') WHERE id = ?").bind(
-        after,
-        participant.athlete_id,
-      ),
-      env.DB.prepare(
-        `INSERT INTO rating_history (id, athlete_id, tournament_id, held_on, rating_before, rating_after, delta)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(
-        uuid(),
-        participant.athlete_id,
-        id,
-        tournament.held_on,
-        participant.rating_before,
-        after,
-        plan.totals.get(participant.athlete_id) ?? 0,
-      ),
-    );
+    placeMap.set(participant.athlete_id, {
+      place: places.get(participant.athlete_id) ?? null,
+      wins: row?.wins ?? 0,
+      losses: row?.losses ?? 0,
+    });
   }
-  for (const [matchId, delta] of plan.matchDeltas) {
-    statements.push(
-      env.DB.prepare("UPDATE tournament_matches SET delta_a = ?, delta_b = ? WHERE id = ? AND tournament_id = ?").bind(
-        delta.a,
-        delta.b,
-        matchId,
-        id,
-      ),
-    );
-  }
+  // Рейтинг, история и места пишет общий модуль — тот же, что у конструктора.
+  const plan = await applyRatings(env, {
+    tournamentId: id,
+    heldOn: tournament.held_on,
+    participants: withCurrentRatings,
+    matches: refreshed.matches,
+    coefficient: tournament.coefficient,
+    places: placeMap,
+  });
+  // Дельты по встречам остаются только в прежнем редакторе.
+  const statements = [...plan.matchDeltas].map(([matchId, delta]) =>
+    env.DB.prepare("UPDATE tournament_matches SET delta_a = ?, delta_b = ? WHERE id = ? AND tournament_id = ?").bind(
+      delta.a,
+      delta.b,
+      matchId,
+      id,
+    ),
+  );
   statements.push(
     env.DB.prepare(
       "UPDATE tournaments SET is_finished = 1, is_published = 1, updated_at = datetime('now') WHERE id = ?",
@@ -1108,29 +1089,12 @@ async function reopenTournament(env: Env, user: SessionUser, id: string): Promis
   const data = await loadTournament(env, id);
   if (!data) return fail(404, "not_found", "Турнир не найден.");
   if (!data.tournament.is_finished) return fail(400, "not_finished", "Итоги ещё не подведены.");
-  // Откат возвращает точное значение «до турнира»: в истории лежит округлённая
-  // сумма, и вычитание её из рейтинга оставляло бы дробный остаток (616,91 → 617).
-  const { results } = await env.DB.prepare(
-    `SELECT athlete_id, rating_before, rating_after FROM tournament_participants
-      WHERE tournament_id = ? AND rating_after IS NOT NULL`,
-  )
+  // Откат тот же, что у конструктора: точные рейтинги «до турнира», без
+  // вычитания округлённой суммы из текущего значения.
+  await revertRatings(env, id);
+  await env.DB.prepare("UPDATE tournaments SET is_finished = 0, updated_at = datetime('now') WHERE id = ?")
     .bind(id)
-    .all<{ athlete_id: string; rating_before: number; rating_after: number }>();
-  const statements = (results ?? []).map((row) =>
-    env.DB.prepare("UPDATE athletes SET rating = ROUND(rating - ?, 2), updated_at = datetime('now') WHERE id = ?").bind(
-      Number(row.rating_after) - Number(row.rating_before),
-      row.athlete_id,
-    ),
-  );
-  statements.push(
-    env.DB.prepare("DELETE FROM rating_history WHERE tournament_id = ?").bind(id),
-    env.DB.prepare(
-      "UPDATE tournament_participants SET rating_after = NULL, place = NULL, wins = 0, losses = 0 WHERE tournament_id = ?",
-    ).bind(id),
-    env.DB.prepare("UPDATE tournament_matches SET delta_a = NULL, delta_b = NULL WHERE tournament_id = ?").bind(id),
-    env.DB.prepare("UPDATE tournaments SET is_finished = 0, updated_at = datetime('now') WHERE id = ?").bind(id),
-  );
-  await env.DB.batch(statements);
+    .run();
   await audit(env, user, "update", "tournament_reopen", id);
   const updated = await loadTournament(env, id);
   return ok({ item: updated ? await tournamentView(env, updated) : null });
@@ -1306,6 +1270,9 @@ async function constructorTournamentView(env: Env, id: string, row: Record<strin
   const finished = draftFinished(draft);
   const places = finished ? computeStagePlaces(draft) : [];
   const placeById = new Map(places.map((place) => [place.athlete_id, place]));
+  // Рейтинг «было → стало» пишет подведение итогов: до него в записи только
+  // rating_before, после — rating_after.
+  const ratingById = new Map(record.ratings.map((rating) => [rating.athlete_id, rating]));
 
   const stages = draft.stages.map((stage) => {
     const tables = stage.kind === "groups" ? stageTables(stage) : [];
@@ -1363,7 +1330,7 @@ async function constructorTournamentView(env: Env, id: string, row: Record<strin
         group_no: entry.group_no,
         seed: entry.seed,
         rating_before: entry.rating,
-        rating_after: null,
+        rating_after: ratingById.get(entry.athlete_id)?.rating_after ?? null,
         place: place?.place ?? null,
         wins: place?.wins ?? 0,
         losses: place?.losses ?? 0,

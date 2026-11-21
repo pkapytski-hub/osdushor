@@ -12,6 +12,7 @@ import {
   Loader2,
   Megaphone,
   RefreshCw,
+  RotateCcw,
   Search,
   Trophy,
   Users,
@@ -21,12 +22,13 @@ import {
   api,
   ApiError,
   type ConstructorAthlete,
+  type ConstructorRating,
   type ConstructorRecord,
   type ConstructorTournament,
 } from "@/lib/api";
 import { CrossTable } from "@/components/CrossTable";
 import { formatDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, formatRating } from "@/lib/utils";
 import { AdminCard, AdminPageHeader } from "@/pages/admin/admin-ui";
 import {
   GROUP_SIZE_OPTIONS,
@@ -78,6 +80,7 @@ export default function ConstructorPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const [savingMatch, setSavingMatch] = useState("");
 
   const [title, setTitle] = useState("Турнир школы");
@@ -196,6 +199,45 @@ export default function ConstructorPage() {
     }
   }
 
+  // Итоги фиксируют рейтинг: после них счёт заблокирован, пока итоги не отменят.
+  async function finalizeTournament() {
+    if (!record) return;
+    const confirmed = window.confirm(
+      "Подвести итоги? Рейтинг участников будет пересчитан и записан в историю, а счёт заблокирован.",
+    );
+    if (!confirmed) return;
+    setFinalizing(true);
+    try {
+      const response = await api.admin.constructor.finalize(record.tournament.id);
+      if (response.item) setRecord(response.item);
+      toast.success("Итоги подведены, рейтинг пересчитан");
+      void reloadList();
+    } catch (cause) {
+      toast.error(messageOf(cause));
+    } finally {
+      setFinalizing(false);
+    }
+  }
+
+  async function reopenTournament() {
+    if (!record) return;
+    const confirmed = window.confirm(
+      "Отменить итоги? Рейтинги вернутся к значениям до турнира, счёт снова можно будет менять.",
+    );
+    if (!confirmed) return;
+    setFinalizing(true);
+    try {
+      const response = await api.admin.constructor.reopen(record.tournament.id);
+      if (response.item) setRecord(response.item);
+      toast.success("Итоги отменены, рейтинги возвращены");
+      void reloadList();
+    } catch (cause) {
+      toast.error(messageOf(cause));
+    } finally {
+      setFinalizing(false);
+    }
+  }
+
   // Вызов встречи на стол меняет только отметку времени: введённый, но ещё
   // не сохранённый счёт в полях должен остаться.
   async function saveCall(matchId: string, called: boolean) {
@@ -254,6 +296,11 @@ export default function ConstructorPage() {
   const draft = record?.draft ?? null;
   const places = useMemo(() => (draft ? computePlaces(draft) : []), [draft]);
   const finished = draft ? draftFinished(draft) : false;
+  const finalized = record?.tournament.is_finished === 1;
+  const ratings = useMemo(
+    () => new Map((record?.ratings ?? []).map((row) => [row.athlete_id, row])),
+    [record],
+  );
   const played = draft
     ? draft.stages.reduce((sum, stage) => sum + stage.matches.filter(isScored).length, 0)
     : 0;
@@ -547,9 +594,11 @@ export default function ConstructorPage() {
                       : "border border-graphite-300 bg-mist text-graphite-500",
                   )}
                 >
-                  {finished
-                    ? `Итоги · ${record.tournament.places} мест в базе`
-                    : "Черновик · сохранён в базу"}
+                  {finalized
+                    ? "Итоги · рейтинг пересчитан"
+                    : finished
+                      ? `Итоги · ${record.tournament.places} мест в базе`
+                      : "Черновик · сохранён в базу"}
                 </span>
                 <p className="mt-2 text-xs text-graphite-500">
                   Этап {draft.stages.length} из {scheme.stages.length}
@@ -582,6 +631,38 @@ export default function ConstructorPage() {
                 )}
                 {record.tournament.is_published ? "Снять с публикации" : "Опубликовать"}
               </button>
+              {finalized ? (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => void reopenTournament()}
+                  disabled={finalizing}
+                >
+                  {finalizing ? (
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RotateCcw size={14} aria-hidden="true" />
+                  )}
+                  Отменить итоги
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => void finalizeTournament()}
+                  disabled={!finished || finalizing}
+                  title={
+                    finished ? "Пересчитать рейтинг и завершить турнир" : "Сначала заполните все встречи"
+                  }
+                >
+                  {finalizing ? (
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Trophy size={14} aria-hidden="true" />
+                  )}
+                  Подвести итоги
+                </button>
+              )}
               {record.tournament.is_published === 1 && (
                 <Link
                   to={`/turniry/${record.tournament.id}`}
@@ -593,7 +674,9 @@ export default function ConstructorPage() {
                 </Link>
               )}
               <span className="text-xs leading-relaxed text-graphite-500">
-                Опубликованный турнир открывается на странице «Турниры».
+                {finalized
+                  ? "Итоги подведены: счёт заблокирован, рейтинг участников записан в историю."
+                  : "Опубликованный турнир открывается на странице «Турниры»."}
               </span>
             </div>
             <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-navy-100 pt-3 text-sm text-graphite-600">
@@ -638,6 +721,7 @@ export default function ConstructorPage() {
                     draft={draft}
                     stage={stage}
                     savingMatch={savingMatch}
+                    locked={finalized}
                     onScore={saveScore}
                     onCall={saveCall}
                   />
@@ -646,6 +730,7 @@ export default function ConstructorPage() {
                     draft={draft}
                     stage={stage}
                     savingMatch={savingMatch}
+                    locked={finalized}
                     onScore={saveScore}
                   />
                 )}
@@ -676,7 +761,9 @@ export default function ConstructorPage() {
                   <h2 className="text-xl text-white">Итоговые места</h2>
                 </div>
                 <span className="text-sm text-navy-100">
-                  Победитель: {places[0]?.full_name} · места сохранены в базе
+                  {finalized
+                    ? "Победитель: " + (places[0]?.full_name ?? "—") + " · рейтинг пересчитан"
+                    : "Победитель: " + (places[0]?.full_name ?? "—") + " · места сохранены в базе"}
                 </span>
               </header>
               <div className="overflow-x-auto">
@@ -687,6 +774,13 @@ export default function ConstructorPage() {
                       <th scope="col" className="px-4 py-2.5 font-medium">Спортсмен</th>
                       <th scope="col" className="px-4 py-2.5 font-medium">В</th>
                       <th scope="col" className="px-4 py-2.5 font-medium">П</th>
+                      {finalized && (
+                        <>
+                          <th scope="col" className="px-4 py-2.5 text-right font-medium">Было</th>
+                          <th scope="col" className="px-4 py-2.5 text-right font-medium">Стало</th>
+                          <th scope="col" className="px-4 py-2.5 text-right font-medium">+ / −</th>
+                        </>
+                      )}
                       <th scope="col" className="px-4 py-2.5 font-medium">Откуда место</th>
                     </tr>
                   </thead>
@@ -697,6 +791,7 @@ export default function ConstructorPage() {
                         <td className="px-4 py-2 font-medium text-navy-900">{row.full_name}</td>
                         <td className="px-4 py-2 text-graphite-600">{row.wins}</td>
                         <td className="px-4 py-2 text-graphite-600">{row.losses}</td>
+                        {finalized && <RatingCells rating={ratings.get(row.athlete_id)} />}
                         <td className="px-4 py-2 text-graphite-500">{row.note}</td>
                       </tr>
                     ))}
@@ -763,6 +858,38 @@ function isScored(match: StageMatch): boolean {
   return match.score_a !== null && match.score_b !== null;
 }
 
+/** Три колонки рейтинга в таблице мест: было, стало и изменение. */
+function RatingCells({ rating }: { rating?: ConstructorRating }) {
+  const after = rating?.rating_after ?? null;
+  if (!rating || after === null) {
+    return (
+      <>
+        <td className="px-4 py-2 text-right text-graphite-500">
+          {rating ? formatRating(rating.rating_before) : "—"}
+        </td>
+        <td className="px-4 py-2 text-right text-graphite-500">—</td>
+        <td className="px-4 py-2 text-right text-graphite-500">—</td>
+      </>
+    );
+  }
+  const delta = after - rating.rating_before;
+  return (
+    <>
+      <td className="px-4 py-2 text-right text-graphite-600">{formatRating(rating.rating_before)}</td>
+      <td className="px-4 py-2 text-right font-display text-navy-900">{formatRating(after)}</td>
+      <td
+        className={cn(
+          "px-4 py-2 text-right font-medium",
+          delta > 0 ? "text-emerald-700" : delta < 0 ? "text-accent-700" : "text-graphite-500",
+        )}
+      >
+        {delta > 0 ? "+" : ""}
+        {formatRating(delta)}
+      </td>
+    </>
+  );
+}
+
 type ScoreHandler = (
   matchId: string,
   scoreA: number | null,
@@ -773,12 +900,15 @@ function GroupStage({
   draft,
   stage,
   savingMatch,
+  locked,
   onScore,
   onCall,
 }: {
   draft: CompetitionDraft;
   stage: Stage;
   savingMatch: string;
+  /** Итоги подведены: счёт и вызовы заморожены до отмены итогов. */
+  locked: boolean;
   onScore: ScoreHandler;
   onCall: (matchId: string, called: boolean) => Promise<void> | void;
 }) {
@@ -876,6 +1006,7 @@ function GroupStage({
                             draft={draft}
                             match={match}
                             saving={savingMatch === match.id}
+                            locked={locked}
                             onScore={onScore}
                           />
                           <span
@@ -889,7 +1020,7 @@ function GroupStage({
                           {!isScored(match) && (
                             <CallButton
                               calledAt={match.called_at}
-                              disabled={savingMatch === match.id}
+                              disabled={savingMatch === match.id || locked}
                               onCall={(called) => void onCall(match.id, called)}
                             />
                           )}
@@ -953,11 +1084,14 @@ function BracketStage({
   draft,
   stage,
   savingMatch,
+  locked,
   onScore,
 }: {
   draft: CompetitionDraft;
   stage: Stage;
   savingMatch: string;
+  /** Итоги подведены: счёт заморожен до отмены итогов. */
+  locked: boolean;
   onScore: ScoreHandler;
 }) {
   return (
@@ -1017,6 +1151,7 @@ function BracketStage({
                               draft={draft}
                               match={match}
                               saving={savingMatch === match.id}
+                              locked={locked}
                               onScore={onScore}
                             />
                           </div>
@@ -1043,11 +1178,13 @@ function ScorePick({
   draft,
   match,
   saving,
+  locked,
   onScore,
 }: {
   draft: CompetitionDraft;
   match: StageMatch;
   saving: boolean;
+  locked: boolean;
   onScore: ScoreHandler;
 }) {
   const win = setsToWin(draft.best_of);
@@ -1063,7 +1200,7 @@ function ScorePick({
   const parsedA = a === "" ? null : Number(a);
   const parsedB = b === "" ? null : Number(b);
   const error = parsedA !== null && parsedB !== null ? scoreError(draft, parsedA, parsedB) : null;
-  const canApply = parsedA !== null && parsedB !== null && error === null && !saving;
+  const canApply = parsedA !== null && parsedB !== null && error === null && !saving && !locked;
 
   return (
     <div className="flex items-center gap-1" title={error ?? "Счёт по партиям"}>
@@ -1071,7 +1208,7 @@ function ScorePick({
         aria-label="Партии первого участника"
         className="h-8 w-11 border border-navy-200 bg-white text-center text-xs text-navy-900 disabled:opacity-60"
         value={a}
-        disabled={saving}
+        disabled={saving || locked}
         onChange={(event) => setA(event.target.value)}
       >
         <option value="">—</option>
@@ -1086,7 +1223,7 @@ function ScorePick({
         aria-label="Партии второго участника"
         className="h-8 w-11 border border-navy-200 bg-white text-center text-xs text-navy-900 disabled:opacity-60"
         value={b}
-        disabled={saving}
+        disabled={saving || locked}
         onChange={(event) => setB(event.target.value)}
       >
         <option value="">—</option>
@@ -1116,7 +1253,7 @@ function ScorePick({
           type="button"
           aria-label="Сбросить счёт"
           className="inline-flex h-8 w-7 items-center justify-center text-graphite-400 transition-colors hover:text-accent-600 disabled:opacity-40"
-          disabled={saving}
+          disabled={saving || locked}
           onClick={() => void onScore(match.id, null, null)}
         >
           <X size={13} aria-hidden="true" />

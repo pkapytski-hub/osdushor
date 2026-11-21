@@ -11,7 +11,17 @@ import {
   schemeById,
   type SchemeId,
 } from "../lib/schemes";
-import { applyScore, createDraft, scoreError, type DraftParticipant } from "../lib/stages";
+import {
+  applyScore,
+  computePlaces,
+  createDraft,
+  draftFinished,
+  scoreError,
+  type CompetitionDraft,
+  type DraftParticipant,
+} from "../lib/stages";
+import { applyRatings, revertRatings, type RatingPlace } from "../lib/rating";
+import type { MatchInput, ParticipantInput } from "../lib/tournament";
 import {
   listConstructorTournaments,
   loadCompetition,
@@ -154,6 +164,9 @@ async function updateMatch(
 ): Promise<Response> {
   const record = await loadCompetition(env, id);
   if (!record) return fail(404, "not_found", "Турнир не найден.");
+  if (record.tournament.is_finished) {
+    return fail(409, "tournament_finished", "Итоги турнира уже подведены. Сначала отмените итоги.");
+  }
   const match = record.draft.stages
     .flatMap((stage) => stage.matches)
     .find((item) => item.id === matchId);
@@ -189,6 +202,109 @@ async function updateMatch(
   return ok({ item });
 }
 
+/**
+ * Встречи конструктора в виде, который понимает planFinalize: этапы групп —
+ * групповой этап, сетки — плей-офф. Порядок встреч для рейтинга не важен:
+ * изменения считаются от рейтинга на начало турнира.
+ */
+function ratingMatches(draft: CompetitionDraft): MatchInput[] {
+  return draft.stages.flatMap((stage) =>
+    stage.matches.map((match) => ({
+      id: match.id,
+      stage: stage.kind === "groups" ? ("group" as const) : ("playoff" as const),
+      group_no: match.group_no,
+      round: match.round,
+      slot: match.slot,
+      player_a: match.player_a,
+      player_b: match.player_b,
+      score_a: match.score_a,
+      score_b: match.score_b,
+    })),
+  );
+}
+
+/**
+ * Итоги конструктора: места берёт движок по последнему этапу, рейтинг —
+ * тот же planFinalize, что и в старом редакторе. После записи турнир
+ * завершён, и счёт менять нельзя, пока итоги не отменят.
+ */
+async function finalizeTournament(env: Env, user: SessionUser, id: string): Promise<Response> {
+  const record = await loadCompetition(env, id);
+  if (!record) return fail(404, "not_found", "Турнир не найден.");
+  const { tournament, draft } = record;
+  if (tournament.is_finished) return fail(409, "already_finished", "Итоги уже подведены.");
+  const matches = draft.stages.flatMap((stage) => stage.matches);
+  if (matches.length === 0) return fail(400, "no_matches", "Сначала проведите жеребьёвку.");
+  const unfinished = matches.filter((match) => match.score_a === null || match.score_b === null);
+  if (unfinished.length > 0) {
+    return fail(400, "unfinished_matches", `Осталось заполнить встреч: ${unfinished.length}.`);
+  }
+  if (!draftFinished(draft)) {
+    return fail(400, "not_finished", "Соревнование ещё не доиграно: собраны не все этапы схемы.");
+  }
+
+  // Рейтинг на начало турнира — текущий рейтинг спортсмена, как в старом
+  // редакторе: между заведением турнира и итогами могли пройти другие турниры.
+  const { results } = await env.DB.prepare(
+    `SELECT p.athlete_id, a.full_name, a.birth_year, p.league, p.group_no, p.seed, a.rating
+       FROM tournament_participants p JOIN athletes a ON a.id = p.athlete_id
+      WHERE p.tournament_id = ?`,
+  )
+    .bind(id)
+    .all<Record<string, unknown>>();
+  const participants: ParticipantInput[] = (results ?? []).map((row) => ({
+    athlete_id: String(row.athlete_id),
+    full_name: String(row.full_name ?? ""),
+    birth_year: row.birth_year == null ? null : Number(row.birth_year),
+    league: row.league == null ? null : Number(row.league),
+    group_no: row.group_no == null ? null : Number(row.group_no),
+    seed: Number(row.seed ?? 0),
+    rating_before: Number(row.rating ?? 0),
+  }));
+  if (participants.length < 2) {
+    return fail(400, "not_enough_participants", "В турнире нет участников.");
+  }
+
+  const places = new Map<string, RatingPlace>(
+    computePlaces(draft).map((row) => [
+      row.athlete_id,
+      { place: row.place, wins: row.wins, losses: row.losses },
+    ]),
+  );
+  await applyRatings(env, {
+    tournamentId: id,
+    heldOn: tournament.held_on,
+    participants,
+    matches: ratingMatches(draft),
+    coefficient: tournament.coefficient,
+    places,
+  });
+  await env.DB.prepare(
+    "UPDATE tournaments SET is_finished = 1, updated_at = datetime('now') WHERE id = ?",
+  )
+    .bind(id)
+    .run();
+  await audit(env, user, "update", "tournament_finalize", id);
+  const item = await loadCompetition(env, id);
+  return ok({ item });
+}
+
+/** Отмена итогов: рейтинги возвращаются к значениям до турнира, счёт снова свободен. */
+async function reopenTournament(env: Env, user: SessionUser, id: string): Promise<Response> {
+  const record = await loadCompetition(env, id);
+  if (!record) return fail(404, "not_found", "Турнир не найден.");
+  if (!record.tournament.is_finished) return fail(400, "not_finished", "Итоги ещё не подведены.");
+  await revertRatings(env, id);
+  await env.DB.prepare(
+    "UPDATE tournaments SET is_finished = 0, updated_at = datetime('now') WHERE id = ?",
+  )
+    .bind(id)
+    .run();
+  await audit(env, user, "update", "tournament_reopen", id);
+  const item = await loadCompetition(env, id);
+  return ok({ item });
+}
+
 /** Вызов встречи на стол: время ставит судья, отметку видят все организаторы. */
 async function setMatchCall(
   env: Env,
@@ -199,6 +315,9 @@ async function setMatchCall(
 ): Promise<Response> {
   const record = await loadCompetition(env, id);
   if (!record) return fail(404, "not_found", "Турнир не найден.");
+  if (record.tournament.is_finished) {
+    return fail(409, "tournament_finished", "Итоги турнира уже подведены. Сначала отмените итоги.");
+  }
   const match = record.draft.stages
     .flatMap((stage) => stage.matches)
     .find((item) => item.id === matchId);
@@ -282,6 +401,8 @@ export async function handleConstructorAdmin(
     if (method === "PATCH" || method === "PUT") return setPublished(env, user, id, request);
     return fail(405, "method_not_allowed", "Метод не поддерживается.");
   }
+  if (action === "finalize" && method === "POST") return finalizeTournament(env, user, id);
+  if (action === "reopen" && method === "POST") return reopenTournament(env, user, id);
   if (action === "matches" && matchId && rest[4] === "call" && (method === "PATCH" || method === "PUT")) {
     return setMatchCall(env, user, id, matchId, request);
   }

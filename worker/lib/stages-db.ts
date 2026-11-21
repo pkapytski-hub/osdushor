@@ -31,6 +31,8 @@ export interface ConstructorTournament {
   /** Размер группы, выбранный при заведении турнира: 5 или 6. */
   group_size: number;
   best_of: number;
+  /** Коэффициент турнира: по нему считается изменение рейтинга. */
+  coefficient: number;
   is_published: number;
   is_finished: number;
   participants: number;
@@ -40,9 +42,18 @@ export interface ConstructorTournament {
   places: number;
 }
 
+export interface ConstructorRating {
+  athlete_id: string;
+  rating_before: number;
+  /** null, пока итоги не подведены. */
+  rating_after: number | null;
+}
+
 export interface ConstructorRecord {
   tournament: ConstructorTournament;
   draft: CompetitionDraft;
+  /** Рейтинг участников «до → после»: заполняется после итогов. */
+  ratings: ConstructorRating[];
 }
 
 const KEY_SEPARATOR = "~";
@@ -120,6 +131,7 @@ function mapTournamentRow(row: Record<string, unknown>): ConstructorTournament {
     scheme_id: String(row.scheme_id ?? ""),
     group_size: Number(row.group_size ?? 6),
     best_of: Number(row.best_of ?? 5),
+    coefficient: Number(row.coefficient ?? 0.5),
     is_published: Number(row.is_published ?? 0),
     is_finished: Number(row.is_finished ?? 0),
     participants,
@@ -129,7 +141,8 @@ function mapTournamentRow(row: Record<string, unknown>): ConstructorTournament {
   };
 }
 
-const SUMMARY_COLUMNS = `t.id, t.title, t.held_on, t.scheme_id, t.group_size, t.best_of, t.is_published, t.is_finished,
+const SUMMARY_COLUMNS = `t.id, t.title, t.held_on, t.scheme_id, t.group_size, t.best_of, t.coefficient,
+  t.is_published, t.is_finished,
   (SELECT COUNT(*) FROM tournament_participants p WHERE p.tournament_id = t.id) AS participants,
   (SELECT COUNT(*) FROM tournament_stage_matches m
      JOIN tournament_stages s ON s.id = m.stage_id
@@ -162,7 +175,7 @@ export async function loadCompetition(env: Env, id: string): Promise<Constructor
   const schemeId = (tournament.scheme_id || schemeForLegacyFormat(String(row.format ?? ""))) as SchemeId;
   const bestOf = [3, 5, 7].includes(tournament.best_of) ? tournament.best_of : 5;
 
-  const [stageRows, groupRows, entryRows, matchRows] = await Promise.all([
+  const [stageRows, groupRows, entryRows, matchRows, ratingRows] = await Promise.all([
     env.DB.prepare(
       "SELECT * FROM tournament_stages WHERE tournament_id = ? ORDER BY ordinal",
     )
@@ -193,6 +206,12 @@ export async function loadCompetition(env: Env, id: string): Promise<Constructor
        JOIN tournament_stages s ON s.id = m.stage_id
        WHERE s.tournament_id = ?
        ORDER BY s.ordinal, m.group_no, m.round, m.slot`,
+    )
+      .bind(id)
+      .all<Record<string, unknown>>(),
+    env.DB.prepare(
+      `SELECT athlete_id, rating_before, rating_after FROM tournament_participants
+        WHERE tournament_id = ? ORDER BY athlete_id`,
     )
       .bind(id)
       .all<Record<string, unknown>>(),
@@ -250,6 +269,11 @@ export async function loadCompetition(env: Env, id: string): Promise<Constructor
       scheme_id: schemeId,
     },
     draft,
+    ratings: (ratingRows.results ?? []).map((row) => ({
+      athlete_id: String(row.athlete_id),
+      rating_before: Number(row.rating_before ?? 0),
+      rating_after: row.rating_after == null ? null : Number(row.rating_after),
+    })),
   };
 }
 
