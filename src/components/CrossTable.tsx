@@ -34,6 +34,11 @@ export interface CrossTableProps {
   /** Рейтинг спортсмена отдельной колонкой сразу после фамилии. */
   showRating?: boolean;
   /**
+   * Рейтинг «было → стало»: вместо одной колонки «Рейтинг» после фамилии —
+   * три: было, стало и изменение. Ключ — id спортсмена.
+   */
+  ratings?: Map<string, { rating_before: number; rating_after: number | null }>;
+  /**
    * Колонка «Соотн» с соотношением выигранных и проигранных партий. Значение
    * стоит только у участников, у которых одинаковое количество очков набрали
    * трое и более: при равных очках двух человек место решает личная встреча.
@@ -61,6 +66,7 @@ export function CrossTable({
   matches,
   className,
   showRating = false,
+  ratings,
   showSetsRatio = false,
 }: CrossTableProps) {
   // Порядок строк и столбцов строго по посевному номеру (№1..N), как в протоколе
@@ -116,6 +122,19 @@ export function CrossTable({
                 Рейтинг
               </th>
             )}
+            {ratings && (
+              <>
+                <th scope="col" className="w-14 border border-graphite-500 px-1 py-1.5 text-center font-display text-[12px] font-bold text-graphite-900">
+                  Было
+                </th>
+                <th scope="col" className="w-14 border border-graphite-500 px-1 py-1.5 text-center font-display text-[12px] font-bold text-graphite-900">
+                  Стало
+                </th>
+                <th scope="col" className="w-12 border border-graphite-500 px-1 py-1.5 text-center font-display text-[12px] font-bold text-graphite-900">
+                  +/−
+                </th>
+              </>
+            )}
             {ordered.map((player, index) => (
               <th
                 key={player.athlete_id}
@@ -141,6 +160,10 @@ export function CrossTable({
         <tbody>
           {ordered.map((row, rowIndex) => {
             const points = typeof row.points === "number" ? row.points : row.wins * WIN_POINTS + row.losses * LOSS_POINTS;
+            const rating = ratings?.get(row.athlete_id);
+            const before = rating?.rating_before ?? row.rating_before;
+            const after = rating?.rating_after ?? null;
+            const delta = after === null ? null : after - before;
 
             return (
               <tr key={row.athlete_id}>
@@ -154,6 +177,30 @@ export function CrossTable({
                   <td className="border border-graphite-500 px-1 py-1 text-center font-display text-[12px] text-graphite-600 whitespace-nowrap tabular-nums">
                     {formatRating(row.rating_before)}
                   </td>
+                )}
+                {ratings && (
+                  <>
+                    <td className="border border-graphite-500 px-1 py-1 text-center font-display text-[12px] text-graphite-600 whitespace-nowrap tabular-nums">
+                      {formatRating(before)}
+                    </td>
+                    <td className="border border-graphite-500 px-1 py-1 text-center font-display text-[12px] text-graphite-900 whitespace-nowrap tabular-nums">
+                      {after === null ? "—" : formatRating(after)}
+                    </td>
+                    <td
+                      className={cn(
+                        "border border-graphite-500 px-1 py-1 text-center font-display text-[12px] font-bold whitespace-nowrap tabular-nums",
+                        delta === null
+                          ? "text-graphite-500"
+                          : delta > 0
+                            ? "text-emerald-700"
+                            : delta < 0
+                              ? "text-accent-700"
+                              : "text-graphite-600",
+                      )}
+                    >
+                      {delta === null ? "—" : `${delta > 0 ? "+" : ""}${formatRating(delta)}`}
+                    </td>
+                  </>
                 )}
 
                 {ordered.map((col) => {

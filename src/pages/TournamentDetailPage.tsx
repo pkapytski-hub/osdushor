@@ -125,6 +125,13 @@ export default function TournamentDetailPage() {
   );
   // Рейтинг участников турнира конструктора: «до» и «после» итогов.
   const ratingByAthlete = new Map(item.participants.map((participant) => [participant.athlete_id, participant]));
+  // Рейтинг «было → стало» появляется только после подведения итогов.
+  const rated = item.participants.some((participant) => participant.rating_after !== null);
+  // Рейтинг показываем прямо в таблицах групп. Если групп нет (схема «сетка»
+  // или финальные этапы), его показывает компактная таблица рядом с сеткой.
+  const hasGroupTables =
+    item.groups.some((group) => group.standings.length > 0) ||
+    stages.some((stage) => stage.groups.some((group) => group.standings.length > 0));
 
   return (
     <>
@@ -158,6 +165,9 @@ export default function TournamentDetailPage() {
               </>
             )}
           </p>
+          {groupWinners.length > 0 && (
+            <p className="mt-2 text-sm text-graphite-600">{winnersLabel(groupWinners, places[0]?.full_name)}</p>
+          )}
         </div>
       </header>
 
@@ -187,7 +197,11 @@ export default function TournamentDetailPage() {
                     </span>
                   </div>
                   {group.standings.length > 0 && (
-                    <CrossTable standings={group.standings} matches={group.matches} />
+                    <CrossTable
+                      standings={group.standings}
+                      matches={group.matches}
+                      ratings={rated ? ratingByAthlete : undefined}
+                    />
                   )}
                   {group.rounds.length > 0 && <BracketView rounds={group.rounds} places={placeByAthlete} />}
                   {stage.kind === "bracket" && group.rounds.length === 0 && (
@@ -218,43 +232,37 @@ export default function TournamentDetailPage() {
             </div>
           ))}
 
-          {places.length > 0 && (
+          {rated && places.length > 0 && !hasGroupTables && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 className="text-2xl">Итоговые места</h2>
-                {winnersLabel(groupWinners, places[0]?.full_name) && (
-                  <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
-                    {winnersLabel(groupWinners, places[0]?.full_name)}
-                  </span>
-                )}
+                <h2 className="text-2xl">Итоговые места и рейтинг</h2>
+                <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                  {t.scheme_title ?? formatLabel(t.format)}
+                </span>
               </div>
               <div className="overflow-x-auto border border-navy-100">
-                <table className="w-full border-collapse text-left text-sm">
+                <table className="w-full min-w-[520px] border-collapse text-left text-sm">
                   <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
                     <tr>
-                      <th scope="col" className="w-14 px-4 py-2.5 font-medium">Место</th>
+                      <th scope="col" className="w-16 px-4 py-2.5 font-medium">Место</th>
                       <th scope="col" className="px-4 py-2.5 font-medium">Спортсмен</th>
-                      <th scope="col" className="w-12 px-4 py-2.5 font-medium">В</th>
-                      <th scope="col" className="w-12 px-4 py-2.5 font-medium">П</th>
                       <th scope="col" className="px-4 py-2.5 text-right font-medium">Было</th>
                       <th scope="col" className="px-4 py-2.5 text-right font-medium">Стало</th>
                       <th scope="col" className="px-4 py-2.5 text-right font-medium">+ / −</th>
-                      <th scope="col" className="px-4 py-2.5 font-medium">Откуда место</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-navy-100">
                     {places.map((row) => {
                       const rating = ratingByAthlete.get(row.athlete_id);
+                      const before = rating?.rating_before ?? null;
                       const after = rating?.rating_after ?? null;
-                      const delta = rating && after !== null ? after - rating.rating_before : 0;
+                      const delta = before !== null && after !== null ? after - before : null;
                       return (
                         <tr key={row.athlete_id} className={row.place === 1 ? "bg-accent-50" : undefined}>
                           <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
                           <td className="px-4 py-2 font-medium text-navy-900">{row.full_name}</td>
-                          <td className="px-4 py-2 text-graphite-600">{row.wins}</td>
-                          <td className="px-4 py-2 text-graphite-600">{row.losses}</td>
                           <td className="px-4 py-2 text-right text-graphite-600">
-                            {rating ? formatRating(rating.rating_before) : "—"}
+                            {before === null ? "—" : formatRating(before)}
                           </td>
                           <td className="px-4 py-2 text-right font-display text-navy-900">
                             {after === null ? "—" : formatRating(after)}
@@ -262,12 +270,17 @@ export default function TournamentDetailPage() {
                           <td
                             className={cn(
                               "px-4 py-2 text-right font-medium",
-                              after === null ? "text-graphite-500" : delta > 0 ? "text-emerald-700" : delta < 0 ? "text-accent-700" : "text-graphite-500",
+                              delta === null
+                                ? "text-graphite-500"
+                                : delta > 0
+                                  ? "text-emerald-700"
+                                  : delta < 0
+                                    ? "text-accent-700"
+                                    : "text-graphite-500",
                             )}
                           >
-                            {after === null ? "—" : `${delta > 0 ? "+" : ""}${formatRating(delta)}`}
+                            {delta === null ? "—" : `${delta > 0 ? "+" : ""}${formatRating(delta)}`}
                           </td>
-                          <td className="px-4 py-2 text-graphite-500">{row.note}</td>
                         </tr>
                       );
                     })}
@@ -328,7 +341,11 @@ export default function TournamentDetailPage() {
                   {group.standings.length} участников · до {group.best_of} партий · очки 2/1/0
                 </span>
               </div>
-              <CrossTable standings={group.standings} matches={group.matches} />
+              <CrossTable
+                standings={group.standings}
+                matches={group.matches}
+                ratings={rated ? ratingByAthlete : undefined}
+              />
               <ResultsToggle title="Результаты встреч списком">
                 <GroupMatchesList matches={group.matches} />
               </ResultsToggle>
