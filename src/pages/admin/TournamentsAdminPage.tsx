@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, GitBranch, Plus, Trophy } from "lucide-react";
-import { api } from "@/lib/api";
+import { CalendarDays, GitBranch, Plus, Trash2, Trophy } from "lucide-react";
+import { toast } from "sonner";
+import { ApiError, api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
-import { AdminPageHeader } from "./admin-ui";
+import { AdminPageHeader, ConfirmDialog } from "./admin-ui";
 import { formatDate } from "@/lib/format";
 import { cn, winnersLabel } from "@/lib/utils";
 import { TOURNAMENT_FORMATS, type Tournament } from "@/lib/types";
@@ -33,6 +35,23 @@ export default function TournamentsAdminPage() {
   const list = useAsync((signal) => api.admin.tournaments.list(signal), []);
   const items = list.data?.items ?? [];
   const courses = items.filter((item) => item.scheme_id).length;
+  const [toDelete, setToDelete] = useState<Tournament | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    setBusy(true);
+    try {
+      await api.admin.tournaments.remove(toDelete.id);
+      toast.success("Турнир удалён");
+      setToDelete(null);
+      list.reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось удалить турнир");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -121,10 +140,22 @@ export default function TournamentsAdminPage() {
                           {finished ? "Итоги подведены" : item.is_published ? "Опубликован" : "Черновик"}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        <Link to={editorHref(item)} className="btn btn-outline btn-sm">
-                          Открыть
-                        </Link>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-2">
+                          <Link to={editorHref(item)} className="btn btn-outline btn-sm">
+                            Открыть
+                          </Link>
+                          <button
+                            type="button"
+                            className="flex h-8 w-8 items-center justify-center text-graphite-500 hover:bg-accent-50 hover:text-accent-700 disabled:cursor-not-allowed disabled:text-graphite-300 disabled:hover:bg-transparent disabled:hover:text-graphite-300"
+                            onClick={() => setToDelete(item)}
+                            disabled={Boolean(item.is_finished)}
+                            aria-label={`Удалить турнир: ${item.title}`}
+                            title={item.is_finished ? "Сначала отмените итоги турнира" : "Удалить"}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -144,6 +175,15 @@ export default function TournamentsAdminPage() {
           Турнир прежнего формата
         </Link>
       </p>
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title="Удалить турнир?"
+        text={`Турнир «${toDelete?.title ?? ""}» будет удалён вместе с участниками, встречами и итоговыми местами, без возможности восстановления.`}
+        busy={busy}
+        onCancel={() => setToDelete(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }
