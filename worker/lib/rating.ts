@@ -49,8 +49,12 @@ export async function applyRatings(env: Env, input: RatingFinalizeInput): Promis
   // здесь только заглушка для обязательного параметра.
   const plan = planFinalize(input.participants, input.matches, input.coefficient, "round_robin");
   const statements: D1PreparedStatement[] = [];
+  // Рейтинг уже не может быть ниже нуля — это держит planFinalize. Признак
+  // архива здесь не трогаем: архивный спортсмен остаётся в архиве и после
+  // турнира, а новичок, впервые вышедший на площадку, уже есть в базе и
+  // попадает в список рейтинга с нулём.
   for (const participant of input.participants) {
-    const after = plan.ratingAfter.get(participant.athlete_id) ?? participant.rating_before;
+    const after = Math.max(0, plan.ratingAfter.get(participant.athlete_id) ?? participant.rating_before);
     const place = input.places.get(participant.athlete_id);
     statements.push(
       env.DB.prepare(

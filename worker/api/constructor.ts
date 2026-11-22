@@ -677,6 +677,8 @@ async function addParticipant(
   }
 
   if (pending) {
+    // Новичок заводится в рейтинг с нулём и не в архиве: первый турнир
+    // сразу ставит его в список рейтинга, в конец таблицы.
     await env.DB.prepare(
       `INSERT INTO athletes (id, full_name, birth_year, gender, rating, is_active, is_archived)
        VALUES (?, ?, ?, ?, ?, 1, 0)`,

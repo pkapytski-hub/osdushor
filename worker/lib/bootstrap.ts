@@ -109,6 +109,27 @@ export async function ensureSchema(env: Env): Promise<void> {
           /* колонка уже есть */
         }
       }
+      // Ноль — нижняя граница рейтинга. Старые расчёты оставили минусы не
+      // только в карточках, но и в истории и составах турниров: без этого
+      // в прошедших турнирах «было / стало / + −» и график показывали минус.
+      // Дельта пересчитывается по уже поднятым до нуля значениям, чтобы
+      // строка истории сходилась с новым рейтингом.
+      await env.DB.batch([
+        env.DB.prepare("UPDATE athletes SET rating = 0 WHERE rating < 0"),
+        env.DB.prepare(
+          `UPDATE tournament_participants
+              SET rating_before = max(0, rating_before),
+                  rating_after = CASE WHEN rating_after IS NULL THEN NULL ELSE max(0, rating_after) END
+            WHERE rating_before < 0 OR rating_after < 0`,
+        ),
+        env.DB.prepare(
+          `UPDATE rating_history
+              SET rating_before = max(0, rating_before),
+                  rating_after = max(0, rating_after),
+                  delta = max(0, rating_after) - max(0, rating_before)
+            WHERE rating_before < 0 OR rating_after < 0`,
+        ),
+      ]);
       try {
         await env.DB.prepare("ALTER TABLE competitions ADD COLUMN notion_id TEXT").run();
       } catch {

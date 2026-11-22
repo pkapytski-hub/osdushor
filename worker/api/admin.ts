@@ -243,7 +243,9 @@ function coerce(resource: string, def: ResourceDef, body: Record<string, unknown
         errors[key] = "Укажите число.";
         values[key] = 0;
       } else {
-        values[key] = Math.round(numeric * 100) / 100;
+        // Рейтинг не бывает отрицательным: ноль — его нижняя граница.
+        const clamped = resource === "athletes" && key === "rating" ? Math.max(0, numeric) : numeric;
+        values[key] = Math.round(clamped * 100) / 100;
       }
       continue;
     }

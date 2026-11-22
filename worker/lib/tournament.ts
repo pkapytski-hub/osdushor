@@ -11,6 +11,12 @@ export const WIN_POINTS = 2;
 export const LOSS_POINTS = 1;
 export const TECH_LOSS_POINTS = 0;
 
+/**
+ * Ноль — нижняя граница рейтинга: даже если спортсмен проиграл все встречи,
+ * ниже нуля он не опускается.
+ */
+export const MIN_RATING = 0;
+
 export interface ParticipantInput {
   athlete_id: string;
   full_name: string;
@@ -800,8 +806,13 @@ export function planFinalize(
 ): FinalizePlan {
   const before = new Map<string, number>();
   for (const participant of participants) before.set(participant.athlete_id, participant.rating_before);
-  const accumulated = new Map<string, number>();
-  for (const participant of participants) accumulated.set(participant.athlete_id, 0);
+  // Рейтинг по ходу турнира: формулы берут значение на начало турнира, а
+  // накопленный итог не опускается ниже нуля. Поэтому проигравший, у которого
+  // очков уже не осталось, за встречу теряет только то, что у него есть.
+  const running = new Map<string, number>();
+  for (const participant of participants) {
+    running.set(participant.athlete_id, Math.max(MIN_RATING, participant.rating_before));
+  }
   const matchDeltas = new Map<string, { a: number; b: number; winner: string }>();
   const ordered = [...matches].sort((a, b) => {
     if (a.stage !== b.stage) return a.stage === "group" ? -1 : 1;
@@ -822,15 +833,22 @@ export function planFinalize(
     const loss = loserDelta(winnerRating, loserRating, coefficient);
     const deltaA = winner === match.player_a ? gain : loss;
     const deltaB = winner === match.player_b ? gain : loss;
-    accumulated.set(match.player_a, (accumulated.get(match.player_a) ?? 0) + deltaA);
-    accumulated.set(match.player_b, (accumulated.get(match.player_b) ?? 0) + deltaB);
-    matchDeltas.set(match.id, { a: deltaA, b: deltaB, winner });
+    const currentA = running.get(match.player_a) ?? MIN_RATING;
+    const currentB = running.get(match.player_b) ?? MIN_RATING;
+    const nextA = Math.max(MIN_RATING, currentA + deltaA);
+    const nextB = Math.max(MIN_RATING, currentB + deltaB);
+    running.set(match.player_a, nextA);
+    running.set(match.player_b, nextB);
+    // В зачёт идёт только то, что рейтинг действительно изменил: у нуля
+    // поражение уже ничего не снимает.
+    matchDeltas.set(match.id, { a: round0(nextA - currentA), b: round0(nextB - currentB), winner });
   }
   const totals = new Map<string, number>();
   const ratingAfter = new Map<string, number>();
   for (const participant of participants) {
-    const start = participant.rating_before;
-    const total = round0(accumulated.get(participant.athlete_id) ?? 0);
+    const start = Math.max(MIN_RATING, participant.rating_before);
+    const after = running.get(participant.athlete_id) ?? start;
+    const total = round0(after - start);
     totals.set(participant.athlete_id, total);
     ratingAfter.set(participant.athlete_id, round0(start + total));
   }
