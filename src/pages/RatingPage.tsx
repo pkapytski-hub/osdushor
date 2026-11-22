@@ -58,7 +58,9 @@ export default function RatingPage() {
     setExporting(true);
     try {
       await downloadRatingExcel(visibleItems);
-      toast.success("Рейтинг выгружен в Excel", { description: "Отдельный лист на каждую лигу." });
+      toast.success("Рейтинг выгружен в Excel", {
+        description: league ? `Только ${league} лига, один лист.` : "Отдельный лист на каждую лигу.",
+      });
     } catch {
       toast.error("Не удалось подготовить файл", { description: "Попробуйте ещё раз или обновите страницу." });
     } finally {
@@ -137,7 +139,7 @@ export default function RatingPage() {
                 className="btn btn-outline btn-sm whitespace-nowrap disabled:opacity-60"
                 onClick={handleExport}
                 disabled={exporting || visibleItems.length === 0}
-                title="Отдельный лист на каждую лигу"
+                title={league ? `Только ${league} лига, один лист` : "Отдельный лист на каждую лигу"}
               >
                 <Download size={15} aria-hidden="true" />
                 {exporting ? "Готовим файл…" : "Скачать Excel"}
