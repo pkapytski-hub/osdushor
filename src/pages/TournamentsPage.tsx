@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
 import { tournamentPlannerHref } from "@/lib/planner-link";
-import { cn } from "@/lib/utils";
+import { cn, winnersLabel } from "@/lib/utils";
 import { useState } from "react";
 
 export default function TournamentsPage() {
@@ -100,9 +100,9 @@ export default function TournamentsPage() {
                                   <span className="inline-flex items-center gap-1.5">
                                     <Users size={14} aria-hidden="true" /> {item.participants ?? 0} участников
                                   </span>
-                                  {item.winner && (
+                                  {winnersLabel(item.winners, item.winner) && (
                                     <span className="inline-flex items-center gap-1.5 text-accent-700">
-                                      <Trophy size={14} aria-hidden="true" /> Победитель: {item.winner}
+                                      <Trophy size={14} aria-hidden="true" /> {winnersLabel(item.winners, item.winner)}
                                     </span>
                                   )}
                                   {!item.is_finished && <span className="text-xs text-graphite-500">Итоги не подведены</span>}

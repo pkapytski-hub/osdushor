@@ -93,6 +93,26 @@ export interface CompetitionPlace {
   note: string;
 }
 
+type GroupPlace = { full_name: string; place: number; note: string | null };
+
+/**
+ * Победители схемы «Группы 5–6»: финала в ней нет, поэтому у каждой группы
+ * свой победитель. Места в группах нумеруются сквозным счётом (1–6 в группе A,
+ * 7–12 в группе B), так что победитель группы — не place = 1, а первое место
+ * внутри своей группы из поля note.
+ */
+export function groupWinnersFromPlaces(places: GroupPlace[]): string[] {
+  const best = new Map<string, GroupPlace>();
+  for (const place of places) {
+    const group = place.note ?? "";
+    const current = best.get(group);
+    if (!current || place.place < current.place) best.set(group, place);
+  }
+  return [...best.values()]
+    .sort((a, b) => a.place - b.place)
+    .map((place) => place.full_name);
+}
+
 export interface BracketRoundView {
   key: string;
   round: number;

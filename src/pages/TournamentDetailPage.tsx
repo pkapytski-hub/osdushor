@@ -8,8 +8,9 @@ import { BracketView } from "@/components/BracketView";
 import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
-import { cn, formatRating } from "@/lib/utils";
+import { cn, formatRating, winnersLabel } from "@/lib/utils";
 import { TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } from "../../worker/lib/seo";
+import { groupWinnersFromPlaces } from "../../worker/lib/stages";
 import type { TournamentMatch } from "@/lib/types";
 
 function scoreText(match: TournamentMatch): string {
@@ -114,6 +115,8 @@ export default function TournamentDetailPage() {
   // и итоговые места. У турниров прежних форматов блоков этапов нет.
   const stages = item.stages ?? [];
   const places = item.places ?? [];
+  // У схемы «Группы 5–6» финала нет: победитель — первый в каждой группе.
+  const groupWinners = t.scheme_id === "groups" ? groupWinnersFromPlaces(places) : [];
   // Место спортсмена появляется в сетке, как только он провёл последнюю встречу.
   const placeByAthlete = new Map(
     item.participants
@@ -219,9 +222,9 @@ export default function TournamentDetailPage() {
             <div className="space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 className="text-2xl">Итоговые места</h2>
-                {places[0] && (
+                {winnersLabel(groupWinners, places[0]?.full_name) && (
                   <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
-                    Победитель: {places[0].full_name}
+                    {winnersLabel(groupWinners, places[0]?.full_name)}
                   </span>
                 )}
               </div>

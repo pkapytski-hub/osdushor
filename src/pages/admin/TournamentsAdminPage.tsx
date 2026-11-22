@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { AdminPageHeader } from "./admin-ui";
 import { formatDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, winnersLabel } from "@/lib/utils";
 import { TOURNAMENT_FORMATS, type Tournament } from "@/lib/types";
 import { schemeById } from "../../../worker/lib/schemes";
 
@@ -101,9 +101,9 @@ export default function TournamentsAdminPage() {
                       <td className="px-4 py-3 text-graphite-600">{formatDate(item.held_on)}</td>
                       <td className="px-4 py-3 text-graphite-600">{item.participants ?? 0}</td>
                       <td className="px-4 py-3 text-graphite-600">
-                        {item.winner ? (
+                        {winnersLabel(item.winners, item.winner) ? (
                           <span className="inline-flex items-center gap-1.5 text-accent-700">
-                            <Trophy size={13} aria-hidden="true" /> {item.winner}
+                            <Trophy size={13} aria-hidden="true" /> {winnersLabel(item.winners, item.winner)}
                           </span>
                         ) : (
                           "—"

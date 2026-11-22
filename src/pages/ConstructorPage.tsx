@@ -32,7 +32,7 @@ import {
 } from "@/lib/api";
 import { CrossTable } from "@/components/CrossTable";
 import { formatDate } from "@/lib/format";
-import { cn, formatRating } from "@/lib/utils";
+import { cn, formatRating, winnersLabel } from "@/lib/utils";
 import { AdminCard, AdminPageHeader } from "@/pages/admin/admin-ui";
 import {
   GROUP_SIZE_OPTIONS,
@@ -45,6 +45,7 @@ import {
   bracketRounds,
   computePlaces,
   draftFinished,
+  groupWinnersFromPlaces,
   participantName,
   scoreError,
   stageTables,
@@ -396,6 +397,11 @@ export default function ConstructorPage() {
   const scheme = record ? schemeById(record.draft.scheme_id) ?? SCHEMES[0] : null;
   const draft = record?.draft ?? null;
   const places = useMemo(() => (draft ? computePlaces(draft) : []), [draft]);
+  // У схемы «Группы 5–6» финала нет: победитель — первый в каждой группе.
+  const groupWinners = useMemo(
+    () => (scheme?.id === "groups" ? groupWinnersFromPlaces(places) : []),
+    [scheme?.id, places],
+  );
   const finished = draft ? draftFinished(draft) : false;
   const finalized = record?.tournament.is_finished === 1;
   const ratings = useMemo(
@@ -1046,9 +1052,8 @@ export default function ConstructorPage() {
                   <h2 className="text-xl text-white">Итоговые места</h2>
                 </div>
                 <span className="text-sm text-navy-100">
-                  {finalized
-                    ? "Победитель: " + (places[0]?.full_name ?? "—") + " · рейтинг пересчитан"
-                    : "Победитель: " + (places[0]?.full_name ?? "—") + " · места сохранены в базе"}
+                  {winnersLabel(groupWinners, places[0]?.full_name)}
+                  {finalized ? " · рейтинг пересчитан" : " · места сохранены в базе"}
                 </span>
               </header>
               <div className="overflow-x-auto">
