@@ -1,6 +1,6 @@
 import { FINAL_SYSTEMS, type CategoryInput, type FinalSetting, type PlannerInput } from "./competition-timing";
 import { parseDate } from "./format";
-import type { Competition, Tournament } from "./types";
+import type { Competition } from "./types";
 
 /**
  * Предзаполнение планировщика: всё, что известно о турнире, передаётся в ссылке,
@@ -99,44 +99,6 @@ export function applyPlannerSeed(base: PlannerInput, search: string): PlannerInp
     next.includeGirls = true;
   }
   return next;
-}
-
-/**
- * Турнир хранит состав и формат, но не число столов. На групповом этапе
- * одновременно идёт по встрече в каждой группе, поэтому столов берём по числу групп.
- */
-export function tournamentPlannerHref(item: Tournament): string | null {
-  const participants = item.participants ?? 0;
-  if (participants < 2) return null;
-  const groupSize = Math.max(2, item.group_size || 6);
-  const groups = item.format === "olympic" ? 0 : Math.max(1, Math.ceil(participants / groupSize));
-  const finals: FinalSetting[] =
-    item.format === "olympic"
-      ? [{ system: "ko1", size: participants }]
-      : item.format === "groups_playoff"
-        ? splitIntoPlayoffs(participants, item.playoff_size)
-        : [];
-  return plannerHref({
-    tables: groups > 0 ? groups : undefined,
-    boys: { participants, groups, extra: 0, finals },
-  });
-}
-
-/**
- * Делит участников на несколько сеток размера плей-офф без остатка:
- * 29 и плей-офф на 8 — это 8, 7, 7, 7, а не 8 и «осталось 21».
- */
-function splitIntoPlayoffs(participants: number, playoffSize: number): FinalSetting[] {
-  const size = Math.max(2, Math.min(participants, Math.round(playoffSize) || participants));
-  let grids = Math.max(1, Math.ceil(participants / size));
-  // Сетка из одного человека не нужна — лучше одна сетка чуть больше плей-офф.
-  while (grids > 1 && Math.floor(participants / grids) < 2) grids -= 1;
-  const base = Math.floor(participants / grids);
-  const bigger = participants % grids;
-  return Array.from({ length: grids }, (_, index) => ({
-    system: "ko1" as const,
-    size: index < bigger ? base + 1 : base,
-  }));
 }
 
 function dateSpan(startsOn: string, endsOn: string | null): number {
