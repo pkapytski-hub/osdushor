@@ -113,7 +113,9 @@ export async function ensureSchema(env: Env): Promise<void> {
       // только в карточках, но и в истории и составах турниров: без этого
       // в прошедших турнирах «было / стало / + −» и график показывали минус.
       // Дельта пересчитывается по уже поднятым до нуля значениям, чтобы
-      // строка истории сходилась с новым рейтингом.
+      // строка истории сходилась с новым рейтингом. Условие ловит и строки,
+      // где «было / стало» уже неотрицательны, а дельта осталась от прежнего
+      // расчёта: показывать в «+ −» число, не равное «стало − было», нельзя.
       await env.DB.batch([
         env.DB.prepare("UPDATE athletes SET rating = 0 WHERE rating < 0"),
         env.DB.prepare(
@@ -127,7 +129,9 @@ export async function ensureSchema(env: Env): Promise<void> {
               SET rating_before = max(0, rating_before),
                   rating_after = max(0, rating_after),
                   delta = max(0, rating_after) - max(0, rating_before)
-            WHERE rating_before < 0 OR rating_after < 0`,
+            WHERE rating_before < 0
+               OR rating_after < 0
+               OR delta <> max(0, rating_after) - max(0, rating_before)`,
         ),
       ]);
       try {
