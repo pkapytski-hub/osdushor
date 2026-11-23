@@ -1050,7 +1050,11 @@ function processFolder(folderTargets) {
             `source_title = ${quote(sourceTitle)}, updated_at = datetime('now') WHERE id = ${quote(same.id)};`,
         );
         out.updated += 1;
-        out.rows.push(`${entry.name} — ${entry.place} место (${label})${matched}${yearNote} → обновлена существующая строка`);
+        // В отчёте без --write строка ещё не записана: так и пишем.
+        out.rows.push(
+          `${entry.name} — ${entry.place} место (${label})${matched}${yearNote} → ` +
+            `${dryRun ? "будет обновлена" : "обновлена"} существующая строка`,
+        );
       } else {
         const notionId = `protocol:${date}:${competition.slug}:${key.replace(/\s+/g, "-")}`;
         statements.push(
