@@ -844,7 +844,11 @@ if (existsSync(aliasesPath)) {
 // соревновании лежат ещё парные и микст, и запись места в такую строку
 // испортила бы их результат.
 const resultsByCompetition = new Map();
-for (const row of queryJson("SELECT id, athlete_id, notion_id, competition_id, event_kind FROM competition_results")) {
+// Поля нужны, чтобы сравнить запись в базе с протоколом и не считать
+// «обновлённой» строку, которая и так совпадает.
+for (const row of queryJson(
+  "SELECT id, athlete_id, notion_id, competition_id, event_kind, place, age_category, city, held_on, source_title FROM competition_results",
+)) {
   if (row.event_kind !== "Личные") continue;
   const list = resultsByCompetition.get(row.competition_id) ?? new Map();
   list.set(row.athlete_id, row);
@@ -873,6 +877,7 @@ function processFolder(folderTargets) {
     statements: [],
     created: 0,
     updated: 0,
+    unchanged: 0,
     city: "",
     ageOption: "",
   };
@@ -1042,12 +1047,24 @@ function processFolder(folderTargets) {
       out.cities.set(rowCity || "не указан", (out.cities.get(rowCity || "не указан") ?? 0) + 1);
       // Фамилии в протоколах часто с инициалом — показываем, кого выбрали в базе.
       const matched = normalize(athlete.full_name) === key ? "" : ` как ${athlete.full_name}`;
-      const eventKind = "Личные";
       if (same) {
+        // Пишем только реально изменившиеся строки: иначе отчёт называл
+        // «обновлёнными» все совпадающие записи.
+        const changed =
+          Number(same.place) !== Number(entry.place) ||
+          String(same.age_category ?? "") !== String(ageCategory ?? "") ||
+          String(same.held_on ?? "").slice(0, 10) !== date ||
+          String(same.source_title ?? "") !== sourceTitle ||
+          (rowCity !== "" && String(same.city ?? "") !== rowCity);
+        if (!changed) {
+          out.unchanged += 1;
+          continue;
+        }
+        // event_kind в UPDATE не нужен: в карту попали только личные строки.
         statements.push(
           `UPDATE competition_results SET place = ${entry.place}, age_category = ${sqlValue(ageCategory)}, ` +
-            `event_kind = ${quote(eventKind)}, ${citySql}held_on = ${quote(date)}, ` +
-            `source_title = ${quote(sourceTitle)}, updated_at = datetime('now') WHERE id = ${quote(same.id)};`,
+            `${citySql}held_on = ${quote(date)}, source_title = ${quote(sourceTitle)}, ` +
+            `updated_at = datetime('now') WHERE id = ${quote(same.id)};`,
         );
         out.updated += 1;
         // В отчёте без --write строка ещё не записана: так и пишем.
@@ -1056,6 +1073,7 @@ function processFolder(folderTargets) {
             `${dryRun ? "будет обновлена" : "обновлена"} существующая строка`,
         );
       } else {
+        const eventKind = "Личные";
         const notionId = `protocol:${date}:${competition.slug}:${key.replace(/\s+/g, "-")}`;
         statements.push(
           `INSERT INTO competition_results (id, notion_id, competition_id, athlete_id, held_on, place, ` +
@@ -1095,6 +1113,7 @@ function printFolder(out) {
     console.log(`Города в записи: ${cities.map(([city, count]) => `${city} — ${count}`).join(", ")}`);
   }
   for (const line of out.rows) console.log(`  ${line}`);
+  if (out.unchanged > 0) console.log(`  без изменений: ${out.unchanged} строк — в базе те же данные.`);
 
   if (out.unmatched.length > 0) {
     console.log(`\nНет в базе спортсменов (${out.unmatched.length}) — строки не записаны:`);
@@ -1126,7 +1145,10 @@ function printFolder(out) {
     for (const line of out.ties) console.log(`  - ${line}`);
   }
   // В записи те же цифры напечатает строка «Записано» в конце.
-  if (dryRun) console.log(`\nВ базу: добавится ${out.created}, обновится ${out.updated}.`);
+  if (dryRun) {
+    const unchanged = out.unchanged > 0 ? `, без изменений ${out.unchanged}` : "";
+    console.log(`\nВ базу: добавится ${out.created}, изменится ${out.updated}${unchanged}.`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1143,13 +1165,18 @@ if (allMode) {
   for (const folder of folders) {
     const out = processFolder(folder.targets);
     if (out.places > 0) withPlaces += 1;
-    if (out.rows.length > 0) withRows += 1;
+    // Каждая записанная строка попадает в out.rows, поэтому их число и есть
+    // сумма «добавлено + обновлено».
+    const changes = out.rows.length;
+    const hasWork = changes > 0 || out.unchanged > 0;
+    if (hasWork) withRows += 1;
     const missing = out.unmatched.length + out.ambiguous.length + out.yearMismatch.length;
 
     const yearNote = out.yearMismatch.length > 0 ? ` · год не совпал ${out.yearMismatch.length}` : "";
-    if (out.rows.length > 0) {
+    if (hasWork) {
       console.log(
-        `${folder.label} · мест ${out.places} · в базу ${out.rows.length}` +
+        `${folder.label} · мест ${out.places} · к записи ${changes}` +
+          (out.unchanged > 0 ? ` · без изменений ${out.unchanged}` : "") +
           (missing > 0 ? ` · не сопоставлено ${missing}` : "") +
           yearNote,
       );
@@ -1203,4 +1230,6 @@ if (poster) {
 }
 
 executeSql(out.statements);
-console.log(`\nЗаписано: добавлено ${out.created}, обновлено ${out.updated}.`);
+console.log(
+  `\nЗаписано: добавлено ${out.created}, обновлено ${out.updated}, без изменений ${out.unchanged}.`,
+);
