@@ -27,26 +27,20 @@ export interface ParticipantInput {
   rating_before: number;
 }
 
-// Сколько сильнейших спортсменов школы играет в каждой лиге. Лига определяется
-// по месту в общем рейтинге, а не по числу пришедших на турнир.
-export const LEAGUE_FIRST_SIZE = 50;
-export const LEAGUE_SECOND_SIZE = 20;
+// Лига определяется рейтингом, а не местом в таблице: 200 и больше — первая
+// лига, 199 и меньше — вторая. Порог один, поэтому лига не зависит от того,
+// сколько спортсменов в рейтинге и кто именно пришёл на турнир.
+export const LEAGUE_FIRST_MIN_RATING = 200;
 
-export function leagueForRank(rank: number): number {
-  if (rank <= LEAGUE_FIRST_SIZE) return 1;
-  if (rank <= LEAGUE_FIRST_SIZE + LEAGUE_SECOND_SIZE) return 2;
-  return 3;
+export function leagueForRating(rating: number): number {
+  return rating >= LEAGUE_FIRST_MIN_RATING ? 1 : 2;
 }
 
 export function leagueTitle(league: number): string {
   return `${league} лига`;
 }
 
-export function leagueOf(participant: ParticipantInput): number {
-  return participant.league ?? 1;
-}
-
-/** Лига влияет только на время турнира: 1 лига играет утром, 2 и 3 — в полдень. */
+/** Лига влияет только на время турнира: 1 лига играет утром, 2 — в полдень. */
 export const LEAGUE_FIRST_START = "09:00";
 export const LEAGUE_LATER_START = "12:00";
 

@@ -9,7 +9,7 @@ import {
   GROUP_MAX_SIZE,
   GROUP_MIN_SIZE,
   groupMatches,
-  leagueForRank,
+  leagueForRating,
   leagueStartTime,
   leagueTitle,
   nextPlayoffRound,
@@ -742,8 +742,8 @@ async function setParticipants(env: Env, user: SessionUser, id: string, request:
 /**
  * В рейтинге — все действующие спортсмены школы, включая новичков без очков:
  * нулевой рейтинг не повод прятать человека из списка, он просто стоит в конце.
- * Архивные (редко играющие) в места не попадают: иначе они отнимают места
- * в лигах у тех, кто соревнуется регулярно.
+ * Архивные (редко играющие) в список не попадают: они не показываются в
+ * рейтинге и не сдвигают номера у тех, кто соревнуется регулярно.
  */
 async function globalRanks(env: Env): Promise<Map<string, number>> {
   const { results } = await env.DB.prepare(
@@ -762,10 +762,9 @@ async function drawTournament(env: Env, user: SessionUser, id: string): Promise<
   await refreshRatingSnapshot(env, id);
   const refreshed = await loadTournament(env, id);
   if (!refreshed) return fail(404, "not_found", "Турнир не найден.");
-  const ranks = await globalRanks(env);
   const withLeagues = refreshed.participants.map((participant) => ({
     ...participant,
-    league: leagueForRank(ranks.get(participant.athlete_id) ?? Number.MAX_SAFE_INTEGER),
+    league: leagueForRating(participant.rating_before),
   }));
   // Олимпийская система: групп нет, все сразу попадают в сетку на вылет —
   // расставляем участников строго по рейтингу, сильнейшие получают первый
@@ -1189,8 +1188,9 @@ export async function listRating(env: Env, url: URL): Promise<Response> {
       WHERE is_active = 1 AND is_archived = 0 AND birth_year IS NOT NULL
       ORDER BY birth_year DESC`,
   ).all<{ birth_year: number }>();
-  // Лига считается по месту во всём рейтинге школы, а не в отфильтрованном
-  // списке: при фильтре по году рождения номера мест тоже сквозные.
+  // Место считается по всему рейтингу школы, а не по отфильтрованному списку:
+  // при фильтре по году рождения номера мест тоже сквозные. Лига — от рейтинга:
+  // 200 и больше — первая, 199 и меньше — вторая.
   const ranks = await globalRanks(env);
   return ok({
     items: visible.map((row) => {
@@ -1205,7 +1205,7 @@ export async function listRating(env: Env, url: URL): Promise<Response> {
         // Место сквозное: при фильтрах номер остаётся тем же, что в общем списке.
         // У архивных места нет — они вне рейтинга и в лигах не участвуют.
         place: rank ?? null,
-        league: rank ? leagueForRank(rank) : null,
+        league: rank ? leagueForRating(Number(row.rating ?? 0)) : null,
       };
     }),
     years: (ages.results ?? []).map((row) => row.birth_year),

@@ -263,7 +263,7 @@ export interface Athlete {
 export interface AthleteRating extends Athlete {
   /** Место в общем рейтинге; null — спортсмен в архиве и места не занимает. */
   place: number | null;
-  /** Лига по месту в общем рейтинге школы: 1, 2 или 3; null — вне рейтинга. */
+  /** Лига по рейтингу: 1 — 200 и больше, 2 — 199 и меньше; null — вне рейтинга. */
   league: number | null;
 }
 
@@ -314,7 +314,7 @@ export interface TournamentParticipant {
   athlete_id: string;
   full_name: string;
   birth_year: number | null;
-  /** Лига по месту в общем рейтинге школы: 1, 2 или 3. Влияет только на время турнира. До жеребьёвки — null. */
+  /** Лига по рейтингу: 1 — 200 и больше, 2 — 199 и меньше. Влияет только на время турнира. До жеребьёвки — null. */
   league: number | null;
   group_no: number | null;
   seed: number;

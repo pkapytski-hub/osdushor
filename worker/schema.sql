@@ -232,7 +232,7 @@ CREATE TABLE IF NOT EXISTS athletes (
   gender TEXT NOT NULL DEFAULT '',
   rating REAL NOT NULL DEFAULT 0,
   is_active INTEGER NOT NULL DEFAULT 1,
-  -- Архивный спортсмен играет редко: в рейтинге не показывается и места в лигах
+  -- Архивный спортсмен играет редко: в рейтинге не показывается и места в нём
   -- не занимает, но остаётся в базе — его можно найти по фамилии и включить в турнир.
   is_archived INTEGER NOT NULL DEFAULT 0,
   -- Внешний идентификатор страницы Notion: по нему импорт обновляет запись,
@@ -281,8 +281,8 @@ CREATE INDEX IF NOT EXISTS idx_tournaments_public ON tournaments(is_published, i
 CREATE TABLE IF NOT EXISTS tournament_participants (
   tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
   athlete_id TEXT NOT NULL REFERENCES athletes(id) ON DELETE CASCADE,
-  -- Лига определяется при жеребьёвке по месту в общем рейтинге школы:
-  -- 1 лига — первые 50, 2 лига — следующие 20, 3 лига — остальные.
+  -- Лига определяется при жеребьёвке по рейтингу спортсмена:
+  -- 1 лига — 200 и больше, 2 лига — 199 и меньше.
   league INTEGER,
   group_no INTEGER,
   seed INTEGER NOT NULL DEFAULT 0,

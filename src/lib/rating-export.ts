@@ -49,7 +49,7 @@ function buildSheets(items: AthleteRating[]): Sheet<Blob>[] {
     });
 }
 
-/** Скачивает текущий список рейтинга в .xlsx: листы «1 лига», «2 лига», «3 лига». */
+/** Скачивает текущий список рейтинга в .xlsx: листы «1 лига» и «2 лига». */
 export async function downloadRatingExcel(items: AthleteRating[], fileName?: string): Promise<void> {
   if (items.length === 0) return;
   const { default: writeXlsxFile } = await import("write-excel-file/universal");
