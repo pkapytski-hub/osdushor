@@ -22,14 +22,18 @@ export function formatRating(value: number | null | undefined): string {
 }
 
 /**
- * Подпись победителей турнира: у схемы «Группы 5–6» финала нет, поэтому
+ * Имена победителей турнира: у схемы «Группы 5–6» финала нет, поэтому
  * победителей столько, сколько групп.
  */
+export function winnerNames(winners: string[] | null | undefined, winner?: string | null): string[] {
+  return winners && winners.length > 0 ? winners : winner ? [winner] : [];
+}
+
 export function winnersLabel(
   winners: string[] | null | undefined,
   winner?: string | null,
 ): string | null {
-  const names = winners && winners.length > 0 ? winners : winner ? [winner] : [];
+  const names = winnerNames(winners, winner);
   if (names.length === 0) return null;
   return names.length > 1 ? `Победители групп: ${names.join(", ")}` : `Победитель: ${names[0]}`;
 }

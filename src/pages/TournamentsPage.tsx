@@ -6,8 +6,40 @@ import { EmptyState, ErrorState, LoadingBlock, Reveal } from "@/components/site/
 import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
-import { cn, winnersLabel } from "@/lib/utils";
+import { cn, winnerNames } from "@/lib/utils";
 import { useState } from "react";
+
+/** Победителей групп бывает больше пяти — столбиком они не растягивают строку подписи. */
+function Winners({
+  winners,
+  winner,
+}: {
+  winners?: string[] | null;
+  winner?: string | null;
+}) {
+  const names = winnerNames(winners, winner);
+  if (names.length === 0) return null;
+  if (names.length === 1) {
+    return (
+      <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-accent-700">
+        <Trophy size={14} aria-hidden="true" /> Победитель: {names[0]}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-2 flex items-start gap-1.5 text-sm text-accent-700">
+      <Trophy size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <div>
+        <p>Победители групп:</p>
+        <ul className="mt-1 space-y-0.5">
+          {names.map((name) => (
+            <li key={name}>{name}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
 
 export default function TournamentsPage() {
   const [year, setYear] = useState("");
@@ -99,13 +131,9 @@ export default function TournamentsPage() {
                                   <span className="inline-flex items-center gap-1.5">
                                     <Users size={14} aria-hidden="true" /> {item.participants ?? 0} участников
                                   </span>
-                                  {winnersLabel(item.winners, item.winner) && (
-                                    <span className="inline-flex items-center gap-1.5 text-accent-700">
-                                      <Trophy size={14} aria-hidden="true" /> {winnersLabel(item.winners, item.winner)}
-                                    </span>
-                                  )}
                                   {!item.is_finished && <span className="text-xs text-graphite-500">Итоги не подведены</span>}
                                 </div>
+                                <Winners winners={item.winners} winner={item.winner} />
                               </div>
                               <div className="flex shrink-0 flex-wrap gap-2">
                                 <Link to={`/turniry/${item.id}`} className="btn btn-primary btn-sm">
