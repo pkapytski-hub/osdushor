@@ -585,13 +585,27 @@ function bracketKey(placeFrom: number, round: number, slot: number): string {
   return `${placeFrom}:${round}:${slot}`;
 }
 
-/** Подпись круга сетки: «1/8 финала», «1/2 финала (9–16)», «5–6». */
+/** Название круга по числу встреч в нём: «1/2», «1/4», «1/8», «1/16». */
+function bracketFraction(matches: number): string {
+  return matches <= 2 ? "1/2" : matches <= 4 ? "1/4" : matches <= 8 ? "1/8" : "1/16";
+}
+
+/** Подпись круга сетки: «1/8 финала», «1/2 финала (9–16)», «За 3 место», «5–6». */
 export function bracketRoundLabel(placeFrom: number, placeTo: number, matchCount: number): string {
+  // Круг называем по размеру сетки, а не по числу встреч: при 6 участниках
+  // в первом круге играют только две встречи, но это всё равно 1/4 финала,
+  // а не 1/2 финала.
+  const size = bracketSize(placeTo - placeFrom + 1);
+  const fraction = bracketFraction(size / 2);
   if (matchCount <= 1) {
-    if (placeFrom === 1) return "Финал";
+    // Единственная встреча за места ниже первого — это матч за 3-е место,
+    // а не второй «Финал». В сетке на троих так подписан первый круг:
+    // его проигравший и получает третье место.
+    if (placeFrom === 3 || (placeFrom === 1 && placeTo === 3)) return "За 3 место";
+    if (placeFrom === 1 && placeTo <= 2) return "Финал";
+    if (placeFrom === 1) return `${fraction} финала`;
     return `${placeFrom}–${placeTo}`;
   }
-  const fraction = matchCount <= 2 ? "1/2" : matchCount <= 4 ? "1/4" : matchCount <= 8 ? "1/8" : "1/16";
   const label = `${fraction} финала`;
   return placeFrom === 1 ? label : `${label} (${placeFrom}–${placeTo})`;
 }
