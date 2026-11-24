@@ -6,11 +6,12 @@
 // Названия и порядок этапов держим простыми: у схемы не больше двух этапов,
 // а всё, что относится к подсчёту, живёт в worker/lib/stages.ts.
 
-/** Шесть схем, которые программа предлагает в «Экспорте результатов». */
+/** Семь схем, которые программа предлагает в «Экспорте результатов». */
 export type SchemeId =
   | "round_robin"
   | "round_robin_2"
   | "bracket"
+  | "bracket_split_gender"
   | "groups"
   | "groups_bracket"
   | "groups_two_finals";
@@ -31,6 +32,8 @@ export interface SchemeStage {
   finals: 1 | 2;
   /** Сетка: доигрываются ли все места (олимпийская система). */
   allPlaces: boolean;
+  /** Сетка: участники делятся на отдельные сетки по полу. */
+  splitByGender?: boolean;
 }
 
 export interface Scheme {
@@ -41,6 +44,8 @@ export interface Scheme {
   description: string;
   /** Как выглядят этапы: «Группы → сетка». */
   flow: string;
+  /** Жеребьёвка делит участников по полу: юноши и девушки играют отдельно. */
+  splitByGender?: boolean;
   stages: SchemeStage[];
 }
 
@@ -63,6 +68,7 @@ const bracket = (options: {
   title: string;
   finals?: 1 | 2;
   allPlaces?: boolean;
+  splitByGender?: boolean;
 }): SchemeStage => ({
   kind: "bracket",
   title: options.title,
@@ -71,6 +77,7 @@ const bracket = (options: {
   advance: 0,
   finals: options.finals ?? 1,
   allPlaces: options.allPlaces ?? true,
+  splitByGender: options.splitByGender,
 });
 
 export const SCHEMES: Scheme[] = [
@@ -100,6 +107,16 @@ export const SCHEMES: Scheme[] = [
       "Олимпийская система: проигравший не выбывает из турнира, а переходит в сетку за места пониже. Итоговое место получает каждый участник.",
     flow: "Сетка на вылет · все места",
     stages: [bracket({ title: "Сетка" })],
+  },
+  {
+    id: "bracket_split_gender",
+    title: "Сетка: юноши и девушки",
+    short: "Сетка · юноши/девушки",
+    description:
+      "Один турнир и две отдельные сетки: юноши играют свою, девушки — свою. Внутри каждой сетки — олимпийская система со всеми местами.",
+    flow: "Две сетки · юноши и девушки",
+    splitByGender: true,
+    stages: [bracket({ title: "Сетка", finals: 2, splitByGender: true })],
   },
   {
     id: "groups",
@@ -166,7 +183,7 @@ export function schemeForLegacyFormat(format: string): SchemeId {
  * рядом в scheme_id и остаётся главной.
  */
 export function legacyFormatForScheme(id: SchemeId): "round_robin" | "groups_playoff" | "olympic" {
-  if (id === "bracket") return "olympic";
+  if (id === "bracket" || id === "bracket_split_gender") return "olympic";
   if (id === "groups_bracket" || id === "groups_two_finals") return "groups_playoff";
   // «Группы 5–6» — тот же круговой подсчёт, только в нескольких группах:
   // старый формат round_robin остаётся для публичных страниц и запасного вида.

@@ -37,7 +37,7 @@ const MAX_PARTICIPANTS = 128;
 /** Спортсмены школы для выбора в конструкторе: сначала действующие, архивные — в конце. */
 async function listAthletes(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT id, full_name, rating, birth_year, is_archived
+    `SELECT id, full_name, rating, birth_year, gender, is_archived
      FROM athletes WHERE is_active = 1
      ORDER BY is_archived, rating DESC, full_name`,
   ).all<Record<string, unknown>>();
@@ -47,6 +47,7 @@ async function listAthletes(env: Env): Promise<Response> {
       full_name: String(row.full_name),
       rating: Number(row.rating ?? 0),
       birth_year: row.birth_year == null ? null : Number(row.birth_year),
+      gender: String(row.gender ?? ""),
       is_archived: Number(row.is_archived ?? 0) === 1,
     })),
   });
@@ -102,10 +103,10 @@ async function createTournament(env: Env, user: SessionUser, request: Request): 
 
   const placeholders = payload.athleteIds.map(() => "?").join(", ");
   const { results } = await env.DB.prepare(
-    `SELECT id, full_name, rating FROM athletes WHERE id IN (${placeholders})`,
+    `SELECT id, full_name, rating, gender FROM athletes WHERE id IN (${placeholders})`,
   )
     .bind(...payload.athleteIds)
-    .all<{ id: string; full_name: string; rating: number }>();
+    .all<{ id: string; full_name: string; rating: number; gender: string | null }>();
   const athletes = results ?? [];
   if (athletes.length !== payload.athleteIds.length) {
     throw new ApiProblem(400, "invalid_participants", "Некоторые спортсмены не найдены.");
@@ -117,8 +118,30 @@ async function createTournament(env: Env, user: SessionUser, request: Request): 
       athlete_id: String(row.id),
       full_name: String(row.full_name),
       rating: Number(row.rating ?? 0),
+      gender: String(row.gender ?? ""),
     }))
     .sort((a, b) => b.rating - a.rating || a.full_name.localeCompare(b.full_name, "ru"));
+
+  // Схема «юноши и девушки» собирает две отдельные сетки: нужны оба пола,
+  // иначе одна из сеток осталась бы пустой.
+  if (scheme.splitByGender) {
+    const boys = participants.filter((participant) => participant.gender === "m").length;
+    const girls = participants.filter((participant) => participant.gender === "f").length;
+    if (boys + girls !== participants.length) {
+      throw new ApiProblem(
+        400,
+        "invalid_participants",
+        "Для схемы «юноши и девушки» у всех участников должен быть указан пол.",
+      );
+    }
+    if (boys < 2 || girls < 2) {
+      throw new ApiProblem(
+        400,
+        "invalid_participants",
+        "Для схемы «юноши и девушки» нужно хотя бы по два участника каждого пола.",
+      );
+    }
+  }
 
   const groupSize = payload.groupSize || 6;
   const tournamentId = uuid();
@@ -437,17 +460,18 @@ async function updateTournament(
 /** Участники турнира так, как их видит движок жеребьёвки: от сильнейшего. */
 async function loadDraftParticipants(env: Env, id: string): Promise<DraftParticipant[]> {
   const { results } = await env.DB.prepare(
-    `SELECT a.id, a.full_name, a.rating
+    `SELECT a.id, a.full_name, a.rating, a.gender
        FROM tournament_participants p JOIN athletes a ON a.id = p.athlete_id
       WHERE p.tournament_id = ?`,
   )
     .bind(id)
-    .all<{ id: string; full_name: string; rating: number }>();
+    .all<{ id: string; full_name: string; rating: number; gender: string | null }>();
   return (results ?? [])
     .map((row) => ({
       athlete_id: String(row.id),
       full_name: String(row.full_name),
       rating: Number(row.rating ?? 0),
+      gender: String(row.gender ?? ""),
     }))
     .sort((a, b) => b.rating - a.rating || a.full_name.localeCompare(b.full_name, "ru"));
 }
@@ -623,13 +647,21 @@ async function addParticipant(
   }
 
   const athlete = pending
-    ? { id: pending.id, full_name: pending.full_name, rating: pending.rating }
+    ? { id: pending.id, full_name: pending.full_name, rating: pending.rating, gender: pending.gender }
     : await env.DB.prepare(
-        "SELECT id, full_name, rating FROM athletes WHERE id = ? AND is_active = 1",
+        "SELECT id, full_name, rating, gender FROM athletes WHERE id = ? AND is_active = 1",
       )
         .bind(athleteId)
-        .first<{ id: string; full_name: string; rating: number }>();
+        .first<{ id: string; full_name: string; rating: number; gender: string | null }>();
   if (!athlete) return fail(404, "athlete_not_found", "Спортсмен не найден.");
+
+  // В турнире с отдельными сетками по полу без пола спортсмена некуда поставить.
+  if (
+    schemeById(record.draft.scheme_id)?.splitByGender &&
+    !["m", "f"].includes(String(athlete.gender ?? ""))
+  ) {
+    return fail(400, "gender_required", "Укажите пол спортсмена: турнир делит участников на юношей и девушек.");
+  }
 
   const already = record.draft.stages.some((stage) =>
     stage.entries.some((entry) => entry.athlete_id === athleteId),
@@ -654,6 +686,7 @@ async function addParticipant(
       athlete_id: String(athlete.id),
       full_name: String(athlete.full_name),
       rating: Number(athlete.rating ?? 0),
+      gender: String(athlete.gender ?? ""),
     },
   ].sort((a, b) => b.rating - a.rating || a.full_name.localeCompare(b.full_name, "ru"));
   const proposed = createDraft(

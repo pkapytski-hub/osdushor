@@ -27,6 +27,8 @@ export interface DraftParticipant {
   athlete_id: string;
   full_name: string;
   rating: number;
+  /** Пол нужен схемам, которые делят участников на отдельные сетки. */
+  gender?: string | null;
 }
 
 /** Участник этапа: посев внутри группы или финала. */
@@ -201,7 +203,36 @@ function drawGroupEntries(participants: DraftParticipant[], recipe: SchemeStage)
   return entries;
 }
 
-function bracketEntries(participants: DraftParticipant[]): StageEntry[] {
+/**
+ * Сетки по полу: юноши — первая, девушки — вторая. Внутри каждой сетки
+ * участники идут от сильнейшего, посев начинается с единицы.
+ */
+function splitBracketEntries(participants: DraftParticipant[]): StageEntry[] {
+  const divisions: { groupNo: number; gender: string }[] = [
+    { groupNo: 1, gender: "m" },
+    { groupNo: 2, gender: "f" },
+  ];
+  const entries: StageEntry[] = [];
+  for (const division of divisions) {
+    const list = participants.filter((participant) => (participant.gender ?? "") === division.gender);
+    orderByRating(list).forEach((participant, index) => {
+      entries.push({
+        athlete_id: participant.athlete_id,
+        full_name: participant.full_name,
+        rating: participant.rating,
+        seed: index + 1,
+        group_no: division.groupNo,
+        source_stage: null,
+        source_place: null,
+        source_group: null,
+      });
+    });
+  }
+  return entries;
+}
+
+function bracketEntries(participants: DraftParticipant[], recipe: SchemeStage): StageEntry[] {
+  if (recipe.splitByGender) return splitBracketEntries(participants);
   return orderByRating(participants).map((participant, index) => ({
     athlete_id: participant.athlete_id,
     full_name: participant.full_name,
@@ -252,12 +283,15 @@ function buildGroupMatches(stageNo: number, entries: StageEntry[], rounds: 1 | 2
   return matches;
 }
 
-/** Смещение мест каждого финала: финал А разыгрывает 1–N, финал Б — следующие места. */
-function bracketOffsets(entries: StageEntry[]): Map<number, number> {
+/**
+ * Смещение мест каждого финала: финал А разыгрывает 1–N, финал Б — следующие
+ * места. У сеток по полу смещения нет: каждая сетка считается с первого места.
+ */
+function bracketOffsets(entries: StageEntry[], perGroup: boolean): Map<number, number> {
   const offsets = new Map<number, number>();
   let offset = 0;
   for (const no of groupNumbers(entries)) {
-    offsets.set(no, offset);
+    offsets.set(no, perGroup ? 0 : offset);
     offset += entries.filter((entry) => entry.group_no === no).length;
   }
   return offsets;
@@ -268,10 +302,15 @@ function bracketOffsets(entries: StageEntry[]): Map<number, number> {
  * worker/lib/tournament.ts. Места в плане относительные (1–N внутри финала),
  * поэтому для финала Б они сдвигаются на число участников финала А.
  */
-function buildBracketMatches(stageNo: number, entries: StageEntry[], existing: StageMatch[]): StageMatch[] {
+function buildBracketMatches(
+  stageNo: number,
+  entries: StageEntry[],
+  existing: StageMatch[],
+  perGroup: boolean,
+): StageMatch[] {
   const result: StageMatch[] = [];
   const byId = new Map(existing.map((match) => [match.id, match]));
-  for (const [bracketNo, offset] of bracketOffsets(entries).entries()) {
+  for (const [bracketNo, offset] of bracketOffsets(entries, perGroup).entries()) {
     const list = entries
       .filter((entry) => entry.group_no === bracketNo)
       .sort((a, b) => a.seed - b.seed);
@@ -328,9 +367,16 @@ function makeStage(no: number, recipe: SchemeStage, entries: StageEntry[]): Stag
     };
   }
   const finals = groupNumbers(entries);
+  const divisionTitles: Record<number, string> = { 1: "Юноши", 2: "Девушки", 3: "Пол не указан" };
   const groups = finals.map((groupNo, index) => ({
     no: groupNo,
-    title: recipe.finals > 1 ? (index === 0 ? "Финал А" : "Финал Б") : "Сетка",
+    title: recipe.splitByGender
+      ? divisionTitles[groupNo] ?? `Сетка ${groupNo}`
+      : recipe.finals > 1
+        ? index === 0
+          ? "Финал А"
+          : "Финал Б"
+        : "Сетка",
   }));
   return {
     no,
@@ -339,7 +385,7 @@ function makeStage(no: number, recipe: SchemeStage, entries: StageEntry[]): Stag
     recipe,
     groups,
     entries,
-    matches: buildBracketMatches(no, entries, []),
+    matches: buildBracketMatches(no, entries, [], Boolean(recipe.splitByGender)),
   };
 }
 
@@ -363,7 +409,8 @@ export function createDraft(
   const scheme = schemeById(schemeId);
   if (!scheme) throw new Error(`Неизвестная схема: ${schemeId}`);
   const first = withGroupSize(scheme.stages[0], groupSize);
-  const entries = first.kind === "groups" ? drawGroupEntries(participants, first) : bracketEntries(participants);
+  const entries =
+    first.kind === "groups" ? drawGroupEntries(participants, first) : bracketEntries(participants, first);
   return syncDraft({
     scheme_id: schemeId,
     best_of: [3, 5, 7].includes(bestOf) ? bestOf : 5,
@@ -389,9 +436,13 @@ export function stageTables(stage: Stage): { no: number; title: string; rows: St
   }));
 }
 
-/** Места внутри сетки: финал А — 1–N, финал Б — N+1–M. */
+/**
+ * Места внутри сетки: финал А — 1–N, финал Б — N+1–M. У сеток по полу
+ * смещения нет: каждая сетка считается от первого места.
+ */
 function bracketPlaces(stage: Stage): Map<string, number> {
   const result = new Map<string, number>();
+  const perGroup = Boolean(stage.recipe.splitByGender);
   let offset = 0;
   for (const bracketNo of groupNumbers(stage.entries)) {
     const list = stage.entries
@@ -401,15 +452,16 @@ function bracketPlaces(stage: Stage): Map<string, number> {
     const planParticipants = list.map((entry, index) => toParticipant(entry, bracketNo, index + 1));
     // Места в плане сетки считаются внутри финала (1–N), поэтому у финала Б
     // отнимаем смещение, а к найденным местам прибавляем его обратно.
+    const base = perGroup ? 0 : offset;
     const matches = stage.matches
       .filter((match) => match.group_no === bracketNo)
       .map((match) => ({
         ...toMatchInput(match, "bracket"),
-        place_from: (match.place_from ?? 1) - offset,
-        place_to: (match.place_to ?? 1) - offset,
+        place_from: (match.place_from ?? 1) - base,
+        place_to: (match.place_to ?? 1) - base,
       }));
     const plan = planBracket(planParticipants, matches);
-    for (const [athleteId, place] of plan.places) result.set(athleteId, offset + place);
+    for (const [athleteId, place] of plan.places) result.set(athleteId, base + place);
     offset += list.length;
   }
   return result;
@@ -519,7 +571,15 @@ export function syncDraft(draft: CompetitionDraft): CompetitionDraft {
   if (!scheme) return draft;
   const stages = draft.stages.map((stage) =>
     stage.kind === "bracket"
-      ? { ...stage, matches: buildBracketMatches(stage.no, stage.entries, stage.matches) }
+      ? {
+          ...stage,
+          matches: buildBracketMatches(
+            stage.no,
+            stage.entries,
+            stage.matches,
+            Boolean(stage.recipe.splitByGender),
+          ),
+        }
       : stage,
   );
   const next = scheme.stages[stages.length];
@@ -577,6 +637,9 @@ export function computePlaces(draft: CompetitionDraft): CompetitionPlace[] {
   const places = new Map<string, number>();
   const notes = new Map<string, string>();
   const names = new Map<string, string>();
+  const groupOrder = new Map<string, number>();
+  // Сетки по полу нумеруются отдельно: у юношей и у девушек свои места с первого.
+  const split = Boolean(last.recipe.splitByGender);
 
   if (last.kind === "groups") {
     let next = 1;
@@ -595,20 +658,24 @@ export function computePlaces(draft: CompetitionDraft): CompetitionPlace[] {
         .filter((entry) => entry.group_no === bracketNo)
         .sort((a, b) => a.seed - b.seed);
       if (list.length < 2) continue;
+      // У обычных финалов места сквозные (финал А — 1–N, финал Б — N+1–M),
+      // у сетки по полу у каждой сетки свой отсчёт от первого места.
+      const base = split ? 0 : offset;
       const plan = planBracket(
         list.map((entry, index) => toParticipant(entry, bracketNo, index + 1)),
         last.matches
           .filter((match) => match.group_no === bracketNo)
           .map((match) => ({
             ...toMatchInput(match, "bracket"),
-            place_from: (match.place_from ?? 1) - offset,
-            place_to: (match.place_to ?? 1) - offset,
+            place_from: (match.place_from ?? 1) - base,
+            place_to: (match.place_to ?? 1) - base,
           })),
       );
       const title = stageGroupTitle(last, bracketNo);
       for (const [athleteId, place] of plan.places) {
-        places.set(athleteId, offset + place);
+        places.set(athleteId, base + place);
         notes.set(athleteId, title);
+        groupOrder.set(athleteId, bracketNo);
         names.set(athleteId, list.find((entry) => entry.athlete_id === athleteId)?.full_name ?? "");
       }
       offset += list.length;
@@ -650,7 +717,12 @@ export function computePlaces(draft: CompetitionDraft): CompetitionPlace[] {
       losses: losses.get(athleteId) ?? 0,
       note: notes.get(athleteId) ?? "",
     }))
-    .sort((a, b) => a.place - b.place);
+    // Места сеток по полу идут блоками: сначала все юноши, затем все девушки.
+    .sort((a, b) =>
+      split
+        ? (groupOrder.get(a.athlete_id) ?? 0) - (groupOrder.get(b.athlete_id) ?? 0) || a.place - b.place
+        : a.place - b.place,
+    );
 }
 
 /** Круги одного финала для показа сетки: подпись, диапазон мест и встречи. */

@@ -95,6 +95,7 @@ export default function ConstructorPage() {
   const [bestOf, setBestOf] = useState(5);
   const [selected, setSelected] = useState<string[]>([]);
   const [query, setQuery] = useState("");
+  const [genderFilter, setGenderFilter] = useState<"all" | "m" | "f">("all");
 
   // Правка сведений идущего турнира и добавление спортсмена прямо в его составе.
   const [editing, setEditing] = useState(false);
@@ -169,9 +170,12 @@ export default function ConstructorPage() {
 
   const visibleAthletes = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return athletes;
-    return athletes.filter((athlete) => athlete.full_name.toLowerCase().includes(needle));
-  }, [athletes, query]);
+    return athletes.filter((athlete) => {
+      if (genderFilter !== "all" && (athlete.gender || "") !== genderFilter) return false;
+      if (!needle) return true;
+      return athlete.full_name.toLowerCase().includes(needle);
+    });
+  }, [athletes, query, genderFilter]);
 
   function toggle(athleteId: string) {
     setSelected((current) =>
@@ -397,10 +401,12 @@ export default function ConstructorPage() {
   const scheme = record ? schemeById(record.draft.scheme_id) ?? SCHEMES[0] : null;
   const draft = record?.draft ?? null;
   const places = useMemo(() => (draft ? computePlaces(draft) : []), [draft]);
-  // У схемы «Группы 5–6» финала нет: победитель — первый в каждой группе.
+  // У схемы «Группы 5–6» финала нет, а у сетки по полу две сетки: победитель
+  // есть в каждой группе и в каждой сетке.
   const groupWinners = useMemo(
-    () => (scheme?.id === "groups" ? groupWinnersFromPlaces(places) : []),
-    [scheme?.id, places],
+    () =>
+      scheme?.id === "groups" || scheme?.splitByGender ? groupWinnersFromPlaces(places) : [],
+    [scheme?.id, scheme?.splitByGender, places],
   );
   const finished = draft ? draftFinished(draft) : false;
   const finalized = record?.tournament.is_finished === 1;
@@ -569,6 +575,23 @@ export default function ConstructorPage() {
                     aria-label="Поиск спортсмена"
                   />
                 </div>
+                <div className="mt-2 flex gap-2">
+                  {([
+                    ["all", "Все"],
+                    ["m", "Юноши"],
+                    ["f", "Девушки"],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={cn("chip", genderFilter === value && "chip-active")}
+                      onClick={() => setGenderFilter(value)}
+                      aria-pressed={genderFilter === value}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 <div className="mt-2 max-h-64 divide-y divide-navy-100 overflow-y-auto border border-navy-100 bg-white">
                   {visibleAthletes.map((athlete) => (
                     <label
@@ -601,6 +624,12 @@ export default function ConstructorPage() {
                 <p className="mt-2 text-xs text-graphite-500">
                   Выбрано {selected.length} из {athletes.length}. Рейтинг показан справа.
                 </p>
+                {schemeById(schemeId)?.splitByGender && (
+                  <p className="mt-1 text-xs text-graphite-500">
+                    Для этой схемы нужно минимум по два юноши и две девушки — у каждого должен
+                    быть указан пол.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1052,7 +1081,11 @@ export default function ConstructorPage() {
                   <h2 className="text-xl text-white">Итоговые места</h2>
                 </div>
                 <span className="text-sm text-navy-100">
-                  {winnersLabel(groupWinners, places[0]?.full_name)}
+                  {winnersLabel(
+                    groupWinners,
+                    places[0]?.full_name,
+                    scheme?.splitByGender ? "сеток" : undefined,
+                  )}
                   {finalized ? " · рейтинг пересчитан" : " · места сохранены в базе"}
                 </span>
               </header>

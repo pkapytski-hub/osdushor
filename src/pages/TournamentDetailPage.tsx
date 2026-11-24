@@ -115,8 +115,11 @@ export default function TournamentDetailPage() {
   // и итоговые места. У турниров прежних форматов блоков этапов нет.
   const stages = item.stages ?? [];
   const places = item.places ?? [];
-  // У схемы «Группы 5–6» финала нет: победитель — первый в каждой группе.
-  const groupWinners = t.scheme_id === "groups" ? groupWinnersFromPlaces(places) : [];
+  // У схемы «Группы 5–6» финала нет, а у сетки по полу две сетки: победитель
+  // есть в каждой группе и в каждой сетке.
+  const splitGender = t.scheme_id === "bracket_split_gender";
+  const groupWinners =
+    t.scheme_id === "groups" || splitGender ? groupWinnersFromPlaces(places) : [];
   // Место спортсмена появляется в сетке, как только он провёл последнюю встречу.
   const placeByAthlete = new Map(
     item.participants
@@ -166,7 +169,9 @@ export default function TournamentDetailPage() {
             )}
           </p>
           {groupWinners.length > 0 && (
-            <p className="mt-2 text-sm text-graphite-600">{winnersLabel(groupWinners, places[0]?.full_name)}</p>
+            <p className="mt-2 text-sm text-graphite-600">
+              {winnersLabel(groupWinners, places[0]?.full_name, splitGender ? "сеток" : undefined)}
+            </p>
           )}
         </div>
       </header>
@@ -246,6 +251,7 @@ export default function TournamentDetailPage() {
                     <tr>
                       <th scope="col" className="w-16 px-4 py-2.5 font-medium">Место</th>
                       <th scope="col" className="px-4 py-2.5 font-medium">Спортсмен</th>
+                      {splitGender && <th scope="col" className="px-4 py-2.5 font-medium">Сетка</th>}
                       <th scope="col" className="px-4 py-2.5 text-right font-medium">Было</th>
                       <th scope="col" className="px-4 py-2.5 text-right font-medium">Стало</th>
                       <th scope="col" className="px-4 py-2.5 text-right font-medium">+ / −</th>
@@ -261,6 +267,7 @@ export default function TournamentDetailPage() {
                         <tr key={row.athlete_id} className={row.place === 1 ? "bg-accent-50" : undefined}>
                           <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
                           <td className="px-4 py-2 font-medium text-navy-900">{row.full_name}</td>
+                          {splitGender && <td className="px-4 py-2 text-graphite-600">{row.note}</td>}
                           <td className="px-4 py-2 text-right text-graphite-600">
                             {before === null ? "—" : formatRating(before)}
                           </td>

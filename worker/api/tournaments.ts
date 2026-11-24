@@ -529,10 +529,17 @@ function placesByTournament(rows: PlaceRow[]): Map<string, PlaceRow[]> {
   return map;
 }
 
-/** Победитель один у сетки и круговой, а у схемы «Группы 5–6» — в каждой группе. */
+/**
+ * Победитель один у сетки и круговой, а у схемы «Группы 5–6» — в каждой группе,
+ * у сетки по полу — в каждой сетке (юноши и девушки).
+ */
 function winnerList(row: Record<string, unknown>, places: PlaceRow[]): string[] {
-  if (String(row.scheme_id ?? "") === "groups") {
-    const names = groupWinnersFromPlaces(places);
+  const scheme = String(row.scheme_id ?? "");
+  if (scheme === "groups" || scheme === "bracket_split_gender") {
+    const names =
+      scheme === "groups"
+        ? groupWinnersFromPlaces(places)
+        : places.filter((place) => Number(place.place) === 1).map((place) => place.full_name);
     if (names.length > 0) return names;
   }
   return row.winner ? [String(row.winner)] : [];

@@ -133,6 +133,7 @@ export interface ConstructorAthlete {
   full_name: string;
   rating: number;
   birth_year: number | null;
+  gender: string;
   is_archived: boolean;
 }
 

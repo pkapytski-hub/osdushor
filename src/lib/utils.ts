@@ -32,10 +32,11 @@ export function winnerNames(winners: string[] | null | undefined, winner?: strin
 export function winnersLabel(
   winners: string[] | null | undefined,
   winner?: string | null,
+  groupWord = "групп",
 ): string | null {
   const names = winnerNames(winners, winner);
   if (names.length === 0) return null;
-  return names.length > 1 ? `Победители групп: ${names.join(", ")}` : `Победитель: ${names[0]}`;
+  return names.length > 1 ? `Победители ${groupWord}: ${names.join(", ")}` : `Победитель: ${names[0]}`;
 }
 
 export function hasSetting(settings: Record<string, string> | null | undefined, key: string): boolean {
