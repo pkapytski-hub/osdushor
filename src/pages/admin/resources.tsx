@@ -109,7 +109,18 @@ export const RESOURCES: Record<string, ResourceConfig> = {
     columns: [
       { key: "full_name", label: "Спортсмен" },
       { key: "birth_year", label: "Год рождения", align: "right" },
-      { key: "rating", label: "Рейтинг", align: "right", render: (item) => formatRating(item.rating as number | null) },
+      { key: "sport_rank", label: "Разряд", hideOnMobile: true },
+      { key: "rating", label: "Клубный рейтинг", align: "right", render: (item) => formatRating(item.rating as number | null) },
+      {
+        key: "rating_external",
+        label: "Внешний рейтинг",
+        hideOnMobile: true,
+        align: "right",
+        render: (item) =>
+          item.rating_external === null || item.rating_external === undefined
+            ? "—"
+            : formatRating(item.rating_external as number),
+      },
       {
         key: "last_tournament_on",
         label: "Последнее участие",
@@ -135,6 +146,7 @@ export const RESOURCES: Record<string, ResourceConfig> = {
     ],
     fields: [
       { name: "full_name", label: "Фамилия и имя", type: "text", required: true, span: 2, max: 160 },
+      { name: "birth_date", label: "Дата рождения", type: "date", hint: "Нужна для возрастных категорий. Если известен только год — заполните его ниже." },
       { name: "birth_year", label: "Год рождения", type: "number", hint: "Например: 2013." },
       {
         name: "gender",
@@ -146,7 +158,27 @@ export const RESOURCES: Record<string, ResourceConfig> = {
           { value: "f", label: "Женский" },
         ],
       },
-      { name: "rating", label: "Текущий рейтинг", type: "number", hint: "Можно поправить вручную, если рейтинг уже был до сайта." },
+      { name: "city", label: "Город", type: "text", max: 120 },
+      { name: "organization", label: "Спортивная организация", type: "text", max: 160 },
+      { name: "coach", label: "Тренер", type: "text", max: 160 },
+      {
+        name: "sport_rank",
+        label: "Спортивный разряд",
+        type: "select",
+        options: [
+          { value: "", label: "Без разряда" },
+          { value: "МС", label: "МС" },
+          { value: "КМС", label: "КМС" },
+          { value: "I", label: "I разряд" },
+          { value: "II", label: "II разряд" },
+          { value: "III", label: "III разряд" },
+        ],
+        hint: "Разряд и рейтинг — разные поля.",
+      },
+      { name: "rating", label: "Клубный рейтинг", type: "number", hint: "Считается по встречам турниров; вручную — только для переноса старого значения." },
+      { name: "rating_external", label: "Внешний рейтинг", type: "number", hint: "Рейтинг федерации из книги Excel. В клубный расчёт не входит." },
+      { name: "rating_external_on", label: "Внешний рейтинг актуален на", type: "date" },
+      { name: "needs_review", label: "Требует проверки", type: "checkbox", hint: "Запись из импорта: имя сокращено, дата неизвестна или возможен дубль." },
       { name: "is_active", label: "Показывать в рейтинге и списках участников", type: "checkbox" },
       {
         name: "is_archived",

@@ -48,8 +48,16 @@ const RESOURCES: Record<string, ResourceDef> = {
     fields: {
       full_name: { kind: "text", required: true, max: 160 },
       birth_year: { kind: "int", nullable: true },
+      birth_date: { kind: "date", nullable: true },
       gender: { kind: "text", max: 8 },
+      city: { kind: "text", max: 120, nullable: true },
+      organization: { kind: "text", max: 160, nullable: true },
+      coach: { kind: "text", max: 160, nullable: true },
+      sport_rank: { kind: "text", max: 40, nullable: true },
       rating: { kind: "float" },
+      rating_external: { kind: "float", nullable: true },
+      rating_external_on: { kind: "date", nullable: true },
+      needs_review: { kind: "bool" },
       is_active: { kind: "bool" },
       is_archived: { kind: "bool" },
     },
@@ -238,13 +246,18 @@ function coerce(resource: string, def: ResourceDef, body: Record<string, unknown
       continue;
     }
     if (spec.kind === "float") {
+      if ((raw === "" || raw === null || raw === undefined) && spec.nullable) {
+        values[key] = null;
+        continue;
+      }
       const numeric = raw === "" || raw === null || raw === undefined ? 0 : Number(raw);
       if (!Number.isFinite(numeric)) {
         errors[key] = "Укажите число.";
         values[key] = 0;
       } else {
         // Рейтинг не бывает отрицательным: ноль — его нижняя граница.
-        const clamped = resource === "athletes" && key === "rating" ? Math.max(0, numeric) : numeric;
+        const isRating = resource === "athletes" && key.startsWith("rating");
+        const clamped = isRating ? Math.max(0, numeric) : numeric;
         values[key] = Math.round(clamped * 100) / 100;
       }
       continue;
@@ -315,6 +328,47 @@ function ensureValid(errors: Record<string, string>): void {
   }
 }
 
+/** Имя для поиска дублей: без регистра, ё = е, только буквы и цифры. */
+function normalizePersonName(value: unknown): string {
+  return String(value ?? "")
+    .toLocaleLowerCase("ru")
+    .replace(/ё/g, "е")
+    .replace(/[^a-zа-я0-9]+/gi, " ")
+    .trim();
+}
+
+/**
+ * Фамилия и имя могут прийти одним полем full_name. Тогда разбираем его и
+ * заполняем name_key — по нему ищется дубль. Год рождения выводим из даты.
+ */
+function applyAthleteIdentity(values: Record<string, unknown>): void {
+  const full = String(values.full_name ?? "").replace(/\s+/g, " ").trim();
+  const parts = full.split(" ").filter(Boolean);
+  const last = String(values.last_name ?? "").trim() || parts[0] || "";
+  const first = String(values.first_name ?? "").trim() || parts.slice(1).join(" ");
+  values.full_name = full || [last, first].filter(Boolean).join(" ");
+  values.last_name = last.slice(0, 80);
+  values.first_name = first.slice(0, 80);
+  values.name_key = normalizePersonName(`${last} ${first}`);
+  const birthDate = String(values.birth_date ?? "");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) values.birth_year = Number(birthDate.slice(0, 4));
+}
+
+/** Один и тот же человек не должен появляться в базе дважды. */
+async function assertAthleteUnique(env: Env, values: Record<string, unknown>, id = ""): Promise<void> {
+  const key = String(values.name_key ?? "");
+  if (!key) return;
+  const birth = values.birth_date ? String(values.birth_date) : "";
+  const row = await env.DB.prepare(
+    "SELECT full_name FROM athletes WHERE name_key = ? AND coalesce(birth_date, '') = ? AND id <> ? LIMIT 1",
+  )
+    .bind(key, birth, id)
+    .first<{ full_name: string }>();
+  if (row?.full_name) {
+    throw new ApiProblem(409, "athlete_exists", `Такой спортсмен уже есть в базе: ${row.full_name}.`);
+  }
+}
+
 /**
  * Спортсмены: к карточке добавляем дату последнего турнира. Признак архива
  * хранится в самой карточке (галочка «Архивный спортсмен»), а не вычисляется.
@@ -364,6 +418,10 @@ async function createResource(
   const body = await readJson(request);
   const { values, errors } = coerce(key, def, body);
   ensureValid(errors);
+  if (key === "athletes") {
+    applyAthleteIdentity(values);
+    await assertAthleteUnique(env, values);
+  }
   const id = uuid();
   if (def.slugFrom) {
     const requested = str(body.slug, 90);
@@ -395,6 +453,10 @@ async function updateResource(
   const body = await readJson(request);
   const { values, errors } = coerce(key, def, body);
   ensureValid(errors);
+  if (key === "athletes") {
+    applyAthleteIdentity(values);
+    await assertAthleteUnique(env, values, id);
+  }
   if (def.slugFrom) {
     const requested = str(body.slug, 90);
     values.slug = await uniqueSlug(
