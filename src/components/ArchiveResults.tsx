@@ -222,6 +222,7 @@ export function ArchiveTable({
           <p className="bg-mist px-3 py-2 text-[11px] font-medium leading-snug text-navy-900">
             {group.label}
           </p>
+          {/* Плотный список «место — фамилия»: сетка Excel здесь только мешает. */}
           <table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">{group.label}: места по порядку</caption>
             <tbody>
