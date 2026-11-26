@@ -4,23 +4,24 @@ import { ArrowLeft, Eye, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
-import { useAdmin } from "./AdminGuard";
 import { RESOURCES, type AdminField } from "./resources";
 import { AdminPageHeader, ConfirmDialog, MediaInput } from "./admin-ui";
 import { ResourcePreview } from "./ResourcePreview";
 import { Field, FormAlert, Select, TextInput, Textarea } from "@/components/ui/Field";
 import { toDateTimeInput } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useAdmin } from "./AdminGuard";
 import type { Location } from "@/lib/types";
 
 type Values = Record<string, unknown>;
 
 export default function ResourceFormPage({ resourceKey }: { resourceKey: string }) {
+  const { user } = useAdmin();
+  const readOnly = user.role === "viewer";
   const config = RESOURCES[resourceKey];
   const { id } = useParams();
   const isNew = !id || id === "new";
   const navigate = useNavigate();
-  const { user } = useAdmin();
   const [values, setValues] = useState<Values>(config?.defaults ?? {});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -69,6 +70,21 @@ export default function ResourceFormPage({ resourceKey }: { resourceKey: string 
   const hasDemo = Boolean(values.is_demo);
 
   if (!config) return <p>Раздел не найден.</p>;
+
+  // Наблюдателю форма недоступна: сервер всё равно отклонит запись.
+  if (readOnly) {
+    return (
+      <div className="space-y-4">
+        <AdminPageHeader eyebrow="Управление контентом" title={config.title} description="Режим только для чтения." />
+        <p className="text-sm text-graphite-600">
+          Ваша роль — «наблюдатель». Открывать и менять записи нельзя, доступен только просмотр разделов.
+        </p>
+        <Link to={`/admin/${resourceKey}`} className="btn btn-outline btn-sm">
+          <ArrowLeft size={15} aria-hidden="true" /> К списку
+        </Link>
+      </div>
+    );
+  }
 
   if (!isNew && existing.loading) {
     return <div className="border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка записи…</div>;
@@ -254,7 +270,7 @@ export default function ResourceFormPage({ resourceKey }: { resourceKey: string 
             </button>
             <Link to={`/admin/${resourceKey}`} className="btn btn-outline btn-sm">Отмена</Link>
           </div>
-          {!isNew && user.role && (
+          {!isNew && (
             <button type="button" className="btn btn-ghost btn-sm !text-accent-700" onClick={() => setDeleteOpen(true)}>
               <Trash2 size={15} aria-hidden="true" /> Удалить
             </button>

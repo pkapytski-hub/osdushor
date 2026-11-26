@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ApiError, api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { RESOURCES } from "./resources";
-import { useAdmin } from "./AdminGuard";
+import { RoleNote, useAdmin } from "./AdminGuard";
 import { AdminPageHeader, ConfirmDialog, StatusBadge } from "./admin-ui";
 import { ResourcePreview } from "./ResourcePreview";
 import { DemoBadge } from "@/components/site/primitives";
@@ -17,6 +17,7 @@ type Row = Record<string, unknown>;
 export default function ResourceListPage({ resourceKey }: { resourceKey: string }) {
   const config = RESOURCES[resourceKey];
   const { user } = useAdmin();
+  const readOnly = user.role === "viewer";
   const list = useAsync((signal) => api.admin.list<Row>(resourceKey, signal), [resourceKey]);
   const [search, setSearch] = useState("");
   const [filterKey, setFilterKey] = useState("all");
@@ -58,16 +59,14 @@ export default function ResourceListPage({ resourceKey }: { resourceKey: string 
         title={config.title}
         description={config.description}
         actions={
-          <Link to={`/admin/${resourceKey}/new`} className="btn btn-primary btn-sm">
-            <Plus size={15} aria-hidden="true" /> Добавить
-          </Link>
+          readOnly ? undefined : (
+            <Link to={`/admin/${resourceKey}/new`} className="btn btn-primary btn-sm">
+              <Plus size={15} aria-hidden="true" /> Добавить
+            </Link>
+          )
         }
       />
-      {user.role === "editor" && (
-        <p className="border-l-2 border-navy-300 bg-white px-4 py-2 text-xs leading-relaxed text-graphite-500">
-          Роль редактора: доступно управление контентом. Настройки сайта и доступы изменяет администратор.
-        </p>
-      )}
+      <RoleNote role={user.role} />
 
       {config.filters && config.filters.length > 0 && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Фильтр списка">
@@ -179,12 +178,16 @@ export default function ResourceListPage({ resourceKey }: { resourceKey: string 
                               <Eye size={16} aria-hidden="true" />
                             </button>
                           )}
-                          <Link to={`/admin/${resourceKey}/${item.id}`} className="flex h-8 w-8 items-center justify-center text-graphite-500 hover:bg-mist hover:text-navy-900" aria-label="Редактировать" title="Редактировать">
-                            <Pencil size={16} aria-hidden="true" />
-                          </Link>
-                          <button type="button" className="flex h-8 w-8 items-center justify-center text-graphite-500 hover:bg-accent-50 hover:text-accent-700" onClick={() => setToDelete(item)} aria-label="Удалить" title="Удалить">
-                            <Trash2 size={16} aria-hidden="true" />
-                          </button>
+                          {!readOnly && (
+                            <>
+                              <Link to={`/admin/${resourceKey}/${item.id}`} className="flex h-8 w-8 items-center justify-center text-graphite-500 hover:bg-mist hover:text-navy-900" aria-label="Редактировать" title="Редактировать">
+                                <Pencil size={16} aria-hidden="true" />
+                              </Link>
+                              <button type="button" className="flex h-8 w-8 items-center justify-center text-graphite-500 hover:bg-accent-50 hover:text-accent-700" onClick={() => setToDelete(item)} aria-label="Удалить" title="Удалить">
+                                <Trash2 size={16} aria-hidden="true" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -217,12 +220,16 @@ export default function ResourceListPage({ resourceKey }: { resourceKey: string 
                         <Eye size={14} aria-hidden="true" /> Просмотр
                       </button>
                     )}
-                    <Link to={`/admin/${resourceKey}/${item.id}`} className="btn btn-primary btn-sm">
-                      <Pencil size={14} aria-hidden="true" /> Изменить
-                    </Link>
-                    <button type="button" className="btn btn-ghost btn-sm !text-accent-700" onClick={() => setToDelete(item)}>
-                      <Trash2 size={14} aria-hidden="true" />
-                    </button>
+                    {!readOnly && (
+                      <>
+                        <Link to={`/admin/${resourceKey}/${item.id}`} className="btn btn-primary btn-sm">
+                          <Pencil size={14} aria-hidden="true" /> Изменить
+                        </Link>
+                        <button type="button" className="btn btn-ghost btn-sm !text-accent-700" onClick={() => setToDelete(item)}>
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </li>
               ))}

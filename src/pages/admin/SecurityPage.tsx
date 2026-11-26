@@ -5,6 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import { AdminCard, AdminPageHeader } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
 import { Field, FormAlert, TextInput } from "@/components/ui/Field";
+import { ROLE_LABELS } from "@/lib/roles";
 
 export default function SecurityPage() {
   const { user } = useAdmin();
@@ -78,7 +79,7 @@ export default function SecurityPage() {
             </div>
             <div>
               <dt className="text-[11px] uppercase tracking-[0.14em] text-graphite-500">Роль</dt>
-              <dd className="mt-0.5 text-navy-900">{user.role === "admin" ? "Администратор" : "Редактор"}</dd>
+              <dd className="mt-0.5 text-navy-900">{ROLE_LABELS[user.role]}</dd>
             </div>
           </dl>
           <p className="mt-5 border-l-2 border-navy-200 pl-3 text-xs leading-relaxed text-graphite-500">

@@ -13,7 +13,9 @@ const SESSION_HOURS = 12;
 // с 210 000 вход на проде падал с internal_error. Берём платформенный максимум.
 const PBKDF2_ITERATIONS = 100_000;
 
-export type Role = "admin" | "editor";
+// organizer ведёт турниры и спортсменов; настройки сайта и доступы — у admin.
+// viewer видит панель только на чтение.
+export type Role = "admin" | "editor" | "organizer" | "viewer";
 
 export interface StaffUser {
   id: string;

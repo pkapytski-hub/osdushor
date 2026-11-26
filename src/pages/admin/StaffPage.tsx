@@ -1,19 +1,20 @@
 import { useState } from "react";
-import { KeyRound, Pencil, Plus, Shield, Trash2, UserCog, X } from "lucide-react";
+import { Eye, KeyRound, Pencil, Plus, Shield, Trash2, Trophy, UserCog, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { AdminPageHeader, ConfirmDialog } from "./admin-ui";
 import { Field, FormAlert, Select, TextInput } from "@/components/ui/Field";
 import { formatDateTime } from "@/lib/format";
-import type { StaffMember } from "@/lib/types";
+import type { StaffMember, StaffRole } from "@/lib/types";
+import { ROLE_HINTS, ROLE_LABELS, ROLE_ORDER } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 interface Draft {
   id?: string;
   display_name: string;
   email: string;
-  role: "admin" | "editor";
+  role: StaffRole;
   is_active: boolean;
   password: string;
 }
@@ -118,7 +119,7 @@ export default function StaffPage() {
       <AdminPageHeader
         eyebrow="Доступы"
         title="Сотрудники и роли"
-        description="Администратор управляет настройками и доступами. Редактор работает с новостями, соревнованиями, документами и другими материалами."
+        description="Администратор управляет настройками и доступами. Редактор работает с материалами сайта, организатор — с турнирами."
         actions={
           <button type="button" className="btn btn-primary btn-sm" onClick={openNew}>
             <Plus size={15} aria-hidden="true" /> Добавить сотрудника
@@ -144,8 +145,11 @@ export default function StaffPage() {
             </Field>
             <Field label="Роль" htmlFor="staff-role" required error={fields.role}>
               <Select id="staff-role" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as Draft["role"] })}>
-                <option value="editor">Редактор — контент</option>
-                <option value="admin">Администратор — полный доступ</option>
+                {ROLE_ORDER.map((role) => (
+                  <option key={role} value={role}>
+                    {ROLE_LABELS[role]} — {ROLE_HINTS[role]}
+                  </option>
+                ))}
               </Select>
             </Field>
             <Field
@@ -208,7 +212,7 @@ export default function StaffPage() {
                     </td>
                     <td className="px-4 py-3">
                       <span className={cn("badge border", member.role === "admin" ? "border-navy-900 bg-navy-900 text-white" : "border-navy-200 bg-white text-navy-800")}>
-                        {member.role === "admin" ? "Администратор" : "Редактор"}
+                        {ROLE_LABELS[member.role]}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -237,11 +241,11 @@ export default function StaffPage() {
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="border border-navy-100 bg-white p-5">
           <div className="flex items-center gap-2">
             <Shield size={18} className="text-accent-600" aria-hidden="true" />
-            <p className="text-sm font-medium text-navy-900">Администратор</p>
+            <p className="text-sm font-medium text-navy-900">{ROLE_LABELS.admin}</p>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-graphite-500">
             Полный доступ: контент, настройки, реквизиты, SEO, сотрудники, журнал действий и экспорт.
@@ -250,10 +254,28 @@ export default function StaffPage() {
         <div className="border border-navy-100 bg-white p-5">
           <div className="flex items-center gap-2">
             <UserCog size={18} className="text-accent-600" aria-hidden="true" />
-            <p className="text-sm font-medium text-navy-900">Редактор</p>
+            <p className="text-sm font-medium text-navy-900">{ROLE_LABELS.editor}</p>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-graphite-500">
             Публикации, соревнования, достижения, тренеры, фотографии, документы, расписание и обращения.
+          </p>
+        </div>
+        <div className="border border-navy-100 bg-white p-5">
+          <div className="flex items-center gap-2">
+            <Trophy size={18} className="text-accent-600" aria-hidden="true" />
+            <p className="text-sm font-medium text-navy-900">{ROLE_LABELS.organizer}</p>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-graphite-500">
+            Турниры и спортсмены: состав, жеребьёвка, группы, сетки и результаты. Настройки сайта и доступы — у администратора.
+          </p>
+        </div>
+        <div className="border border-navy-100 bg-white p-5">
+          <div className="flex items-center gap-2">
+            <Eye size={18} className="text-accent-600" aria-hidden="true" />
+            <p className="text-sm font-medium text-navy-900">{ROLE_LABELS.viewer}</p>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-graphite-500">
+            Видит панель только на чтение: состав, рейтинги и протоколы. Кнопки изменения недоступны.
           </p>
         </div>
       </div>

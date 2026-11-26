@@ -437,7 +437,12 @@ export async function handleAdmin(
   url: URL,
 ): Promise<Response> {
   const user = await requireUser(request, env);
-  if (request.method !== "GET" && request.method !== "HEAD") assertMutationAllowed(request, env);
+  const isRead = request.method === "GET" || request.method === "HEAD";
+  // Наблюдатель видит панель, но ничего не меняет: проверка на сервере, а не в интерфейсе.
+  if (!isRead && user.role === "viewer") {
+    return fail(403, "read_only", "Роль наблюдателя: изменения недоступны.");
+  }
+  if (!isRead) assertMutationAllowed(request, env);
   const segments = url.pathname.replace(/^\/api\/admin\/?/, "").split("/").filter(Boolean);
   const [resource, id] = segments;
   if (!resource) return fail(404, "not_found", "Раздел не найден.");
@@ -681,7 +686,7 @@ async function staffRoutes(
     const errors: Record<string, string> = {};
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) errors.email = "Некорректная почта.";
     if (name.length < 2) errors.display_name = "Укажите имя.";
-    if (!["admin", "editor"].includes(role)) errors.role = "Выберите роль.";
+    if (!["admin", "editor", "organizer", "viewer"].includes(role)) errors.role = "Выберите роль.";
     if (password.length < 12 || !/\d/.test(password) || !/[A-Za-zА-Яа-я]/.test(password)) {
       errors.password = "Не менее 12 символов, буквы и цифры.";
     }
@@ -705,7 +710,7 @@ async function staffRoutes(
     const name = str(body.display_name, 120) || String(target.display_name);
     const role = str(body.role, 20);
     const isActive = body.is_active === undefined ? Boolean(target.is_active) : bool(body.is_active);
-    if (!["admin", "editor"].includes(role)) return fail(400, "invalid_role", "Недопустимая роль.");
+    if (!["admin", "editor", "organizer", "viewer"].includes(role)) return fail(400, "invalid_role", "Недопустимая роль.");
     if (id === user.id && (!isActive || role !== "admin")) {
       return fail(400, "self_lock", "Нельзя лишить себя прав администратора.");
     }
