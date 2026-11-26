@@ -1,19 +1,31 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import { AdminGuard } from "./AdminGuard";
 import DashboardPage from "./DashboardPage";
 import ResourceListPage from "./ResourceListPage";
 import ResourceFormPage from "./ResourceFormPage";
 import TournamentsAdminPage from "./TournamentsAdminPage";
+import EventTournamentsPage from "./EventTournamentsPage";
+import EventBoardPage from "./EventBoardPage";
 import TournamentEditorPage from "./TournamentEditorPage";
 import ConstructorPage from "@/pages/ConstructorPage";
 import SettingsPage from "./SettingsPage";
 import SeoAdminPage from "./SeoAdminPage";
 import StaffPage from "./StaffPage";
+import RatingsPage from "./RatingsPage";
 import MessagesPage from "./MessagesPage";
 import AuditPage from "./AuditPage";
 import SecurityPage from "./SecurityPage";
 import LoginPage from "./LoginPage";
 import SetupPage from "./SetupPage";
+
+/**
+ * Старый адрес конструктора. Без турнира ведёт в мастер разрядов, а с ?id=…
+ * открывает турнир прежнего конструктора: такие турниры остаются доступными.
+ */
+function KonstruktorEntry() {
+  const [params] = useSearchParams();
+  return params.get("id") ? <ConstructorPage /> : <Navigate to="/admin/events" replace />;
+}
 
 const RESOURCE_ROUTES = [
   "athletes",
@@ -44,10 +56,13 @@ export default function AdminApp() {
         {RESOURCE_ROUTES.map((resource) => (
           <Route key={`${resource}-edit`} path={`${resource}/:id`} element={<ResourceFormPage resourceKey={resource} />} />
         ))}
+        <Route path="ratings" element={<RatingsPage />} />
+        <Route path="events" element={<EventTournamentsPage />} />
+        <Route path="events/:id" element={<EventBoardPage />} />
         <Route path="tournaments" element={<TournamentsAdminPage />} />
         <Route path="tournaments/new" element={<TournamentEditorPage />} />
         <Route path="tournaments/:id" element={<TournamentEditorPage />} />
-        <Route path="konstruktor" element={<ConstructorPage />} />
+        <Route path="konstruktor" element={<KonstruktorEntry />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="seo" element={<SeoAdminPage />} />
         <Route path="staff" element={<StaffPage />} />

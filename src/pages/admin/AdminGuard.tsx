@@ -30,6 +30,7 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import type { MeInfo, StaffRole } from "@/lib/types";
+import { ROLE_LABELS } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 export interface AdminContext {
@@ -49,8 +50,10 @@ const NAV_GROUPS: { title: string; items: { to: string; label: string; icon: typ
     items: [
       { to: "/admin/news", label: "Новости", icon: Newspaper },
       { to: "/admin/competitions", label: "Соревнования", icon: CalendarDays },
-      { to: "/admin/tournaments", label: "Турниры", icon: Trophy },
+      { to: "/admin/events", label: "Собрать турнир", icon: Trophy },
+      { to: "/admin/tournaments", label: "Старые турниры", icon: Trophy },
       { to: "/admin/athletes", label: "Спортсмены", icon: Users },
+      { to: "/admin/ratings", label: "Рейтинги", icon: Gauge },
       { to: "/admin/achievements", label: "Достижения", icon: Medal },
       { to: "/admin/coaches", label: "Тренеры", icon: Users },
       { to: "/admin/gallery", label: "Фотогалерея", icon: Image },
@@ -129,7 +132,7 @@ function SidebarContent({ user, onNavigate }: { user: AdminContext["user"]; onNa
       <div className="shrink-0 border-t border-white/10 p-4">
         <p className="truncate text-sm font-medium text-white">{user.name}</p>
         <p className="truncate text-[11px] text-white/45">
-          {user.email} · {user.role === "admin" ? "администратор" : "редактор"}
+          {user.email} · {ROLE_LABELS[user.role].toLowerCase()}
         </p>
         <div className="mt-3 flex gap-2">
           <Link to="/" target="_blank" className="btn btn-sm flex-1 border border-white/20 text-white hover:bg-white hover:text-navy-900">
@@ -220,7 +223,7 @@ function AdminShell({ user }: { user: AdminContext["user"] }) {
               {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
             </button>
             <p className="text-[12px] uppercase tracking-[0.14em] text-graphite-500">
-              {user.role === "admin" ? "Администратор" : "Редактор"}
+              {ROLE_LABELS[user.role]}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -297,7 +300,9 @@ export function RoleNote({ role }: { role: StaffRole }) {
   if (role === "admin") return null;
   return (
     <p className="border-l-2 border-navy-300 bg-white px-4 py-2 text-xs leading-relaxed text-graphite-500">
-      Вы работаете в роли редактора. Управление доступами и настройками сайта доступно администратору.
+      {role === "organizer"
+        ? "Вы работаете в роли организатора: ведёте соревнования и спортсменов. Настройки сайта и доступы изменяет администратор."
+        : "Вы работаете в роли редактора. Управление доступами и настройками сайта доступно администратору."}
     </p>
   );
 }

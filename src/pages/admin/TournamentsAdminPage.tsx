@@ -58,9 +58,9 @@ export default function TournamentsAdminPage() {
       <AdminPageHeader
         eyebrow="Соревнования"
         title="Турниры"
-        description="Один список для всех турниров школы: новые собираются в конструкторе, турниры прежнего формата открываются в старом редакторе, где подводятся итоги и пересчитывается рейтинг."
+        description="Один список для всех турниров школы: новые собираются в разделе «Собрать турнир», турниры прежнего формата открываются в старом редакторе, где подводятся итоги и пересчитывается рейтинг."
         actions={
-          <Link to="/admin/konstruktor" className="btn btn-primary btn-sm">
+          <Link to="/admin/events" className="btn btn-primary btn-sm">
             <Plus size={15} aria-hidden="true" /> Собрать турнир
           </Link>
         }
@@ -84,9 +84,9 @@ export default function TournamentsAdminPage() {
           <div className="p-10 text-center">
             <p className="font-display text-lg uppercase text-navy-900">Турниров пока нет</p>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-graphite-500">
-              Соберите турнир в конструкторе: выберите схему и участников — жеребьёвка сохранится в базу сразу.
+              Нажмите «Собрать турнир»: мастер заведёт турнир и его разряды, дальше — состав и жеребьёвка.
             </p>
-            <Link to="/admin/konstruktor" className="btn btn-primary btn-sm mt-4">
+            <Link to="/admin/events" className="btn btn-primary btn-sm mt-4">
               <Plus size={14} aria-hidden="true" /> Собрать турнир
             </Link>
           </div>
