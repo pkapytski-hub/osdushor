@@ -1090,7 +1090,7 @@ export default function ConstructorPage() {
                 </span>
               </header>
               <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-sm">
+                <table className="table-excel text-sm">
                   <thead className="bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                     <tr>
                       <th scope="col" className="px-4 py-2.5 font-medium">Место</th>
@@ -1132,7 +1132,7 @@ export default function ConstructorPage() {
               </span>
             </header>
             <div className="max-h-[420px] overflow-auto">
-              <table className="w-full border-collapse text-left text-[13px]">
+              <table className="table-excel text-[13px]">
                 <thead className="sticky top-0 bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                   <tr>
                     <th scope="col" className="px-3 py-2 font-medium">Этап</th>

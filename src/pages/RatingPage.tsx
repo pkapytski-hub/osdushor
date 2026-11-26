@@ -193,7 +193,7 @@ export default function RatingPage() {
             {visibleItems.length > 0 && (
               <>
                 <div className="hidden overflow-x-auto border border-navy-100 md:block">
-                  <table className="w-full border-collapse text-left text-sm">
+                  <table className="table-excel text-sm">
                     <thead className="bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                       <tr>
                         <th scope="col" className="w-20 px-4 py-3 font-medium">Место</th>

@@ -136,7 +136,7 @@ export default function ResourceListPage({ resourceKey }: { resourceKey: string 
         {items.length > 0 && (
           <>
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full border-collapse text-left text-sm">
+              <table className="table-excel text-sm">
                 <thead className="bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                   <tr>
                     {config.columns.map((column) => (

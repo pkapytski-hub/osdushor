@@ -93,7 +93,7 @@ export default function TournamentsAdminPage() {
         )}
         {items.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
+            <table className="table-excel text-sm">
               <thead className="bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-medium">Турнир</th>

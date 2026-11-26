@@ -1091,7 +1091,7 @@ export default function TournamentEditorPage() {
             <section className="border border-navy-100 bg-white p-5 sm:p-6">
               <h2 className="text-lg normal-case tracking-normal">Итоговые места и рейтинг</h2>
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full border-collapse text-left text-sm">
+                <table className="table-excel text-sm">
                   <thead className="bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                     <tr>
                       <th scope="col" className="px-3 py-2 font-medium">Место</th>

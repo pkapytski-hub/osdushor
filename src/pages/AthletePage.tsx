@@ -299,7 +299,7 @@ export default function AthletePage() {
                   </div>
 
                   <div className="mt-6 overflow-x-auto border border-navy-100">
-                    <table className="w-full border-collapse text-left text-sm">
+                    <table className="table-excel text-sm">
                       <thead className="bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                         <tr>
                           <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium">Дата</th>

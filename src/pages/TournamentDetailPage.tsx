@@ -246,7 +246,7 @@ export default function TournamentDetailPage() {
                 </span>
               </div>
               <div className="overflow-x-auto border border-navy-100">
-                <table className="w-full min-w-[520px] border-collapse text-left text-sm">
+                <table className="table-excel min-w-[520px] text-sm">
                   <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
                     <tr>
                       <th scope="col" className="w-16 px-4 py-2.5 font-medium">Место</th>
@@ -383,7 +383,7 @@ export default function TournamentDetailPage() {
             <div className="space-y-3">
               <h2 className="text-2xl">Итоговые места и рейтинг</h2>
               <div className="overflow-x-auto border border-navy-100">
-                <table className="w-full border-collapse text-left text-sm">
+                <table className="table-excel text-sm">
                   <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
                     <tr>
                       <th scope="col" className="w-14 px-4 py-2.5 font-medium">Место</th>
@@ -431,7 +431,7 @@ export default function TournamentDetailPage() {
               <h2 className="text-2xl">Участники</h2>
               <p className="text-sm text-graphite-600">Состав опубликован, жеребьёвка ещё не проведена.</p>
               <div className="overflow-x-auto border border-navy-100">
-                <table className="w-full border-collapse text-left text-sm">
+                <table className="table-excel text-sm">
                   <tbody className="divide-y divide-navy-100">
                     {item.participants.map((participant) => (
                       <tr key={participant.athlete_id}>
