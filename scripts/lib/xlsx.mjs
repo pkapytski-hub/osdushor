@@ -1,12 +1,10 @@
-/**
- * Чтение xlsx без сторонних библиотек: ZIP через zlib, лист — обычный XML.
- * Значения ячеек разложены по столбцам (A → 0, B → 1 …), пустых ячеек в
- * массиве строки нет — на их месте остаются дырки.
- */
+// Чтение xlsx без сторонних библиотек: xlsx — это ZIP с XML внутри.
+// Модуль общий для скриптов импорта, чтобы разбор не дублировался.
 import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 
-function readZip(buffer) {
+/** Распаковывает ZIP и возвращает Map «путь в архиве → содержимое». */
+export function readZip(buffer) {
   let eocd = -1;
   for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 66_000); i -= 1) {
     if (buffer.readUInt32LE(i) === 0x06054b50) {
@@ -37,7 +35,7 @@ function readZip(buffer) {
   return files;
 }
 
-const decodeXml = (value) =>
+export const decodeXml = (value) =>
   String(value)
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
@@ -50,7 +48,7 @@ const decodeXml = (value) =>
 const columnIndex = (letters) =>
   [...letters].reduce((acc, char) => acc * 26 + (char.charCodeAt(0) - 64), 0) - 1;
 
-function parseSharedStrings(xml) {
+export function parseSharedStrings(xml) {
   const list = [];
   for (const match of String(xml ?? "").matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)) {
     list.push(decodeXml([...match[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((part) => part[1]).join("")));
@@ -58,7 +56,7 @@ function parseSharedStrings(xml) {
   return list;
 }
 
-function parseSheet(xml, shared) {
+export function parseSheet(xml, shared) {
   const rows = [];
   for (const rowMatch of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
     const cells = [];
@@ -82,36 +80,37 @@ function parseSheet(xml, shared) {
   return rows;
 }
 
-/** Названия листов в порядке вкладок: файл листа → заголовок из workbook.xml. */
-function sheetTitles(files) {
+/** Листы книги в порядке вкладок: имя листа и путь к XML внутри архива. */
+export function sheetList(files) {
   const workbook = files.get("xl/workbook.xml")?.toString("utf8") ?? "";
   const rels = files.get("xl/_rels/workbook.xml.rels")?.toString("utf8") ?? "";
   const targets = new Map();
-  for (const match of rels.matchAll(/<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"/g)) {
-    const target = match[2].replace(/^\//, "").replace(/^xl\//, "");
-    targets.set(match[1], `xl/${target}`);
+  for (const match of rels.matchAll(/<Relationship\b[^>]*>/g)) {
+    const id = /\bId="([^"]+)"/.exec(match[0])?.[1];
+    const target = /\bTarget="([^"]+)"/.exec(match[0])?.[1];
+    if (id && target) targets.set(id, `xl/${target.replace(/^\/?xl\//, "").replace(/^\.\//, "")}`);
   }
-  const titles = new Map();
+  const list = [];
   for (const match of workbook.matchAll(/<sheet\b[^>]*>/g)) {
-    const attrs = match[0];
-    const name = /\bname="([^"]*)"/.exec(attrs)?.[1] ?? "";
-    const rid = /\br:id="([^"]*)"/.exec(attrs)?.[1] ?? "";
-    const target = targets.get(rid);
-    if (target) titles.set(target, decodeXml(name));
+    const name = decodeXml(/\bname="([^"]*)"/.exec(match[0])?.[1] ?? "");
+    const rid = /\br:id="([^"]+)"/.exec(match[0])?.[1] ?? "";
+    const path = targets.get(rid);
+    if (name && path && files.has(path)) list.push({ name, path });
   }
-  return titles;
-}
-
-export function readSheets(path) {
-  const files = readZip(readFileSync(path));
-  const shared = parseSharedStrings(files.get("xl/sharedStrings.xml")?.toString("utf8") ?? "");
-  const titles = sheetTitles(files);
+  if (list.length > 0) return list;
+  // Если связей нет — берём листы по порядку номеров.
   return [...files.keys()]
     .filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name))
     .sort((a, b) => Number(a.match(/(\d+)/)[1]) - Number(b.match(/(\d+)/)[1]))
-    .map((name) => ({
-      name,
-      title: titles.get(name) ?? name.split("/").pop(),
-      rows: parseSheet(files.get(name).toString("utf8"), shared),
-    }));
+    .map((path, index) => ({ name: `Лист ${index + 1}`, path }));
+}
+
+/** Книга целиком: [{ name, rows }] — по каждому листу. */
+export function readWorkbook(path) {
+  const files = readZip(readFileSync(path));
+  const shared = parseSharedStrings(files.get("xl/sharedStrings.xml")?.toString("utf8") ?? "");
+  return sheetList(files).map(({ name, path: sheetPath }) => ({
+    name,
+    rows: parseSheet(files.get(sheetPath).toString("utf8"), shared),
+  }));
 }
