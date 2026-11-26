@@ -17,6 +17,7 @@ import { toBooleanRow, toCompetition, toNews } from "../lib/rows";
 import { removeDemo, seedDemo } from "../demo";
 import { handleTournamentsAdmin } from "./tournaments";
 import { handleConstructorAdmin } from "./constructor";
+import { handleEventsAdmin } from "./events";
 
 type FieldKind = "text" | "longtext" | "bool" | "int" | "float" | "datetime" | "date" | "time" | "url";
 
@@ -512,6 +513,8 @@ export async function handleAdmin(
   if (resource === "upload") return upload(request, env, user);
   if (resource === "tournaments") return handleTournamentsAdmin(request, env, user, segments.slice(1));
   if (resource === "constructor") return handleConstructorAdmin(request, env, user, segments.slice(1));
+  if (resource === "events") return handleEventsAdmin(request, env, user, segments.slice(1));
+  if (resource === "ratings") return handleRatings(request, env, user, segments.slice(1), url);
   if (resource === "stats") {
     if (request.method !== "GET") return fail(405, "method_not_allowed", "Метод не поддерживается.");
     return stats(env, user);

@@ -1,0 +1,535 @@
+// Движок соревнований на таблицах event_*: посев, жеребьёвка по группам,
+// встречи, таблицы, сетка и итоговые места.
+//
+// Модуль чистый: ни базы, ни сети. Его же использует панель для предпросмотра
+// жеребьёвки. Встречи считаются по выигранным партиям (sets_a / sets_b),
+// места — по правилам из worker/lib/tournament.ts.
+
+import {
+  bracketRoundLabel,
+  getGroupRoundSchedule,
+  planBracket,
+  setsToWin,
+  standings,
+  type MatchInput,
+  type ParticipantInput,
+  type StandingRow,
+} from "./tournament";
+
+/** Участник разряда в расчёте: спортсмен или пара. */
+export interface DrawEntrant {
+  id: string;
+  name: string;
+  rating: number;
+  city?: string | null;
+  organization?: string | null;
+  gender?: string | null;
+  birth_year?: number | null;
+  seed?: number;
+  kind?: "single" | "team";
+}
+
+/** Участник, уже расставленный по группам или в сетку. */
+export interface DrawnEntrant extends DrawEntrant {
+  group_no: number | null;
+  seed: number;
+}
+
+export function sortForSeed(entrants: DrawEntrant[]): DrawEntrant[] {
+  return [...entrants].sort(
+    (a, b) =>
+      b.rating - a.rating ||
+      a.name.localeCompare(b.name, "ru") ||
+      (a.birth_year ?? 0) - (b.birth_year ?? 0),
+  );
+}
+
+/** Посев: сильнейший получает номер 1. */
+export function seedOrder(entrants: DrawEntrant[]): Array<DrawEntrant & { seed: number }> {
+  return sortForSeed(entrants).map((entrant, index) => ({ ...entrant, seed: index + 1 }));
+}
+
+/** Простое перемешивание Фишера — Йетса с подставляемым генератором. */
+function shuffle<T>(items: T[], random: () => number): T[] {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(random() * (index + 1));
+    [copy[index], copy[other]] = [copy[other], copy[index]];
+  }
+  return copy;
+}
+
+/**
+ * Змейка по группам: корзина — блок из G посевов. Нечётная корзина идёт
+ * слева направо, чётная — справа налево. Внутри корзины можно перемешать
+ * (режим «случайно»), чтобы каждый запуск не повторял один и тот же порядок.
+ */
+export function snakeGroups(
+  entrants: DrawEntrant[],
+  groupCount: number,
+  options: { random?: boolean; randomFn?: () => number } = {},
+): Map<string, number> {
+  const ordered = seedOrder(entrants);
+  const groups = Math.max(1, Math.floor(groupCount));
+  const random = options.randomFn ?? Math.random;
+  const result = new Map<string, number>();
+  for (let start = 0; start < ordered.length; start += groups) {
+    let bucket = ordered.slice(start, start + groups);
+    if (options.random) bucket = shuffle(bucket, random);
+    bucket.forEach((entrant, position) => {
+      const bucketNo = Math.floor(start / groups);
+      const group = bucketNo % 2 === 0 ? position : groups - 1 - position;
+      result.set(entrant.id, group + 1);
+    });
+  }
+  return result;
+}
+
+/** Группы подряд по силе — режим «по порядку», без змейки. */
+export function sequentialGroups(entrants: DrawEntrant[], groupCount: number): Map<string, number> {
+  const ordered = seedOrder(entrants);
+  const groups = Math.max(1, Math.floor(groupCount));
+  const result = new Map<string, number>();
+  ordered.forEach((entrant, index) => {
+    result.set(entrant.id, (index % groups) + 1);
+  });
+  return result;
+}
+
+export interface DrawPreviewGroup {
+  no: number;
+  title: string;
+  entrants: Array<DrawEntrant & { seed: number }>;
+}
+
+const GROUP_LETTERS = "ABCDEFGHIJKLMNOP";
+
+export function groupTitle(no: number): string {
+  return `Группа ${GROUP_LETTERS[no - 1] ?? no}`;
+}
+
+export function previewGroups(
+  entrants: DrawEntrant[],
+  assignment: Map<string, number>,
+): DrawPreviewGroup[] {
+  const numbers = [...new Set(assignment.values())].sort((a, b) => a - b);
+  return numbers.map((no) => ({
+    no,
+    title: groupTitle(no),
+    entrants: seedOrder(entrants)
+      .filter((entrant) => assignment.get(entrant.id) === no)
+      .sort((a, b) => a.seed - b.seed),
+  }));
+}
+
+/** План встреч группы: круговая система по фактическому числу участников. */
+export interface PlannedMatch {
+  group_no: number | null;
+  round: number;
+  slot: number;
+  place_from: number | null;
+  place_to: number | null;
+  a: string;
+  b: string;
+}
+
+export function groupMatchPlan(entries: DrawnEntrant[]): PlannedMatch[] {
+  const result: PlannedMatch[] = [];
+  const groups = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
+  for (const group of groups) {
+    const ordered = entries
+      .filter((entry) => (entry.group_no ?? 1) === group)
+      .sort((a, b) => a.seed - b.seed);
+    if (ordered.length < 2) continue;
+    const schedule = getGroupRoundSchedule(ordered.length);
+    schedule.forEach((pairs, roundIndex) => {
+      let slot = 0;
+      for (const [left, right] of pairs) {
+        if (left > ordered.length || right > ordered.length) continue;
+        slot += 1;
+        result.push({
+          group_no: group,
+          round: roundIndex + 1,
+          slot,
+          place_from: null,
+          place_to: null,
+          a: ordered[left - 1].id,
+          b: ordered[right - 1].id,
+        });
+      }
+    });
+  }
+  return result;
+}
+
+/**
+ * Сетка: план строит planBracket — он же достраивает следующие пары после
+ * каждой встречи и убирает устаревшие. Места внутри блока относительные.
+ */
+export interface ExistingBracketMatch {
+  id: string;
+  group_no: number | null;
+  round: number;
+  slot: number;
+  place_from: number | null;
+  place_to: number | null;
+  a: string | null;
+  b: string | null;
+  sets_a: number | null;
+  sets_b: number | null;
+  walkover?: number;
+}
+
+export function bracketMatchPlan(
+  entries: DrawnEntrant[],
+  existing: ExistingBracketMatch[],
+): Array<PlannedMatch & { id?: string }> {
+  const result: Array<PlannedMatch & { id?: string }> = [];
+  const brackets = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
+  for (const bracketNo of brackets) {
+    const list = entries
+      .filter((entry) => (entry.group_no ?? 1) === bracketNo)
+      .sort((a, b) => a.seed - b.seed);
+    if (list.length < 2) continue;
+    const participants: ParticipantInput[] = list.map((entry, index) => ({
+      athlete_id: entry.id,
+      full_name: entry.name,
+      birth_year: entry.birth_year ?? null,
+      league: null,
+      group_no: bracketNo,
+      seed: index + 1,
+      rating_before: entry.rating,
+    }));
+    const stored = existing
+      .filter((match) => (match.group_no ?? 1) === bracketNo)
+      .map((match) => ({
+        id: match.id,
+        stage: "playoff" as const,
+        group_no: bracketNo,
+        round: match.round,
+        slot: match.slot,
+        place_from: match.place_from,
+        place_to: match.place_to,
+        player_a: match.a ?? "",
+        player_b: match.b ?? "",
+        score_a: match.sets_a,
+        score_b: match.sets_b,
+      }));
+    const plan = planBracket(participants, stored);
+    for (const match of plan.matches) {
+      result.push({
+        id: match.id,
+        group_no: bracketNo,
+        round: match.round,
+        slot: match.slot,
+        place_from: match.place_from,
+        place_to: match.place_to,
+        a: match.player_a,
+        b: match.player_b,
+      });
+    }
+  }
+  return result;
+}
+
+/** Таблица группы: обёртка над общим standings, ключ — участник разряда. */
+export function groupStandings(
+  entries: DrawnEntrant[],
+  matches: Array<{
+    group_no: number | null;
+    a: string;
+    b: string;
+    sets_a: number | null;
+    sets_b: number | null;
+  }>,
+  groupNo: number,
+): StandingRow[] {
+  const participants: ParticipantInput[] = entries
+    .filter((entry) => (entry.group_no ?? 1) === groupNo)
+    .map((entry, index) => ({
+      athlete_id: entry.id,
+      full_name: entry.name,
+      birth_year: entry.birth_year ?? null,
+      league: null,
+      group_no: groupNo,
+      seed: entry.seed || index + 1,
+      rating_before: entry.rating,
+    }));
+  const input: MatchInput[] = matches
+    .filter((match) => (match.group_no ?? 1) === groupNo)
+    .map((match, index) => ({
+      id: String(index),
+      stage: "group",
+      group_no: groupNo,
+      round: 1,
+      slot: index + 1,
+      player_a: match.a,
+      player_b: match.b,
+      score_a: match.sets_a,
+      score_b: match.sets_b,
+    }));
+  return standings(participants, input);
+}
+
+/** Победитель встречи по выигранным партиям. */
+export function matchWinner(a: string | null, b: string | null, setsA: number | null, setsB: number | null): string | null {
+  if (!a || !b || setsA === null || setsB === null || setsA === setsB) return null;
+  return setsA > setsB ? a : b;
+}
+
+/** Проверка счёта по партиям: победитель берёт ровно setsToWin(bestOf) партий. */
+export function scoreProblem(
+  games: Array<{ a: number; b: number }>,
+  bestOf: number,
+): string | null {
+  if (games.length === 0) return "Введите счёт по партиям.";
+  if (games.length > bestOf) return `Встреча идёт до ${setsToWin(bestOf)} побед из ${bestOf} партий.`;
+  let left = 0;
+  let right = 0;
+  for (const game of games) {
+    if (!Number.isInteger(game.a) || !Number.isInteger(game.b)) return "Счёт партии — целые числа.";
+    if (game.a < 0 || game.b < 0) return "Счёт партии не может быть отрицательным.";
+    if (game.a > 30 || game.b > 30) return "Слишком большой счёт партии.";
+    if (game.a === game.b) return "Партия не может закончиться вничью.";
+    if (game.a > game.b) left += 1;
+    else right += 1;
+  }
+  const need = setsToWin(bestOf);
+  if (left === need && right < need) return null;
+  if (right === need && left < need) return null;
+  return `Победитель должен выиграть ровно ${need} партий.`;
+}
+
+/** Итоговые места: сетка даёт места 1–N, группы — места по таблицам. */
+export interface EventPlace {
+  entrant_id: string;
+  place: number;
+  note: string;
+}
+
+export function bracketPlaces(
+  entries: DrawnEntrant[],
+  matches: ExistingBracketMatch[],
+): Map<string, number> {
+  const places = new Map<string, number>();
+  const brackets = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
+  let offset = 0;
+  for (const bracketNo of brackets) {
+    const list = entries
+      .filter((entry) => (entry.group_no ?? 1) === bracketNo)
+      .sort((a, b) => a.seed - b.seed);
+    if (list.length < 2) continue;
+    const participants: ParticipantInput[] = list.map((entry, index) => ({
+      athlete_id: entry.id,
+      full_name: entry.name,
+      birth_year: entry.birth_year ?? null,
+      league: null,
+      group_no: bracketNo,
+      seed: index + 1,
+      rating_before: entry.rating,
+    }));
+    const plan = planBracket(
+      participants,
+      matches
+        .filter((match) => (match.group_no ?? 1) === bracketNo)
+        .map((match) => ({
+          id: match.id,
+          stage: "playoff" as const,
+          group_no: bracketNo,
+          round: match.round,
+          slot: match.slot,
+          place_from: match.place_from,
+          place_to: match.place_to,
+          player_a: match.a ?? "",
+          player_b: match.b ?? "",
+          score_a: match.sets_a,
+          score_b: match.sets_b,
+        })),
+    );
+    for (const [id, place] of plan.places) places.set(id, offset + place);
+    offset += list.length;
+  }
+  return places;
+}
+
+export function placesComplete(entries: DrawnEntrant[], places: Map<string, number>): boolean {
+  return entries.length > 0 && entries.every((entry) => places.has(entry.id));
+}
+
+/** Подпись круга сетки для экрана и протокола. */
+export function roundLabel(match: { place_from: number | null; place_to: number | null }): string {
+  const from = match.place_from ?? 1;
+  const to = match.place_to ?? 1;
+  const matchCount = Math.max(1, Math.floor((to - from + 1) / 2));
+  return bracketRoundLabel(from, to, matchCount);
+}
+
+/** Вариант системы проведения для подбора. */
+export interface SchemeOption {
+  id: string;
+  title: string;
+  description: string;
+  matches: number;
+  per_player_min: number;
+  per_player_max: number;
+  rounds: number;
+  minutes: number;
+  fits: boolean;
+  tables_needed: number;
+  all_places: boolean;
+  /** Сколько групп создаст вариант и по сколько человек. */
+  group_count: number;
+  group_size: number;
+  pros: string[];
+  cons: string[];
+}
+
+/**
+ * Подбор системы: считает варианты по числу участников, столов и окну времени.
+ * Время — оценка: параллельно идёт не больше «столов» встреч, но не быстрее
+ * числа туров.
+ */
+export function schemeOptions(input: {
+  entrants: number;
+  tables: number;
+  start: string;
+  end: string;
+  minutes: number;
+  bestOf: number;
+}): SchemeOption[] {
+  const n = Math.max(2, input.entrants);
+  const tables = Math.max(1, input.tables);
+  const minutes = Math.max(5, input.minutes);
+  const [sh, sm] = input.start.split(":").map((value) => Number.parseInt(value, 10));
+  const [eh, em] = input.end.split(":").map((value) => Number.parseInt(value, 10));
+  const window = Math.max(0, (eh * 60 + em) - (sh * 60 + sm));
+  const timeFor = (matches: number, rounds: number) =>
+    Math.max(rounds * minutes, Math.ceil(matches / tables) * minutes);
+
+  const make = (
+    id: string,
+    title: string,
+    description: string,
+    matches: number,
+    perPlayer: [number, number],
+    rounds: number,
+    allPlaces: boolean,
+    pros: string[],
+    cons: string[],
+    options: { groupCount: number; groupSize: number } = { groupCount: 0, groupSize: 0 },
+  ): SchemeOption => {
+    const needed = Math.max(1, Math.ceil(matches / Math.max(1, Math.floor(window / minutes))));
+    return {
+      id,
+      title,
+      description,
+      matches,
+      per_player_min: perPlayer[0],
+      per_player_max: perPlayer[1],
+      rounds,
+      minutes: timeFor(matches, rounds),
+      fits: timeFor(matches, rounds) <= window,
+      tables_needed: needed,
+      all_places: allPlaces,
+      group_count: options.groupCount,
+      group_size: options.groupSize,
+      pros,
+      cons,
+    };
+  };
+
+  const roundRobinMatches = (n * (n - 1)) / 2;
+  const groupSize = n <= 6 ? n : n <= 12 ? 3 : n <= 24 ? 4 : n <= 48 ? 6 : 8;
+  const groupCount = Math.ceil(n / groupSize);
+  const groupsMatches = groupCount * ((groupSize * (groupSize - 1)) / 2);
+  const advance = 2;
+  const qualifiers = Math.min(n, groupCount * advance);
+  const bracketSize = 2 ** Math.ceil(Math.log2(Math.max(2, qualifiers)));
+  const bracketMatches = bracketSize - 1;
+  const allPlacesMatches = Math.max(0, 2 * qualifiers - 2);
+
+  return [
+    make(
+      "round_robin",
+      "Круговая",
+      "Все играют каждый с каждым. Места определяются полностью.",
+      roundRobinMatches,
+      [n - 1, n - 1],
+      n - 1,
+      true,
+      ["Каждое место честно разыграно", "Не нужна жеребьёвка по силе"],
+      ["Больше всего встреч", "Долго при большом составе"],
+      { groupCount: n <= 16 ? 1 : groupCount, groupSize: n <= 16 ? n : groupSize },
+    ),
+    make(
+      "groups",
+      `Группы по ${groupSize}`,
+      `${groupCount} групп(ы), каждый с каждым внутри группы.`,
+      groupsMatches,
+      [groupSize - 1, groupSize - 1],
+      groupSize - 1,
+      true,
+      ["Умеренное число встреч", "Все места внутри групп"],
+      ["Места между группами сравнивать сложнее"],
+      { groupCount, groupSize },
+    ),
+    make(
+      "groups_bracket",
+      "Группы + сетка",
+      `Группы по ${groupSize}, из каждой выходят ${advance}.`,
+      groupsMatches + bracketMatches,
+      [groupSize - 1, groupSize - 1 + Math.ceil(Math.log2(qualifiers))],
+      groupSize - 1 + Math.ceil(Math.log2(Math.max(2, qualifiers))),
+      false,
+      ["Быстро и привычно", "Сильнейшие встречаются в финале"],
+      ["Места ниже призовых делятся по группам"],
+      { groupCount, groupSize },
+    ),
+    make(
+      "bracket",
+      "Олимпийская",
+      "Сетка на вылет с матчем за 3-е место.",
+      bracketSize - 1,
+      [1, Math.ceil(Math.log2(bracketSize))],
+      Math.ceil(Math.log2(bracketSize)),
+      false,
+      ["Самое быстрое", "Понятная сетка"],
+      ["Разыграны только 1–3 места"],
+      { groupCount: 0, groupSize: 0 },
+    ),
+    make(
+      "bracket_all",
+      "Олимпийская со всеми местами",
+      "Проигравший не выбывает: доигрывает свой блок мест.",
+      allPlacesMatches,
+      [1, 2 * Math.ceil(Math.log2(bracketSize))],
+      2 * Math.ceil(Math.log2(bracketSize)),
+      true,
+      ["Каждое место разыграно", "Не нужны группы"],
+      ["Больше встреч, чем в простой сетке"],
+      { groupCount: 0, groupSize: 0 },
+    ),
+  ].sort((a, b) => Number(b.fits) - Number(a.fits) || a.minutes - b.minutes);
+}
+
+/** Разбор строки счёта «11:7 9:11 11:5» в партии. */
+export function parseGames(value: string): Array<{ a: number; b: number }> {
+  return value
+    .split(/[\s,;]+/)
+    .filter(Boolean)
+    .map((part) => {
+      const [a, b] = part.split(":").map((number) => Number.parseInt(number.trim(), 10));
+      return { a: Number.isFinite(a) ? a : 0, b: Number.isFinite(b) ? b : 0 };
+    });
+}
+
+/** Сумма партий: [выиграно A, выиграно B]. */
+export function gameSets(games: Array<{ a: number; b: number }>): [number, number] {
+  let left = 0;
+  let right = 0;
+  for (const game of games) {
+    if (game.a > game.b) left += 1;
+    else if (game.b > game.a) right += 1;
+  }
+  return [left, right];
+}

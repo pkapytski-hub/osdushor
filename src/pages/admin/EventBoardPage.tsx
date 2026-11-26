@@ -1,0 +1,1139 @@
+import { useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, CalendarClock, Check, Download, Plus, Trash2, Trophy, UserPlus } from "lucide-react";
+import { toast } from "sonner";
+import { api, ApiError, type ConstructorAthlete } from "@/lib/api";
+import { useAsync } from "@/hooks/useAsync";
+import { formatDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { AdminCard, AdminPageHeader } from "./admin-ui";
+import { useAdmin } from "./AdminGuard";
+import type {
+  EventAdmin,
+  EventBoardGroup,
+  EventBoardStage,
+  EventEntrant,
+  EventMatch,
+  EventPlaceRow,
+} from "@/lib/types";
+
+type Tab = "entries" | "draw" | "scheme" | "results" | "places";
+
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: "entries", label: "Состав" },
+  { id: "draw", label: "Жеребьёвка" },
+  { id: "scheme", label: "Подбор системы" },
+  { id: "results", label: "Результаты" },
+  { id: "places", label: "Итоги" },
+];
+
+function genderLabel(value: string): string {
+  return value === "m" ? "юноши" : value === "f" ? "девушки" : "все";
+}
+
+function disciplineLabel(value: string): string {
+  return value === "doubles" ? "парный" : value === "mixed_doubles" ? "смешанный парный" : "одиночный";
+}
+
+/** Поле счёта: «11:7 9:11 11:5» → партии. Enter сохраняет. */
+function ScoreCell({
+  match,
+  disabled,
+  onSaved,
+}: {
+  match: EventMatch;
+  disabled: boolean;
+  onSaved: () => void;
+}) {
+  const initial = match.games.map((game) => `${game.a}:${game.b}`).join(" ");
+  const [value, setValue] = useState(initial);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    const games = value
+      .split(/[\s,;]+/)
+      .filter(Boolean)
+      .map((part) => {
+        const [a, b] = part.split(":").map((number) => Number.parseInt(number.trim(), 10));
+        return { a: Number.isFinite(a) ? a : 0, b: Number.isFinite(b) ? b : 0 };
+      });
+    setBusy(true);
+    try {
+      await api.admin.events.score(match.id, games);
+      toast.success("Счёт сохранён");
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Счёт не принят");
+      setValue(initial);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reset = async () => {
+    setBusy(true);
+    try {
+      await api.admin.events.resetScore(match.id);
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось снять счёт");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (disabled) {
+    return <span className="font-display tabular-nums">{match.sets_a ?? "—"}:{match.sets_b ?? "—"}</span>;
+  }
+  return (
+    <div className="flex items-center gap-1">
+      <input
+        className="input h-8 w-32 px-2 text-center text-sm tabular-nums"
+        value={value}
+        placeholder="11:7 11:9"
+        onChange={(event) => setValue(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void save();
+          }
+        }}
+        disabled={busy}
+        aria-label="Счёт по партиям"
+      />
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        onClick={save}
+        disabled={busy || value === initial}
+        title="Сохранить счёт"
+      >
+        <Check size={15} aria-hidden="true" />
+      </button>
+      {match.sets_a !== null && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={reset} disabled={busy} title="Снять счёт">
+          <Trash2 size={14} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MatchRow({
+  match,
+  canEdit,
+  onSaved,
+}: {
+  match: EventMatch;
+  canEdit: boolean;
+  onSaved: () => void;
+}) {
+  return (
+    <div className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-3 border-b border-navy-100 px-3 py-2 text-sm last:border-0">
+      <span className={cn("truncate text-right", match.winner_id === match.entrant_a && "font-semibold text-navy-900")}>
+        {match.a_seed ? <span className="mr-1 text-[11px] text-graphite-400">{match.a_seed}.</span> : null}
+        {match.a_name}
+      </span>
+      <ScoreCell match={match} disabled={!canEdit} onSaved={onSaved} />
+      <span className={cn("truncate", match.winner_id === match.entrant_b && "font-semibold text-navy-900")}>
+        {match.b_seed ? <span className="mr-1 text-[11px] text-graphite-400">{match.b_seed}.</span> : null}
+        {match.b_name}
+      </span>
+      <span className="w-24 text-right text-[11px] text-graphite-500">
+        {match.scheduled_at ? match.scheduled_at.slice(11, 16) : ""}
+        {match.table_no ? ` · стол ${match.table_no}` : ""}
+      </span>
+    </div>
+  );
+}
+
+function GroupCard({
+  group,
+  kind,
+  canEdit,
+  onSaved,
+}: {
+  group: EventBoardGroup;
+  kind: "groups" | "bracket";
+  canEdit: boolean;
+  onSaved: () => void;
+}) {
+  return (
+    <div className="border border-navy-100 bg-white">
+      <div className="flex items-center justify-between border-b border-navy-100 bg-mist px-3 py-2">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-700">{group.title}</h4>
+        <span className="text-[11px] text-graphite-500">{group.matches.length} встреч</span>
+      </div>
+      {kind === "groups" && group.standings.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="table-excel text-xs">
+            <thead className="bg-white text-graphite-500">
+              <tr className="border-b border-navy-100">
+                <th className="px-2 py-1.5 text-left">#</th>
+                <th className="px-2 py-1.5 text-left">Участник</th>
+                <th className="px-2 py-1.5 text-center">И</th>
+                <th className="px-2 py-1.5 text-center">В</th>
+                <th className="px-2 py-1.5 text-center">П</th>
+                <th className="px-2 py-1.5 text-center">Очки</th>
+                <th className="px-2 py-1.5 text-center">Партии</th>
+                <th className="px-2 py-1.5 text-center">±</th>
+              </tr>
+            </thead>
+            <tbody>
+              {group.standings.map((row) => (
+                <tr key={row.entrant_id} className="border-b border-navy-50 last:border-0">
+                  <td className="px-2 py-1.5 text-graphite-500">{row.place}</td>
+                  <td className="px-2 py-1.5 font-medium text-navy-900">{row.name}</td>
+                  <td className="px-2 py-1.5 text-center">{row.played}</td>
+                  <td className="px-2 py-1.5 text-center">{row.wins}</td>
+                  <td className="px-2 py-1.5 text-center">{row.losses}</td>
+                  <td className="px-2 py-1.5 text-center font-semibold">{row.points}</td>
+                  <td className="px-2 py-1.5 text-center">
+                    {row.sets_for}:{row.sets_against}
+                  </td>
+                  <td className="px-2 py-1.5 text-center">{row.diff > 0 ? `+${row.diff}` : row.diff}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div>
+        {kind === "bracket" && group.matches.length > 0 && (
+          <div className="border-b border-navy-100 bg-mist/60 px-3 py-1 text-[11px] uppercase tracking-wider text-graphite-500">
+            Плей-офф
+          </div>
+        )}
+        {group.matches.map((match) => (
+          <MatchRow key={match.id} match={match} canEdit={canEdit} onSaved={onSaved} />
+        ))}
+        {group.matches.length === 0 && (
+          <p className="px-3 py-4 text-xs text-graphite-500">Соперники ещё не определены.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EntriesTab({
+  event,
+  entrants,
+  canEdit,
+  reload,
+}: {
+  event: EventAdmin;
+  entrants: EventEntrant[];
+  canEdit: boolean;
+  reload: () => void;
+}) {
+  const athletes = useAsync((signal) => api.admin.constructor.athletes(signal), []);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [pairLeft, setPairLeft] = useState("");
+  const [pairRight, setPairRight] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const inEvent = useMemo(
+    () =>
+      new Set(
+        entrants.flatMap((entrant) =>
+          entrant.athlete_id ? [entrant.athlete_id] : entrant.members.map((member) => member.athlete_id),
+        ),
+      ),
+    [entrants],
+  );
+  const filtered = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return (athletes.data?.items ?? [])
+      .filter((athlete) => !inEvent.has(athlete.id))
+      .filter((athlete) => {
+        if (event.gender !== "mixed" && athlete.gender && athlete.gender !== event.gender) return false;
+        if (event.birth_year_from != null && athlete.birth_year != null && athlete.birth_year < event.birth_year_from) return false;
+        if (event.birth_year_to != null && athlete.birth_year != null && athlete.birth_year > event.birth_year_to) return false;
+        if (!term) return true;
+        return athlete.full_name.toLowerCase().includes(term);
+      })
+      .slice(0, 60);
+  }, [athletes.data, inEvent, query, event]);
+
+  const add = async (payload: { athlete_ids?: string[]; pairs?: string[][] }) => {
+    setBusy(true);
+    try {
+      const result = await api.admin.events.addEntries(event.id, { ...payload, rating_source: "club" });
+      if (result.added > 0) toast.success(`Добавлено: ${result.added}`);
+      for (const skipped of result.skipped) toast.warning(`${skipped.name}: ${skipped.reason}`);
+      setSelected([]);
+      setPairLeft("");
+      setPairRight("");
+      reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось добавить участников");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const patch = async (id: string, payload: { status?: string }) => {
+    try {
+      await api.admin.events.patchEntrant(id, payload);
+      reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось изменить участника");
+    }
+  };
+
+  const remove = async (id: string) => {
+    if (!window.confirm("Убрать участника из разряда?")) return;
+    try {
+      await api.admin.events.removeEntrant(id);
+      reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось убрать участника");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <AdminCard>
+        <div className="flex flex-wrap items-end gap-3">
+          {canEdit && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              disabled={busy || entrants.length < 2}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await api.admin.events.seed(event.id, "club");
+                  toast.success("Посев обновлён");
+                  reload();
+                } catch (error) {
+                  toast.error(error instanceof ApiError ? error.message : "Не удалось выполнить посев");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Посеять по рейтингу
+            </button>
+          )}
+          <p className="text-xs text-graphite-500">
+            Пара получает сумму рейтингов. Участник с известным годом проверяется по границам разряда.
+          </p>
+        </div>
+      </AdminCard>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <AdminCard className="p-0">
+          <div className="border-b border-navy-100 p-3">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">
+              В разряде ({entrants.length})
+            </h3>
+          </div>
+          <div className="divide-y divide-navy-100">
+            {entrants.map((entrant) => (
+              <div key={entrant.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                <span className="w-8 text-center text-xs text-graphite-400">{entrant.seed || "—"}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium text-navy-900">{entrant.display_name}</p>
+                  <p className="truncate text-[11px] text-graphite-500">
+                    {entrant.birth_year ?? "год н/д"} · {entrant.city ?? "город н/д"}
+                    {entrant.city ? "" : ""} · рейтинг {entrant.rating_at_draw} (клубный)
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    "badge",
+                    entrant.status === "withdrawn"
+                      ? "badge-muted"
+                      : entrant.status === "confirmed"
+                        ? "badge-green"
+                        : "badge-amber",
+                  )}
+                >
+                  {entrant.status === "withdrawn"
+                    ? "снят"
+                    : entrant.status === "confirmed"
+                      ? "подтверждён"
+                      : "заявлен"}
+                </span>
+                {canEdit && (
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      title={entrant.status === "confirmed" ? "Вернуть в заявку" : "Подтвердить"}
+                      onClick={() => patch(entrant.id, { status: entrant.status === "confirmed" ? "pending" : "confirmed" })}
+                    >
+                      <Check size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      title="Убрать"
+                      onClick={() => remove(entrant.id)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {entrants.length === 0 && (
+              <p className="p-5 text-sm text-graphite-500">Состав пуст. Добавьте спортсменов справа.</p>
+            )}
+          </div>
+        </AdminCard>
+
+        {canEdit && (
+          <AdminCard>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">Добавить</h3>
+            {event.discipline === "singles" ? (
+              <>
+                <input
+                  className="input mt-3"
+                  placeholder="Поиск по фамилии"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+                <div className="mt-3 max-h-64 overflow-y-auto border border-navy-100">
+                  {filtered.map((athlete: ConstructorAthlete) => (
+                    <label key={athlete.id} className="flex cursor-pointer items-center gap-2 border-b border-navy-50 px-3 py-2 text-sm last:border-0 hover:bg-mist">
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(athlete.id)}
+                        onChange={(event) =>
+                          setSelected((current) =>
+                            event.target.checked
+                              ? [...current, athlete.id]
+                              : current.filter((id) => id !== athlete.id),
+                          )
+                        }
+                      />
+                      <span className="min-w-0 flex-1 truncate">{athlete.full_name}</span>
+                      <span className="text-xs text-graphite-500">
+                        {athlete.birth_year ?? "год н/д"} · {athlete.rating}
+                      </span>
+                    </label>
+                  ))}
+                  {filtered.length === 0 && (
+                    <p className="p-3 text-xs text-graphite-500">Ничего не найдено.</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm mt-3"
+                  disabled={busy || selected.length === 0}
+                  onClick={() => add({ athlete_ids: selected })}
+                >
+                  <UserPlus size={14} aria-hidden="true" /> Добавить выбранных ({selected.length})
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="mt-3 grid gap-2">
+                  <select className="input" value={pairLeft} onChange={(e) => setPairLeft(e.target.value)}>
+                    <option value="">Первый спортсмен</option>
+                    {(athletes.data?.items ?? []).map((athlete) => (
+                      <option key={athlete.id} value={athlete.id}>
+                        {athlete.full_name} · {athlete.rating}
+                      </option>
+                    ))}
+                  </select>
+                  <select className="input" value={pairRight} onChange={(e) => setPairRight(e.target.value)}>
+                    <option value="">Второй спортсмен</option>
+                    {(athletes.data?.items ?? []).map((athlete) => (
+                      <option key={athlete.id} value={athlete.id}>
+                        {athlete.full_name} · {athlete.rating}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={busy || !pairLeft || !pairRight || pairLeft === pairRight}
+                    onClick={() => add({ pairs: [[pairLeft, pairRight]] })}
+                  >
+                    <Plus size={14} aria-hidden="true" /> Добавить пару
+                  </button>
+                </div>
+              </>
+            )}
+          </AdminCard>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DrawTab({
+  event,
+  stages,
+  entrants,
+  canEdit,
+  reload,
+}: {
+  event: EventAdmin;
+  stages: EventBoardStage[];
+  entrants: EventEntrant[];
+  canEdit: boolean;
+  reload: () => void;
+}) {
+  const active = entrants.filter((entrant) => entrant.status !== "withdrawn");
+  const suggested = Math.max(1, Math.min(8, Math.ceil(active.length / 4)));
+  const [groups, setGroups] = useState(suggested);
+  const [mode, setMode] = useState<"rating" | "random" | "sequential">("rating");
+  const [advance, setAdvance] = useState(2);
+  const [preview, setPreview] = useState<Array<{ no: number; title: string; entrants: Array<{ id: string; name: string; seed: number }> }> | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const runPreview = async () => {
+    setBusy(true);
+    try {
+      const result = await api.admin.events.drawPreview(event.id, { groups, mode });
+      setPreview(result.groups);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось построить жеребьёвку");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const apply = async () => {
+    if (stages.length > 0 && !window.confirm("Жеребьёвка заменит текущие этапы и сыгранные встречи. Продолжить?")) return;
+    setBusy(true);
+    try {
+      await api.admin.events.drawApply(event.id, { groups, mode });
+      toast.success("Жеребьёвка сохранена");
+      setPreview(null);
+      reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось сохранить жеребьёвку");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const bracket = async () => {
+    if (!window.confirm("Построить сетку? Прежняя сетка будет заменена.")) return;
+    setBusy(true);
+    try {
+      const result = await api.admin.events.bracket(event.id, { advance });
+      toast.success(`Сетка построена: участников ${result.qualifiers}`);
+      reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось построить сетку");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <AdminCard>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="field">
+            <span className="field-label">Групп</span>
+            <input
+              type="number"
+              min={1}
+              max={32}
+              className="input w-24"
+              value={groups}
+              onChange={(e) => setGroups(Number(e.target.value) || 1)}
+              disabled={!canEdit}
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">Порядок</span>
+            <select className="input" value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} disabled={!canEdit}>
+              <option value="rating">Змейка по рейтингу</option>
+              <option value="random">Случайно внутри корзины</option>
+              <option value="sequential">Подряд по силе</option>
+            </select>
+          </label>
+          <button type="button" className="btn btn-outline btn-sm" onClick={runPreview} disabled={busy || !canEdit}>
+            Предпросмотр
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={apply} disabled={busy || !canEdit}>
+            Сохранить жеребьёвку
+          </button>
+          <span className="mx-2 h-6 w-px bg-navy-100" />
+          <label className="field">
+            <span className="field-label">В сетку из группы</span>
+            <input
+              type="number"
+              min={1}
+              max={8}
+              className="input w-20"
+              value={advance}
+              onChange={(e) => setAdvance(Number(e.target.value) || 1)}
+              disabled={!canEdit}
+            />
+          </label>
+          <button type="button" className="btn btn-outline btn-sm" onClick={bracket} disabled={busy || !canEdit}>
+            <Trophy size={14} aria-hidden="true" /> Построить сетку
+          </button>
+        </div>
+        <p className="mt-3 text-xs text-graphite-500">
+          Змейка: сильнейшие расходятся по разным группам. Сетка строится из победителей групп или, если групп нет, из всех участников по посеву.
+        </p>
+      </AdminCard>
+
+      {preview && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {preview.map((group) => (
+            <AdminCard key={group.no} className="p-3">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-600">{group.title}</h4>
+              <ol className="mt-2 space-y-1 text-sm">
+                {group.entrants.map((entrant) => (
+                  <li key={entrant.id} className="flex justify-between gap-2">
+                    <span className="truncate">
+                      <span className="mr-1 text-[11px] text-graphite-400">{entrant.seed}</span>
+                      {entrant.name}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </AdminCard>
+          ))}
+        </div>
+      )}
+
+      {stages.length > 0 && (
+        <p className="text-sm text-graphite-600">
+          Этапы: {stages.map((stage) => `${stage.title} (${stage.match_count} встреч)`).join(", ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SchemeTab({
+  event,
+  canEdit,
+  reload,
+}: {
+  event: EventAdmin;
+  canEdit: boolean;
+  reload: () => void;
+}) {
+  const options = useAsync((signal) => api.admin.events.options(event.id, signal), [event.id]);
+  const [busy, setBusy] = useState("");
+
+  const apply = async (option: { id: string; title: string; group_count: number }) => {
+    if (!window.confirm(`Применить вариант «${option.title}»? Текущие этапы и сыгранные встречи будут заменены.`)) return;
+    setBusy(option.id);
+    try {
+      if (option.id === "bracket" || option.id === "bracket_all") {
+        await api.admin.events.bracket(event.id, { advance: 2 });
+      } else if (option.id === "groups_bracket") {
+        await api.admin.events.drawApply(event.id, { groups: Math.max(1, option.group_count), mode: "rating" });
+        await api.admin.events.bracket(event.id, { advance: 2 });
+      } else {
+        await api.admin.events.drawApply(event.id, {
+          groups: option.id === "round_robin" ? 1 : Math.max(1, option.group_count),
+          mode: "rating",
+        });
+      }
+      toast.success("Система применена");
+      reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось применить систему");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <AdminCard>
+        <p className="text-sm text-graphite-600">
+          Варианты считаются по числу участников, столов и окну времени турнира. Время — оценка: параллельно идёт не больше встреч, чем столов.
+        </p>
+      </AdminCard>
+      {options.loading ? (
+        <p className="text-sm text-graphite-500">Считаем варианты…</p>
+      ) : options.error ? (
+        <p className="text-sm text-accent-700">{options.error}</p>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {(options.data?.items ?? []).map((option) => (
+            <AdminCard key={option.id} className="flex flex-col justify-between">
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="text-lg normal-case tracking-normal">{option.title}</h3>
+                  <span className={cn("badge", option.fits ? "badge-green" : "badge-amber")}>
+                    {option.fits ? "укладывается" : "не хватает времени"}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-graphite-500">{option.description}</p>
+                <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-wider text-graphite-400">Встреч</dt>
+                    <dd className="font-display text-lg">{option.matches}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-wider text-graphite-400">Время</dt>
+                    <dd className="font-display text-lg">{option.minutes} мин</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-wider text-graphite-400">На игрока</dt>
+                    <dd>
+                      {option.per_player_min === option.per_player_max
+                        ? option.per_player_min
+                        : `${option.per_player_min}–${option.per_player_max}`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-wider text-graphite-400">Все места</dt>
+                    <dd>{option.all_places ? "да" : "нет"}</dd>
+                  </div>
+                </dl>
+                <ul className="mt-3 space-y-1 text-xs">
+                  {option.pros.map((pro) => (
+                    <li key={pro} className="text-emerald-800">+ {pro}</li>
+                  ))}
+                  {option.cons.map((con) => (
+                    <li key={con} className="text-accent-700">− {con}</li>
+                  ))}
+                </ul>
+              </div>
+              {canEdit && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm mt-4"
+                  onClick={() => apply(option)}
+                  disabled={Boolean(busy)}
+                >
+                  {busy === option.id ? "Применяем…" : "Применить и развести"}
+                </button>
+              )}
+            </AdminCard>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ResultsTab({
+  event,
+  stages,
+  canEdit,
+  reload,
+}: {
+  event: EventAdmin;
+  stages: EventBoardStage[];
+  canEdit: boolean;
+  reload: () => void;
+}) {
+  const [start, setStart] = useState("10:00");
+  const [tables, setTables] = useState(8);
+  const [minutes, setMinutes] = useState(15);
+  const [busy, setBusy] = useState(false);
+
+  const schedule = async () => {
+    setBusy(true);
+    try {
+      const result = await api.admin.events.schedule(event.tournament_id, { start, tables, minutes });
+      toast.success(`Расставлено встреч: ${result.scheduled}`);
+      reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось разложить расписание");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {canEdit && (
+        <AdminCard>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="field">
+              <span className="field-label">Начало</span>
+              <input type="time" className="input w-28" value={start} onChange={(e) => setStart(e.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field-label">Столов</span>
+              <input
+                type="number"
+                min={1}
+                max={64}
+                className="input w-24"
+                value={tables}
+                onChange={(e) => setTables(Number(e.target.value) || 1)}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Минут на встречу</span>
+              <input
+                type="number"
+                min={5}
+                max={120}
+                className="input w-28"
+                value={minutes}
+                onChange={(e) => setMinutes(Number(e.target.value) || 15)}
+              />
+            </label>
+            <button type="button" className="btn btn-outline btn-sm" onClick={schedule} disabled={busy}>
+              <CalendarClock size={14} aria-hidden="true" /> Разложить расписание
+            </button>
+          </div>
+        </AdminCard>
+      )}
+      {stages.length === 0 ? (
+        <AdminCard>
+          <p className="text-sm text-graphite-500">Сначала проведите жеребьёвку: групп или сетки ещё нет.</p>
+        </AdminCard>
+      ) : (
+        stages.map((stage) => (
+          <div key={stage.id} className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">
+                {stage.title}
+              </h3>
+              <span className="text-xs text-graphite-500">
+                сыграно {stage.played_count} из {stage.match_count}
+              </span>
+            </div>
+            <div className="grid gap-3 lg:grid-cols-2">
+              {stage.groups.map((group) => (
+                <GroupCard key={group.no} group={group} kind={stage.kind} canEdit={canEdit} onSaved={reload} />
+              ))}
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function PlacesTab({
+  event,
+  entrants,
+  places,
+  canEdit,
+  reload,
+}: {
+  event: EventAdmin;
+  entrants: EventEntrant[];
+  places: EventPlaceRow[];
+  canEdit: boolean;
+  reload: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const names = new Map(entrants.map((entrant) => [entrant.id, entrant.display_name]));
+  const byCity = new Map<string, number>();
+  for (const entrant of entrants) {
+    if (entrant.city) byCity.set(entrant.city, (byCity.get(entrant.city) ?? 0) + 1);
+  }
+  const stats = [...byCity.entries()].sort((a, b) => b[1] - a[1]);
+  const finish = async () => {
+    setBusy(true);
+    try {
+      await api.admin.events.finish(event.id);
+      toast.success("Итоги подведены");
+      reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось подвести итоги");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-4">
+      <AdminCard>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">Итоговые места</h3>
+            <p className="mt-1 text-xs text-graphite-500">
+              Места считаются по сетке и таблицам групп. Клубный рейтинг меняется только в одиночных разрядах.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {canEdit && event.status !== "finished" && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={finish} disabled={busy}>
+                {busy ? "Считаем…" : "Подвести итоги"}
+              </button>
+            )}
+            {places.length > 0 && (
+              <>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => window.print()}>
+                  Печать
+                </button>
+                <a
+                  className="btn btn-outline btn-sm"
+                  href={`/api/admin/events/events/${encodeURIComponent(event.id)}/protocol`}
+                >
+                  <Download size={14} aria-hidden="true" /> Протокол CSV
+                </a>
+              </>
+            )}
+          </div>
+        </div>
+      </AdminCard>
+      {places.length > 0 ? (
+        <AdminCard className="p-0">
+          <div className="overflow-x-auto">
+            <table className="table-excel min-w-[420px] text-sm">
+              <thead>
+                <tr className="border-b border-navy-100 text-left text-xs uppercase tracking-[0.08em] text-graphite-500">
+                  <th className="w-16 px-3 py-2">Место</th>
+                  <th className="px-3 py-2">Участник</th>
+                  <th className="w-14 px-3 py-2 text-center whitespace-nowrap">Победы</th>
+                  <th className="w-16 px-3 py-2 text-center whitespace-nowrap">Пораж.</th>
+                  <th className="px-3 py-2 whitespace-nowrap">Откуда</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-navy-100">
+                {places.map((place) => (
+                  <tr key={place.entrant_id}>
+                    <td className="px-3 py-2 font-display text-lg">{place.place}</td>
+                    <td className="px-3 py-2">{names.get(place.entrant_id) ?? "—"}</td>
+                    <td className="px-3 py-2 text-center tabular-nums">{place.wins ?? "—"}</td>
+                    <td className="px-3 py-2 text-center tabular-nums">{place.losses ?? "—"}</td>
+                    <td className="px-3 py-2 text-xs text-graphite-500">{place.note || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </AdminCard>
+      ) : (
+        <AdminCard>
+          <p className="text-sm text-graphite-500">Итоги ещё не подведены.</p>
+        </AdminCard>
+      )}
+      {stats.length > 0 && (
+        <AdminCard>
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">
+            Участники по городам
+          </h3>
+          <div className="mt-3 grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+            {stats.map(([city, count]) => (
+              <div key={city} className="flex items-baseline justify-between gap-3 border-b border-navy-100 py-1.5 text-sm">
+                <span className="truncate text-graphite-700">{city}</span>
+                <span className="font-display text-navy-900">{count}</span>
+              </div>
+            ))}
+          </div>
+        </AdminCard>
+      )}
+    </div>
+  );
+}
+
+export default function EventBoardPage() {
+  const { id = "" } = useParams();
+  const { user } = useAdmin();
+  const canEdit = user.role !== "viewer";
+  const detail = useAsync((signal) => api.admin.events.tournament(id, signal), [id]);
+  const [activeEvent, setActiveEvent] = useState<string>("");
+  const [tab, setTab] = useState<Tab>("entries");
+  const [addingEvent, setAddingEvent] = useState(false);
+  const [newEventTitle, setNewEventTitle] = useState("");
+  const [publishing, setPublishing] = useState(false);
+
+  const tournament = detail.data?.item.tournament as Record<string, unknown> | undefined;
+  const events = detail.data?.item.events ?? [];
+  const eventId = activeEvent || events[0]?.id || "";
+
+  const eventDetail = useAsync(
+    (signal) => api.admin.events.event(eventId, signal),
+    [eventId],
+    Boolean(eventId),
+  );
+
+  const reloadEvent = () => {
+    eventDetail.reload();
+    detail.reload();
+  };
+
+  const event = eventDetail.data?.item.event;
+  const entrants = eventDetail.data?.item.entrants ?? [];
+  const stages = eventDetail.data?.item.board.stages ?? [];
+  const places = eventDetail.data?.item.places ?? [];
+
+  const publish = async (value: boolean) => {
+    setPublishing(true);
+    try {
+      await api.admin.events.updateTournament(id, { is_published: value });
+      toast.success(value ? "Соревнование опубликовано" : "Соревнование снято с сайта");
+      detail.reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось изменить публикацию");
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const addEvent = async () => {
+    if (newEventTitle.trim().length < 2) {
+      toast.error("Название разряда слишком короткое");
+      return;
+    }
+    try {
+      const result = await api.admin.events.addEvent(id, {
+        title: newEventTitle.trim(),
+        discipline: "singles",
+        gender: "mixed",
+        birth_year_from: null,
+        birth_year_to: null,
+        best_of: 5,
+      });
+      setNewEventTitle("");
+      setAddingEvent(false);
+      setActiveEvent(result.id);
+      detail.reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось добавить разряд");
+    }
+  };
+
+  if (detail.loading && !tournament) {
+    return <p className="p-6 text-sm text-graphite-500">Загружаем соревнование…</p>;
+  }
+  if (detail.error || !tournament) {
+    return (
+      <div className="space-y-4">
+        <Link to="/admin/events" className="btn btn-outline btn-sm">
+          <ArrowLeft size={14} aria-hidden="true" /> К списку
+        </Link>
+        <p className="text-sm text-accent-700">{detail.error ?? "Соревнование не найдено."}</p>
+      </div>
+    );
+  }
+
+  const published = Number(tournament.is_published ?? 0) === 1;
+
+  return (
+    <div className="space-y-6">
+      <Link to="/admin/events" className="inline-flex items-center gap-1 text-xs uppercase tracking-wider text-graphite-500 hover:text-navy-900">
+        <ArrowLeft size={13} aria-hidden="true" /> Все соревнования
+      </Link>
+      <AdminPageHeader
+        eyebrow={String(tournament.event_status ?? "draft") === "finished" ? "Завершено" : "Соревнование"}
+        title={String(tournament.title ?? "")}
+        description={[formatDate(String(tournament.held_on ?? "")), String(tournament.venue ?? "")].filter(Boolean).join(" · ")}
+        actions={
+          <>
+            <a
+              className="btn btn-outline btn-sm"
+              href={`/turniry/${encodeURIComponent(id)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Открыть на сайте
+            </a>
+            {canEdit && (
+              <button
+                type="button"
+                className={published ? "btn btn-outline btn-sm" : "btn btn-primary btn-sm"}
+                onClick={() => publish(!published)}
+                disabled={publishing}
+              >
+                {published ? "Снять с сайта" : "Опубликовать"}
+              </button>
+            )}
+          </>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
+        {events.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={cn(
+              "border px-4 py-2 text-left text-sm transition-colors",
+              item.id === eventId
+                ? "border-navy-900 bg-navy-900 text-white"
+                : "border-navy-100 bg-white text-graphite-700 hover:border-navy-300",
+            )}
+            onClick={() => {
+              setActiveEvent(item.id);
+              setTab("entries");
+            }}
+          >
+            <span className="block font-medium">{item.title}</span>
+            <span className={cn("block text-[11px]", item.id === eventId ? "text-white/60" : "text-graphite-500")}>
+              {genderLabel(item.gender)} · {disciplineLabel(item.discipline)} · до {item.best_of} · участников {item.entrants ?? 0}
+            </span>
+          </button>
+        ))}
+        {canEdit &&
+          (addingEvent ? (
+            <span className="flex items-center gap-1 border border-navy-200 bg-white p-1">
+              <input
+                className="input h-9 w-44"
+                autoFocus
+                placeholder="Название разряда"
+                value={newEventTitle}
+                onChange={(e) => setNewEventTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void addEvent();
+                  if (e.key === "Escape") setAddingEvent(false);
+                }}
+              />
+              <button type="button" className="btn btn-primary btn-sm" onClick={addEvent}>
+                <Check size={14} aria-hidden="true" />
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAddingEvent(false)}>
+                <Plus size={14} className="rotate-45" aria-hidden="true" />
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setAddingEvent(true)}>
+              <Plus size={14} aria-hidden="true" /> Разряд
+            </button>
+          ))}
+      </div>
+
+      {!eventId ? (
+        <AdminCard>
+          <p className="text-sm text-graphite-500">В соревновании пока нет разрядов. Добавьте первый.</p>
+        </AdminCard>
+      ) : eventDetail.loading && !event ? (
+        <p className="text-sm text-graphite-500">Загружаем разряд…</p>
+      ) : eventDetail.error ? (
+        <p className="text-sm text-accent-700">{eventDetail.error}</p>
+      ) : event ? (
+        <>
+          <div className="flex flex-wrap gap-1 border-b border-navy-100">
+            {TABS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={cn(
+                  "border-b-2 px-4 py-2 text-sm transition-colors",
+                  tab === item.id
+                    ? "border-accent-600 font-medium text-navy-900"
+                    : "border-transparent text-graphite-500 hover:text-navy-900",
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {tab === "entries" && (
+            <EntriesTab event={event} entrants={entrants} canEdit={canEdit} reload={reloadEvent} />
+          )}
+          {tab === "draw" && (
+            <DrawTab event={event} stages={stages} entrants={entrants} canEdit={canEdit} reload={reloadEvent} />
+          )}
+          {tab === "scheme" && <SchemeTab event={event} canEdit={canEdit} reload={reloadEvent} />}
+          {tab === "results" && (
+            <ResultsTab event={event} stages={stages} canEdit={canEdit} reload={reloadEvent} />
+          )}
+          {tab === "places" && (
+            <PlacesTab event={event} entrants={entrants} places={places} canEdit={canEdit} reload={reloadEvent} />
+          )}
+        </>
+      ) : null}
+    </div>
+  );
+}

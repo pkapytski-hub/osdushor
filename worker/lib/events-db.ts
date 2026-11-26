@@ -1,0 +1,1721 @@
+// Хранение соревнований на таблицах event_*: турнир, разряды, участники,
+// этапы, встречи и итоговые места. Расчёт — в worker/lib/events.ts.
+
+import { uuid } from "./http";
+import {
+  bracketMatchPlan,
+  bracketPlaces,
+  gameSets,
+  groupMatchPlan,
+  groupStandings,
+  groupTitle,
+  matchWinner,
+  previewGroups,
+  scoreProblem,
+  seedOrder,
+  snakeGroups,
+  sequentialGroups,
+  type DrawEntrant,
+  type DrawnEntrant,
+  type ExistingBracketMatch,
+} from "./events";
+import { roundLabel } from "./events";
+import { winnerDelta, loserDelta } from "./tournament";
+
+export interface EventTournamentRow {
+  id: string;
+  title: string;
+  held_on: string;
+  venue: string;
+  organizer: string;
+  days: number;
+  time_start: string;
+  time_end: string;
+  rest_minutes: number;
+  schedule_tables: number;
+  schedule_minutes: number;
+  event_status: string;
+  is_published: number;
+  is_finished: number;
+  event_count: number;
+  entrant_count: number;
+  match_count: number;
+  played_count: number;
+}
+
+export interface EventRow {
+  id: string;
+  tournament_id: string;
+  ordinal: number;
+  title: string;
+  discipline: string;
+  gender: string;
+  birth_year_from: number | null;
+  birth_year_to: number | null;
+  scheme_id: string | null;
+  best_of: number;
+  max_entries: number | null;
+  status: string;
+}
+
+export interface EntrantRow {
+  id: string;
+  event_id: string;
+  kind: "single" | "team";
+  athlete_id: string | null;
+  display_name: string;
+  seed: number;
+  rating_at_draw: number;
+  rating_source: string;
+  status: string;
+  note: string;
+  birth_year: number | null;
+  gender: string | null;
+  city: string | null;
+  organization: string | null;
+  club_rating: number;
+  external_rating: number | null;
+  members: Array<{ athlete_id: string; full_name: string }>;
+}
+
+export interface StageRow {
+  id: string;
+  event_id: string;
+  ordinal: number;
+  kind: "groups" | "bracket";
+  title: string;
+  params: Record<string, unknown>;
+}
+
+export interface MatchRow {
+  id: string;
+  stage_id: string;
+  group_no: number | null;
+  round: number;
+  slot: number;
+  place_from: number | null;
+  place_to: number | null;
+  entrant_a: string | null;
+  entrant_b: string | null;
+  sets_a: number | null;
+  sets_b: number | null;
+  games: Array<{ a: number; b: number }>;
+  walkover: number;
+  walkover_side: string | null;
+  winner_id: string | null;
+  status: string;
+  table_no: number | null;
+  scheduled_at: string | null;
+  called_at: string | null;
+  manual_schedule: number;
+}
+
+const BATCH = 80;
+
+async function run(env: Env, statements: D1PreparedStatement[]): Promise<void> {
+  for (let index = 0; index < statements.length; index += BATCH) {
+    const slice = statements.slice(index, index + BATCH);
+    if (slice.length > 0) await env.DB.batch(slice);
+  }
+}
+
+function insertStatements(
+  env: Env,
+  table: string,
+  columns: string[],
+  rows: unknown[][],
+): D1PreparedStatement[] {
+  if (rows.length === 0) return [];
+  const per = Math.max(1, Math.floor(90 / columns.length));
+  const tuple = `(${columns.map(() => "?").join(", ")})`;
+  const statements: D1PreparedStatement[] = [];
+  for (let index = 0; index < rows.length; index += per) {
+    const slice = rows.slice(index, index + per);
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO ${table} (${columns.join(", ")}) VALUES ${slice.map(() => tuple).join(", ")}`,
+      ).bind(...slice.flat()),
+    );
+  }
+  return statements;
+}
+
+function numberOrNull(value: unknown): number | null {
+  return value == null || value === "" ? null : Number(value);
+}
+
+function parseGames(value: unknown): Array<{ a: number; b: number }> {
+  if (typeof value !== "string" || !value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+      .map((item) => ({ a: Number(item.a) || 0, b: Number(item.b) || 0 }));
+  } catch {
+    return [];
+  }
+}
+
+function parseParams(value: unknown): Record<string, unknown> {
+  if (typeof value !== "string" || !value) return {};
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+// ---------------------------------------------------------------- турниры
+
+export async function listEventTournaments(env: Env): Promise<EventTournamentRow[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT t.id, t.title, t.held_on, t.venue, t.organizer, t.days, t.time_start, t.time_end,
+            t.rest_minutes, t.schedule_tables, t.schedule_minutes, t.event_status,
+            t.is_published, t.is_finished,
+            (SELECT COUNT(*) FROM tournament_events e WHERE e.tournament_id = t.id) AS event_count,
+            (SELECT COUNT(*) FROM event_entrants en
+               JOIN tournament_events e ON e.id = en.event_id
+              WHERE e.tournament_id = t.id) AS entrant_count,
+            (SELECT COUNT(*) FROM event_stage_matches m
+               JOIN event_stages s ON s.id = m.stage_id
+               JOIN tournament_events e ON e.id = s.event_id
+              WHERE e.tournament_id = t.id) AS match_count,
+            (SELECT COUNT(*) FROM event_stage_matches m
+               JOIN event_stages s ON s.id = m.stage_id
+               JOIN tournament_events e ON e.id = s.event_id
+              WHERE e.tournament_id = t.id AND m.sets_a IS NOT NULL) AS played_count
+       FROM tournaments t
+      WHERE EXISTS (SELECT 1 FROM tournament_events e WHERE e.tournament_id = t.id)
+      ORDER BY t.held_on DESC, t.created_at DESC`,
+  ).all<Record<string, unknown>>();
+  return (results ?? []).map((row) => ({
+    id: String(row.id),
+    title: String(row.title),
+    held_on: String(row.held_on),
+    venue: String(row.venue ?? ""),
+    organizer: String(row.organizer ?? ""),
+    days: Number(row.days ?? 1),
+    time_start: String(row.time_start ?? "10:00"),
+    time_end: String(row.time_end ?? "18:00"),
+    rest_minutes: Number(row.rest_minutes ?? 10),
+    schedule_tables: Number(row.schedule_tables ?? 8),
+    schedule_minutes: Number(row.schedule_minutes ?? 15),
+    event_status: String(row.event_status ?? "draft"),
+    is_published: Number(row.is_published ?? 0),
+    is_finished: Number(row.is_finished ?? 0),
+    event_count: Number(row.event_count ?? 0),
+    entrant_count: Number(row.entrant_count ?? 0),
+    match_count: Number(row.match_count ?? 0),
+    played_count: Number(row.played_count ?? 0),
+  }));
+}
+
+export async function loadTournamentEvents(env: Env, tournamentId: string): Promise<EventRow[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT id, tournament_id, ordinal, title, discipline, gender, birth_year_from,
+            birth_year_to, scheme_id, best_of, max_entries, status
+       FROM tournament_events WHERE tournament_id = ? ORDER BY ordinal`,
+  )
+    .bind(tournamentId)
+    .all<Record<string, unknown>>();
+  return (results ?? []).map((row) => ({
+    id: String(row.id),
+    tournament_id: String(row.tournament_id),
+    ordinal: Number(row.ordinal ?? 1),
+    title: String(row.title),
+    discipline: String(row.discipline ?? "singles"),
+    gender: String(row.gender ?? "mixed"),
+    birth_year_from: numberOrNull(row.birth_year_from),
+    birth_year_to: numberOrNull(row.birth_year_to),
+    scheme_id: row.scheme_id == null ? null : String(row.scheme_id),
+    best_of: Number(row.best_of ?? 5),
+    max_entries: numberOrNull(row.max_entries),
+    status: String(row.status ?? "draft"),
+  }));
+}
+
+export async function loadEvent(env: Env, eventId: string): Promise<EventRow | null> {
+  const row = await env.DB.prepare(
+    `SELECT id, tournament_id, ordinal, title, discipline, gender, birth_year_from,
+            birth_year_to, scheme_id, best_of, max_entries, status
+       FROM tournament_events WHERE id = ?`,
+  )
+    .bind(eventId)
+    .first<Record<string, unknown>>();
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    tournament_id: String(row.tournament_id),
+    ordinal: Number(row.ordinal ?? 1),
+    title: String(row.title),
+    discipline: String(row.discipline ?? "singles"),
+    gender: String(row.gender ?? "mixed"),
+    birth_year_from: numberOrNull(row.birth_year_from),
+    birth_year_to: numberOrNull(row.birth_year_to),
+    scheme_id: row.scheme_id == null ? null : String(row.scheme_id),
+    best_of: Number(row.best_of ?? 5),
+    max_entries: numberOrNull(row.max_entries),
+    status: String(row.status ?? "draft"),
+  };
+}
+
+export async function createEventTournament(
+  env: Env,
+  input: {
+    title: string;
+    heldOn: string;
+    venue: string;
+    organizer: string;
+    days: number;
+    timeStart: string;
+    timeEnd: string;
+    restMinutes: number;
+    tables: number;
+    minutes: number;
+    events: Array<{
+      title: string;
+      discipline: string;
+      gender: string;
+      birth_year_from: number | null;
+      birth_year_to: number | null;
+      best_of: number;
+    }>;
+  },
+): Promise<string> {
+  const id = uuid();
+  const format = "round_robin";
+  await env.DB.prepare(
+    `INSERT INTO tournaments (id, title, held_on, format, scheme_id, group_size, playoff_size,
+       best_of, coefficient, is_published, is_finished, show_schedule,
+       schedule_start, schedule_tables, schedule_minutes, venue, organizer, days,
+       time_start, time_end, rest_minutes, event_status)
+     VALUES (?, ?, ?, ?, NULL, 6, 8, 5, 0.5, 0, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')`,
+  )
+    .bind(
+      id,
+      input.title,
+      input.heldOn,
+      format,
+      input.timeStart,
+      input.tables,
+      input.minutes,
+      input.venue,
+      input.organizer,
+      input.days,
+      input.timeStart,
+      input.timeEnd,
+      input.restMinutes,
+    )
+    .run();
+  const statements = input.events.map((event, index) =>
+    env.DB.prepare(
+      `INSERT INTO tournament_events (id, tournament_id, ordinal, title, discipline, gender,
+         birth_year_from, birth_year_to, best_of, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'entry')`,
+    ).bind(
+      uuid(),
+      id,
+      index + 1,
+      event.title,
+      event.discipline,
+      event.gender,
+      event.birth_year_from,
+      event.birth_year_to,
+      event.best_of,
+    ),
+  );
+  await run(env, statements);
+  return id;
+}
+
+export async function addEvent(
+  env: Env,
+  tournamentId: string,
+  input: {
+    title: string;
+    discipline: string;
+    gender: string;
+    birth_year_from: number | null;
+    birth_year_to: number | null;
+    best_of: number;
+  },
+): Promise<string> {
+  const order = await env.DB.prepare(
+    "SELECT COALESCE(MAX(ordinal), 0) + 1 AS next FROM tournament_events WHERE tournament_id = ?",
+  )
+    .bind(tournamentId)
+    .first<{ next: number }>();
+  const id = uuid();
+  await env.DB.prepare(
+    `INSERT INTO tournament_events (id, tournament_id, ordinal, title, discipline, gender,
+       birth_year_from, birth_year_to, best_of, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'entry')`,
+  )
+    .bind(
+      id,
+      tournamentId,
+      Number(order?.next ?? 1),
+      input.title,
+      input.discipline,
+      input.gender,
+      input.birth_year_from,
+      input.birth_year_to,
+      input.best_of,
+    )
+    .run();
+  return id;
+}
+
+export async function updateEvent(
+  env: Env,
+  eventId: string,
+  fields: Record<string, unknown>,
+): Promise<void> {
+  const allowed = [
+    "title",
+    "discipline",
+    "gender",
+    "birth_year_from",
+    "birth_year_to",
+    "best_of",
+    "status",
+    "max_entries",
+  ];
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const key of allowed) {
+    if (!(key in fields)) continue;
+    sets.push(`${key} = ?`);
+    values.push(fields[key]);
+  }
+  if (sets.length === 0) return;
+  values.push(eventId);
+  await env.DB.prepare(
+    `UPDATE tournament_events SET ${sets.join(", ")}, updated_at = datetime('now') WHERE id = ?`,
+  )
+    .bind(...values)
+    .run();
+}
+
+export async function updateTournament(
+  env: Env,
+  id: string,
+  fields: Record<string, unknown>,
+): Promise<void> {
+  const allowed = [
+    "title",
+    "held_on",
+    "venue",
+    "organizer",
+    "days",
+    "time_start",
+    "time_end",
+    "rest_minutes",
+    "schedule_tables",
+    "schedule_minutes",
+    "event_status",
+    "is_published",
+    "is_finished",
+  ];
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const key of allowed) {
+    if (!(key in fields)) continue;
+    sets.push(`${key} = ?`);
+    values.push(fields[key]);
+  }
+  if (sets.length === 0) return;
+  values.push(id);
+  await env.DB.prepare(
+    `UPDATE tournaments SET ${sets.join(", ")}, updated_at = datetime('now') WHERE id = ?`,
+  )
+    .bind(...values)
+    .run();
+}
+
+// ---------------------------------------------------------------- участники
+
+export async function listEntrants(env: Env, eventId: string): Promise<EntrantRow[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT en.*, a.birth_year, a.gender, a.city, a.organization, a.rating AS club_rating,
+            a.rating_external AS external_rating
+       FROM event_entrants en
+       LEFT JOIN athletes a ON a.id = en.athlete_id
+      WHERE en.event_id = ?
+      ORDER BY en.seed, en.display_name`,
+  )
+    .bind(eventId)
+    .all<Record<string, unknown>>();
+  const rows = results ?? [];
+  const members = await loadMembers(
+    env,
+    rows.map((row) => String(row.id)),
+  );
+  return rows.map((row) => ({
+    id: String(row.id),
+    event_id: String(row.event_id),
+    kind: String(row.kind) === "team" ? "team" : "single",
+    athlete_id: row.athlete_id == null ? null : String(row.athlete_id),
+    display_name: String(row.display_name ?? ""),
+    seed: Number(row.seed ?? 0),
+    rating_at_draw: Number(row.rating_at_draw ?? 0),
+    rating_source: String(row.rating_source ?? "club"),
+    status: String(row.status ?? "pending"),
+    note: String(row.note ?? ""),
+    birth_year: numberOrNull(row.birth_year),
+    gender: row.gender == null ? null : String(row.gender),
+    city: row.city == null ? null : String(row.city),
+    organization: row.organization == null ? null : String(row.organization),
+    club_rating: Number(row.club_rating ?? 0),
+    external_rating: numberOrNull(row.external_rating),
+    members: members.get(String(row.id)) ?? [],
+  }));
+}
+
+async function loadMembers(
+  env: Env,
+  entrantIds: string[],
+): Promise<Map<string, Array<{ athlete_id: string; full_name: string }>>> {
+  const map = new Map<string, Array<{ athlete_id: string; full_name: string }>>();
+  if (entrantIds.length === 0) return map;
+  const placeholders = entrantIds.map(() => "?").join(", ");
+  const { results } = await env.DB.prepare(
+    `SELECT m.entrant_id, m.athlete_id, a.full_name
+       FROM entrant_members m JOIN athletes a ON a.id = m.athlete_id
+      WHERE m.entrant_id IN (${placeholders})`,
+  )
+    .bind(...entrantIds)
+    .all<{ entrant_id: string; athlete_id: string; full_name: string }>();
+  for (const row of results ?? []) {
+    const list = map.get(row.entrant_id) ?? [];
+    list.push({ athlete_id: row.athlete_id, full_name: row.full_name });
+    map.set(row.entrant_id, list);
+  }
+  return map;
+}
+
+function ratingFor(
+  athlete: { rating: number; rating_external: number | null },
+  source: "club" | "external",
+): number {
+  if (source === "external" && athlete.rating_external != null) return Number(athlete.rating_external);
+  return Number(athlete.rating ?? 0);
+}
+
+export interface AddEntrantsResult {
+  added: number;
+  skipped: Array<{ name: string; reason: string }>;
+}
+
+export async function addEntrants(
+  env: Env,
+  event: EventRow,
+  athleteIds: string[],
+  pairs: Array<[string, string]>,
+  source: "club" | "external",
+): Promise<AddEntrantsResult> {
+  const ids = [...new Set([...athleteIds, ...pairs.flat()])];
+  if (ids.length === 0) return { added: 0, skipped: [] };
+  const placeholders = ids.map(() => "?").join(", ");
+  const { results } = await env.DB.prepare(
+    `SELECT id, full_name, birth_year, gender, rating, rating_external, is_archived
+       FROM athletes WHERE id IN (${placeholders})`,
+  )
+    .bind(...ids)
+    .all<Record<string, unknown>>();
+  const athletes = new Map(
+    (results ?? []).map((row) => [
+      String(row.id),
+      {
+        id: String(row.id),
+        full_name: String(row.full_name),
+        birth_year: numberOrNull(row.birth_year),
+        gender: row.gender == null ? "" : String(row.gender),
+        rating: Number(row.rating ?? 0),
+        rating_external: numberOrNull(row.rating_external),
+        is_archived: Number(row.is_archived ?? 0) === 1,
+      },
+    ]),
+  );
+
+  const skipped: Array<{ name: string; reason: string }> = [];
+  const eligible = (athlete: { full_name: string; birth_year: number | null; gender: string }): boolean => {
+    if (event.gender !== "mixed" && athlete.gender && athlete.gender !== event.gender) {
+      skipped.push({ name: athlete.full_name, reason: "не подходит по полу" });
+      return false;
+    }
+    if (event.birth_year_from != null || event.birth_year_to != null) {
+      if (athlete.birth_year == null) {
+        skipped.push({ name: athlete.full_name, reason: "неизвестен год рождения" });
+        return false;
+      }
+      if (event.birth_year_from != null && athlete.birth_year < event.birth_year_from) {
+        skipped.push({ name: athlete.full_name, reason: "старше разряда" });
+        return false;
+      }
+      if (event.birth_year_to != null && athlete.birth_year > event.birth_year_to) {
+        skipped.push({ name: athlete.full_name, reason: "младше разряда" });
+        return false;
+      }
+    }
+    if (event.max_entries != null) {
+      // Лимит проверяем заранее по текущему числу участников, окончательно — ниже.
+    }
+    return true;
+  };
+
+  const existing = await listEntrants(env, event.id);
+  const existingAthletes = new Set(
+    existing.flatMap((entrant) =>
+      entrant.athlete_id ? [entrant.athlete_id] : entrant.members.map((member) => member.athlete_id),
+    ),
+  );
+  const statements: D1PreparedStatement[] = [];
+  let added = 0;
+  const limit = event.max_entries;
+  const room = limit == null ? Number.POSITIVE_INFINITY : Math.max(0, limit - existing.length);
+
+  for (const id of [...new Set(athleteIds)]) {
+    if (added >= room) break;
+    const athlete = athletes.get(id);
+    if (!athlete) {
+      skipped.push({ name: id, reason: "спортсмен не найден" });
+      continue;
+    }
+    if (existingAthletes.has(id)) {
+      skipped.push({ name: athlete.full_name, reason: "уже в составе" });
+      continue;
+    }
+    if (!eligible(athlete)) continue;
+    existingAthletes.add(id);
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO event_entrants (id, event_id, kind, athlete_id, display_name, rating_at_draw, rating_source)
+         VALUES (?, ?, 'single', ?, ?, ?, ?)`,
+      ).bind(uuid(), event.id, id, athlete.full_name, ratingFor(athlete, source), source),
+    );
+    added += 1;
+  }
+
+  for (const pair of pairs) {
+    if (added >= room) break;
+    const [left, right] = pair;
+    if (!left || !right || left === right) {
+      skipped.push({ name: "пара", reason: "нужны два разных спортсмена" });
+      continue;
+    }
+    const first = athletes.get(left);
+    const second = athletes.get(right);
+    if (!first || !second) {
+      skipped.push({ name: "пара", reason: "спортсмен не найден" });
+      continue;
+    }
+    if (existingAthletes.has(left) || existingAthletes.has(right)) {
+      skipped.push({ name: `${first.full_name} / ${second.full_name}`, reason: "уже в составе" });
+      continue;
+    }
+    if (!eligible(first) || !eligible(second)) continue;
+    existingAthletes.add(left);
+    existingAthletes.add(right);
+    const entrantId = uuid();
+    const rating = ratingFor(first, source) + ratingFor(second, source);
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO event_entrants (id, event_id, kind, display_name, rating_at_draw, rating_source)
+         VALUES (?, ?, 'team', ?, ?, ?)`,
+      ).bind(entrantId, event.id, `${first.full_name} / ${second.full_name}`, rating, source),
+      env.DB.prepare("INSERT INTO entrant_members (entrant_id, athlete_id) VALUES (?, ?), (?, ?)").bind(
+        entrantId,
+        left,
+        entrantId,
+        right,
+      ),
+    );
+    added += 1;
+  }
+
+  await run(env, statements);
+  return { added, skipped };
+}
+
+export async function patchEntrant(
+  env: Env,
+  entrantId: string,
+  fields: { status?: string; seed?: number; note?: string },
+): Promise<void> {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  if (fields.status !== undefined) {
+    sets.push("status = ?");
+    values.push(fields.status);
+  }
+  if (fields.seed !== undefined) {
+    sets.push("seed = ?");
+    values.push(fields.seed);
+  }
+  if (fields.note !== undefined) {
+    sets.push("note = ?");
+    values.push(fields.note);
+  }
+  if (sets.length === 0) return;
+  values.push(entrantId);
+  await env.DB.prepare(
+    `UPDATE event_entrants SET ${sets.join(", ")}, updated_at = datetime('now') WHERE id = ?`,
+  )
+    .bind(...values)
+    .run();
+}
+
+export async function removeEntrant(env: Env, entrantId: string): Promise<void> {
+  const used = await env.DB.prepare(
+    "SELECT COUNT(*) AS count FROM event_stage_entries WHERE entrant_id = ?",
+  )
+    .bind(entrantId)
+    .first<{ count: number }>();
+  if (Number(used?.count ?? 0) > 0) {
+    throw new Error("Участник уже в жеребьёвке. Сначала пересоберите жеребьёвку без него.");
+  }
+  await env.DB.prepare("DELETE FROM event_entrants WHERE id = ?").bind(entrantId).run();
+}
+
+/** Посев по выбранному рейтингу: внешний с подстановкой клубного. */
+export async function seedEntrants(
+  env: Env,
+  eventId: string,
+  source: "club" | "external",
+): Promise<void> {
+  const entrants = await listEntrants(env, eventId);
+  const ordered = seedOrder(
+    entrants.map((entrant) => ({
+      id: entrant.id,
+      name: entrant.display_name,
+      rating:
+        entrant.kind === "team"
+          ? entrant.rating_at_draw
+          : source === "external" && entrant.external_rating != null
+            ? entrant.external_rating
+            : entrant.club_rating,
+      birth_year: entrant.birth_year,
+    })),
+  );
+  const statements = ordered.map((entrant) =>
+    env.DB.prepare(
+      `UPDATE event_entrants SET seed = ?, rating_at_draw = ?, rating_source = ?,
+         updated_at = datetime('now') WHERE id = ?`,
+    ).bind(
+      entrant.seed,
+      source === "external"
+        ? (entrants.find((row) => row.id === entrant.id)?.external_rating ??
+            entrants.find((row) => row.id === entrant.id)?.club_rating ??
+            0)
+        : (entrants.find((row) => row.id === entrant.id)?.club_rating ?? 0),
+      source,
+      entrant.id,
+    ),
+  );
+  await run(env, statements);
+}
+
+// ---------------------------------------------------------------- этапы
+
+export async function loadStages(env: Env, eventId: string): Promise<StageRow[]> {
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM event_stages WHERE event_id = ? ORDER BY ordinal",
+  )
+    .bind(eventId)
+    .all<Record<string, unknown>>();
+  return (results ?? []).map((row) => ({
+    id: String(row.id),
+    event_id: String(row.event_id),
+    ordinal: Number(row.ordinal ?? 1),
+    kind: String(row.kind) === "bracket" ? "bracket" : "groups",
+    title: String(row.title ?? ""),
+    params: parseParams(row.params),
+  }));
+}
+
+export async function loadMatches(env: Env, stageId: string): Promise<MatchRow[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM event_stage_matches WHERE stage_id = ?
+     ORDER BY group_no, round, slot`,
+  )
+    .bind(stageId)
+    .all<Record<string, unknown>>();
+  return (results ?? []).map((row) => ({
+    id: String(row.id),
+    stage_id: String(row.stage_id),
+    group_no: numberOrNull(row.group_no),
+    round: Number(row.round ?? 1),
+    slot: Number(row.slot ?? 1),
+    place_from: numberOrNull(row.place_from),
+    place_to: numberOrNull(row.place_to),
+    entrant_a: row.entrant_a == null ? null : String(row.entrant_a),
+    entrant_b: row.entrant_b == null ? null : String(row.entrant_b),
+    sets_a: numberOrNull(row.sets_a),
+    sets_b: numberOrNull(row.sets_b),
+    games: parseGames(row.games),
+    walkover: Number(row.walkover ?? 0),
+    walkover_side: row.walkover_side == null ? null : String(row.walkover_side),
+    winner_id: row.winner_id == null ? null : String(row.winner_id),
+    status: String(row.status ?? "planned"),
+    table_no: numberOrNull(row.table_no),
+    scheduled_at: row.scheduled_at == null ? null : String(row.scheduled_at),
+    called_at: row.called_at == null ? null : String(row.called_at),
+    manual_schedule: Number(row.manual_schedule ?? 0),
+  }));
+}
+
+export async function loadStageEntries(
+  env: Env,
+  stageId: string,
+  entrants: EntrantRow[],
+): Promise<DrawnEntrant[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT entrant_id, group_no, seed FROM event_stage_entries WHERE stage_id = ?
+     ORDER BY group_no, seed`,
+  )
+    .bind(stageId)
+    .all<{ entrant_id: string; group_no: number | null; seed: number }>();
+  const byId = new Map(entrants.map((entrant) => [entrant.id, entrant]));
+  const list: DrawnEntrant[] = [];
+  for (const row of results ?? []) {
+    const entrant = byId.get(row.entrant_id);
+    if (!entrant) continue;
+    list.push({
+      id: entrant.id,
+      name: entrant.display_name,
+      rating: entrant.rating_at_draw,
+      city: entrant.city,
+      organization: entrant.organization,
+      gender: entrant.gender,
+      birth_year: entrant.birth_year,
+      kind: entrant.kind,
+      group_no: numberOrNull(row.group_no),
+      seed: Number(row.seed ?? 0),
+    });
+  }
+  return list;
+}
+
+/** Удаляет прежние этапы разряда: каскад чистит встречи и состав этапов. */
+export async function clearStages(env: Env, eventId: string): Promise<void> {
+  await env.DB.prepare("DELETE FROM event_stages WHERE event_id = ?").bind(eventId).run();
+}
+
+async function insertStage(
+  env: Env,
+  eventId: string,
+  ordinal: number,
+  kind: "groups" | "bracket",
+  title: string,
+  params: Record<string, unknown>,
+  entries: Array<{ id: string; group_no: number | null; seed: number }>,
+  matches: Array<{
+    id?: string;
+    group_no: number | null;
+    round: number;
+    slot: number;
+    place_from: number | null;
+    place_to: number | null;
+    a: string;
+    b: string;
+  }>,
+  groupCount: number,
+): Promise<void> {
+  const stageId = uuid();
+  const statements: D1PreparedStatement[] = [
+    env.DB.prepare(
+      `INSERT INTO event_stages (id, event_id, ordinal, kind, title, params)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).bind(stageId, eventId, ordinal, kind, title, JSON.stringify(params)),
+    env.DB.prepare(
+      `UPDATE tournament_events SET status = ?, updated_at = datetime('now') WHERE id = ?`,
+    ).bind(kind === "bracket" ? "running" : "draw", eventId),
+  ];
+  for (let no = 1; no <= groupCount; no += 1) {
+    statements.push(
+      env.DB.prepare("INSERT INTO event_stage_groups (stage_id, no, title) VALUES (?, ?, ?)").bind(
+        stageId,
+        no,
+        kind === "groups" ? groupTitle(no) : `Финал ${no}`,
+      ),
+    );
+  }
+  statements.push(
+    ...insertStatements(env, "event_stage_entries", ["stage_id", "entrant_id", "group_no", "seed"], entries.map((entry) => [
+      stageId,
+      entry.id,
+      entry.group_no,
+      entry.seed,
+    ])),
+    ...insertStatements(
+      env,
+      "event_stage_matches",
+      [
+        "id",
+        "stage_id",
+        "group_no",
+        "round",
+        "slot",
+        "place_from",
+        "place_to",
+        "entrant_a",
+        "entrant_b",
+      ],
+      matches.map((match) => [
+        match.id ?? uuid(),
+        stageId,
+        match.group_no,
+        match.round,
+        match.slot,
+        match.place_from,
+        match.place_to,
+        match.a,
+        match.b,
+      ]),
+    ),
+  );
+  await run(env, statements);
+}
+
+/** Жеребьёвка по группам: змейка или подряд, превью и сохранение. */
+export async function drawGroups(
+  env: Env,
+  event: EventRow,
+  groupCount: number,
+  mode: "rating" | "random" | "sequential",
+  save: boolean,
+): Promise<{ groups: ReturnType<typeof previewGroups>; applied: boolean }> {
+  const entrants = (await listEntrants(env, event.id)).filter(
+    (entrant) => entrant.status !== "withdrawn",
+  );
+  if (entrants.length < 2) throw new Error("В составе меньше двух участников.");
+  if (groupCount < 1 || groupCount > entrants.length) {
+    throw new Error("Число групп должно быть от 1 до числа участников.");
+  }
+  const list: DrawEntrant[] = entrants.map((entrant) => ({
+    id: entrant.id,
+    name: entrant.display_name,
+    rating: entrant.rating_at_draw,
+    city: entrant.city,
+    organization: entrant.organization,
+    birth_year: entrant.birth_year,
+    kind: entrant.kind,
+  }));
+  const assignment =
+    mode === "sequential"
+      ? sequentialGroups(list, groupCount)
+      : snakeGroups(list, groupCount, { random: mode === "random" });
+  const groups = previewGroups(list, assignment);
+  if (!save) return { groups, applied: false };
+
+  await clearStages(env, event.id);
+  const entries: DrawnEntrant[] = [];
+  for (const group of groups) {
+    group.entrants.forEach((entrant, index) => {
+      entries.push({ ...entrant, group_no: group.no, seed: index + 1 });
+    });
+  }
+  await insertStage(
+    env,
+    event.id,
+    1,
+    "groups",
+    "Групповой этап",
+    { group_count: groupCount, mode },
+    entries.map((entry) => ({ id: entry.id, group_no: entry.group_no, seed: entry.seed })),
+    groupMatchPlan(entries),
+    groupCount,
+  );
+  await env.DB.prepare(
+    "INSERT INTO draw_revisions (id, event_id, action, after) VALUES (?, ?, 'generate', ?)",
+  )
+    .bind(uuid(), event.id, JSON.stringify({ group_count: groupCount, mode }))
+    .run();
+  return { groups, applied: true };
+}
+
+/** Сетка: из групп берутся сильнейшие, иначе все участники по посеву. */
+export async function drawBracket(
+  env: Env,
+  event: EventRow,
+  advance: number,
+): Promise<{ matches: number; qualifiers: number }> {
+  const entrants = (await listEntrants(env, event.id)).filter(
+    (entrant) => entrant.status !== "withdrawn",
+  );
+  const stages = await loadStages(env, event.id);
+  const groupStage = stages.find((stage) => stage.kind === "groups");
+  let selected: DrawnEntrant[] = [];
+  let title = "Сетка";
+  if (groupStage) {
+    const entries = await loadStageEntries(env, groupStage.id, entrants);
+    const matches = await loadMatches(env, groupStage.id);
+    const numbers = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
+    const take = Math.max(1, advance);
+    const winners: DrawnEntrant[] = [];
+    for (let place = 0; place < take; place += 1) {
+      for (const no of numbers) {
+        const table = groupStandings(
+          entries,
+          matches.map((match) => ({
+            group_no: match.group_no,
+            a: match.entrant_a ?? "",
+            b: match.entrant_b ?? "",
+            sets_a: match.sets_a,
+            sets_b: match.sets_b,
+          })),
+          no,
+        );
+        const row = table[place];
+        if (!row) continue;
+        const entry = entries.find((item) => item.id === row.athlete_id);
+        if (entry && !winners.some((item) => item.id === entry.id)) winners.push(entry);
+      }
+    }
+    selected = winners.map((entry, index) => ({
+      ...entry,
+      group_no: 1,
+      seed: index + 1,
+    }));
+    title = "Плей-офф";
+  } else {
+    selected = seedOrder(
+      entrants.map((entrant) => ({
+        id: entrant.id,
+        name: entrant.display_name,
+        rating: entrant.rating_at_draw,
+        city: entrant.city,
+        organization: entrant.organization,
+        gender: entrant.gender,
+        birth_year: entrant.birth_year,
+        kind: entrant.kind,
+      })),
+    ).map((entrant) => ({
+      id: entrant.id,
+      name: entrant.name,
+      rating: entrant.rating,
+      city: entrant.city,
+      organization: entrant.organization,
+      gender: entrant.gender,
+      birth_year: entrant.birth_year,
+      kind: entrant.kind,
+      group_no: 1,
+      seed: entrant.seed,
+    }));
+  }
+  if (selected.length < 2) throw new Error("Для сетки нужно хотя бы два участника.");
+
+  // Прежняя сетка заменяется, групповой этап остаётся.
+  await env.DB.prepare("DELETE FROM event_stages WHERE event_id = ? AND kind = 'bracket'")
+    .bind(event.id)
+    .run();
+  const plan = bracketMatchPlan(selected, []);
+  await insertStage(
+    env,
+    event.id,
+    groupStage ? groupStage.ordinal + 1 : 1,
+    "bracket",
+    title,
+    { advance, qualifiers: selected.length },
+    selected.map((entry) => ({ id: entry.id, group_no: 1, seed: entry.seed })),
+    plan.map((match) => ({
+      group_no: match.group_no,
+      round: match.round,
+      slot: match.slot,
+      place_from: match.place_from,
+      place_to: match.place_to,
+      a: match.a,
+      b: match.b,
+    })),
+    1,
+  );
+  await env.DB.prepare(
+    "INSERT INTO draw_revisions (id, event_id, action, after) VALUES (?, ?, 'confirm', ?)",
+  )
+    .bind(uuid(), event.id, JSON.stringify({ advance, qualifiers: selected.length }))
+    .run();
+  return { matches: plan.length, qualifiers: selected.length };
+}
+
+export interface BoardMatch extends MatchRow {
+  a_name: string;
+  b_name: string;
+  a_seed: number | null;
+  b_seed: number | null;
+  round_title: string;
+}
+
+export interface BoardGroup {
+  no: number;
+  title: string;
+  standings: Array<{
+    entrant_id: string;
+    name: string;
+    seed: number;
+    played: number;
+    wins: number;
+    losses: number;
+    points: number;
+    sets_for: number;
+    sets_against: number;
+    diff: number;
+    place: number;
+  }>;
+  matches: BoardMatch[];
+}
+
+export interface BoardStage {
+  id: string;
+  ordinal: number;
+  kind: "groups" | "bracket";
+  title: string;
+  params: Record<string, unknown>;
+  groups: BoardGroup[];
+  match_count: number;
+  played_count: number;
+}
+
+export async function loadBoard(env: Env, event: EventRow): Promise<{ stages: BoardStage[] }> {
+  const entrants = await listEntrants(env, event.id);
+  const names = new Map(entrants.map((entrant) => [entrant.id, entrant.display_name]));
+  const seeds = new Map(entrants.map((entrant) => [entrant.id, entrant.seed]));
+  const stages = await loadStages(env, event.id);
+  const result: BoardStage[] = [];
+  for (const stage of stages) {
+    const entries = await loadStageEntries(env, stage.id, entrants);
+    const matches = await loadMatches(env, stage.id);
+    const numbers = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
+    const groups: BoardGroup[] = [];
+    for (const no of numbers) {
+      const groupMatches = matches.filter((match) => (match.group_no ?? 1) === no);
+      const rows = stage.kind === "groups" ? groupStandings(
+        entries,
+        matches.map((match) => ({
+          group_no: match.group_no,
+          a: match.entrant_a ?? "",
+          b: match.entrant_b ?? "",
+          sets_a: match.sets_a,
+          sets_b: match.sets_b,
+        })),
+        no,
+      ) : [];
+      groups.push({
+        no,
+        title: stage.kind === "groups" ? groupTitle(no) : `Финал ${no}`,
+        standings: rows.map((row) => ({
+          entrant_id: row.athlete_id,
+          name: row.full_name,
+          seed: row.seed,
+          played: row.played,
+          wins: row.wins,
+          losses: row.losses,
+          points: row.points,
+          sets_for: row.sets_for,
+          sets_against: row.sets_against,
+          diff: row.diff,
+          place: row.place,
+        })),
+        matches: groupMatches.map((match) => ({
+          ...match,
+          a_name: match.entrant_a ? names.get(match.entrant_a) ?? "—" : "—",
+          b_name: match.entrant_b ? names.get(match.entrant_b) ?? "—" : "—",
+          a_seed: match.entrant_a ? seeds.get(match.entrant_a) ?? null : null,
+          b_seed: match.entrant_b ? seeds.get(match.entrant_b) ?? null : null,
+          round_title:
+            stage.kind === "bracket" ? roundLabel(match) : `${match.round}-й круг`,
+        })),
+      });
+    }
+    result.push({
+      id: stage.id,
+      ordinal: stage.ordinal,
+      kind: stage.kind,
+      title: stage.title,
+      params: stage.params,
+      groups,
+      match_count: matches.length,
+      played_count: matches.filter((match) => match.sets_a !== null).length,
+    });
+  }
+  return { stages: result };
+}
+
+// ---------------------------------------------------------------- счёт
+
+export async function saveScore(
+  env: Env,
+  matchId: string,
+  games: Array<{ a: number; b: number }>,
+  user: { id: string; email: string },
+): Promise<void> {
+  const row = await env.DB.prepare(
+    `SELECT m.*, s.event_id, s.kind, e.best_of
+       FROM event_stage_matches m
+       JOIN event_stages s ON s.id = m.stage_id
+       JOIN tournament_events e ON e.id = s.event_id
+      WHERE m.id = ?`,
+  )
+    .bind(matchId)
+    .first<Record<string, unknown>>();
+  if (!row) throw new Error("Встреча не найдена.");
+  if (!row.entrant_a || !row.entrant_b) throw new Error("Соперники ещё не определены.");
+  const bestOf = Number(row.best_of ?? 5);
+  const problem = scoreProblem(games, bestOf);
+  if (problem) throw new Error(problem);
+  const [setsA, setsB] = gameSets(games);
+  const winner = matchWinner(
+    String(row.entrant_a),
+    String(row.entrant_b),
+    setsA,
+    setsB,
+  );
+  const before = JSON.stringify({
+    games: parseGames(row.games),
+    sets_a: row.sets_a,
+    sets_b: row.sets_b,
+  });
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE event_stage_matches
+          SET games = ?, sets_a = ?, sets_b = ?, winner_id = ?, status = 'done',
+              revision = revision + 1, updated_at = datetime('now')
+        WHERE id = ?`,
+    ).bind(JSON.stringify(games), setsA, setsB, winner, matchId),
+    env.DB.prepare(
+      `INSERT INTO match_revisions (id, match_id, actor_id, actor_email, before, after)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      uuid(),
+      matchId,
+      user.id,
+      user.email,
+      before,
+      JSON.stringify({ games, sets_a: setsA, sets_b: setsB }),
+    ),
+  ]);
+  if (String(row.kind) === "bracket") {
+    await rebuildBracketStage(env, String(row.stage_id));
+  }
+}
+
+export async function resetScore(env: Env, matchId: string): Promise<void> {
+  const row = await env.DB.prepare("SELECT stage_id FROM event_stage_matches WHERE id = ?")
+    .bind(matchId)
+    .first<{ stage_id: string }>();
+  await env.DB.prepare(
+    `UPDATE event_stage_matches
+        SET games = '[]', sets_a = NULL, sets_b = NULL, winner_id = NULL,
+            status = 'planned', revision = revision + 1, updated_at = datetime('now')
+      WHERE id = ?`,
+  )
+    .bind(matchId)
+    .run();
+  if (row) {
+    const stage = await env.DB.prepare("SELECT kind FROM event_stages WHERE id = ?")
+      .bind(row.stage_id)
+      .first<{ kind: string }>();
+    if (stage?.kind === "bracket") await rebuildBracketStage(env, row.stage_id);
+  }
+}
+
+/**
+ * Пересобирает встречи сетки: planBracket достраивает следующие пары по
+ * текущим результатам и возвращает устаревшие встречи в remove. Счёт
+ * сохраняется только у встреч с теми же соперниками.
+ */
+async function rebuildBracketStage(env: Env, stageId: string): Promise<void> {
+  const stage = await env.DB.prepare("SELECT * FROM event_stages WHERE id = ?")
+    .bind(stageId)
+    .first<Record<string, unknown>>();
+  if (!stage) return;
+  const eventId = String(stage.event_id);
+  const entrants = await listEntrants(env, eventId);
+  const entries = await loadStageEntries(env, stageId, entrants);
+  const existing = await loadMatches(env, stageId);
+  const forPlan: ExistingBracketMatch[] = existing.map((match) => ({
+    id: match.id,
+    group_no: match.group_no,
+    round: match.round,
+    slot: match.slot,
+    place_from: match.place_from,
+    place_to: match.place_to,
+    a: match.entrant_a,
+    b: match.entrant_b,
+    sets_a: match.sets_a,
+    sets_b: match.sets_b,
+    walkover: match.walkover,
+  }));
+  const byKey = new Map(
+    existing.map((match) => [
+      `${match.group_no ?? 1}:${match.place_from ?? 1}:${match.round}:${match.slot}`,
+      match,
+    ]),
+  );
+  const planned = bracketMatchPlan(entries, forPlan);
+  const keep = new Set<string>();
+  const statements: D1PreparedStatement[] = [];
+  for (const match of planned) {
+    const key = `${match.group_no ?? 1}:${match.place_from ?? 1}:${match.round}:${match.slot}`;
+    const stored = byKey.get(key);
+    const samePlayers = stored && stored.entrant_a === match.a && stored.entrant_b === match.b;
+    const id = stored?.id ?? `${stageId}:b${match.group_no}-p${match.place_from}-r${match.round}-m${match.slot}`;
+    keep.add(id);
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO event_stage_matches (id, stage_id, group_no, round, slot, place_from, place_to,
+           entrant_a, entrant_b, sets_a, sets_b, games, winner_id, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           entrant_a = excluded.entrant_a,
+           entrant_b = excluded.entrant_b,
+           sets_a = CASE WHEN event_stage_matches.entrant_a = excluded.entrant_a
+                          AND event_stage_matches.entrant_b = excluded.entrant_b
+                         THEN event_stage_matches.sets_a ELSE excluded.sets_a END,
+           sets_b = CASE WHEN event_stage_matches.entrant_a = excluded.entrant_a
+                          AND event_stage_matches.entrant_b = excluded.entrant_b
+                         THEN event_stage_matches.sets_b ELSE excluded.sets_b END,
+           games = CASE WHEN event_stage_matches.entrant_a = excluded.entrant_a
+                         AND event_stage_matches.entrant_b = excluded.entrant_b
+                        THEN event_stage_matches.games ELSE excluded.games END,
+           winner_id = CASE WHEN event_stage_matches.entrant_a = excluded.entrant_a
+                             AND event_stage_matches.entrant_b = excluded.entrant_b
+                            THEN event_stage_matches.winner_id ELSE excluded.winner_id END,
+           status = CASE WHEN event_stage_matches.entrant_a = excluded.entrant_a
+                          AND event_stage_matches.entrant_b = excluded.entrant_b
+                         THEN event_stage_matches.status ELSE 'planned' END`,
+      ).bind(
+        id,
+        stageId,
+        match.group_no,
+        match.round,
+        match.slot,
+        match.place_from,
+        match.place_to,
+        match.a,
+        match.b,
+        samePlayers ? stored?.sets_a ?? null : null,
+        samePlayers ? stored?.sets_b ?? null : null,
+        samePlayers ? JSON.stringify(stored?.games ?? []) : "[]",
+        samePlayers ? stored?.winner_id ?? null : null,
+        samePlayers ? stored?.status ?? "planned" : "planned",
+      ),
+    );
+  }
+  for (const match of existing) {
+    if (!keep.has(match.id)) {
+      statements.push(env.DB.prepare("DELETE FROM event_stage_matches WHERE id = ?").bind(match.id));
+    }
+  }
+  await run(env, statements);
+}
+
+// ---------------------------------------------------------------- расписание
+
+export async function autoSchedule(
+  env: Env,
+  tournamentId: string,
+  options: { start: string; tables: number; minutes: number },
+): Promise<number> {
+  const rows = await env.DB.prepare(
+    `SELECT m.id, m.round, m.manual_schedule, e.best_of
+       FROM event_stage_matches m
+       JOIN event_stages s ON s.id = m.stage_id
+       JOIN tournament_events e ON e.id = s.event_id
+      WHERE e.tournament_id = ? AND m.sets_a IS NULL AND m.manual_schedule = 0
+      ORDER BY s.ordinal, m.group_no, m.round, m.slot`,
+  )
+    .bind(tournamentId)
+    .all<{ id: string; round: number; best_of: number }>();
+  const [hour, minute] = options.start.split(":").map((value) => Number.parseInt(value, 10));
+  const start = (Number.isFinite(hour) ? hour : 10) * 60 + (Number.isFinite(minute) ? minute : 0);
+  const tables = Math.max(1, options.tables);
+  const minutes = Math.max(5, options.minutes);
+  const statements = (rows.results ?? []).map((row, index) => {
+    const slot = Math.floor(index / tables);
+    const table = (index % tables) + 1;
+    const at = new Date();
+    at.setHours(0, 0, 0, 0);
+    const total = start + slot * minutes;
+    const iso = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(
+      at.getDate(),
+    ).padStart(2, "0")}T${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(
+      total % 60,
+    ).padStart(2, "0")}:00`;
+    return env.DB.prepare(
+      "UPDATE event_stage_matches SET scheduled_at = ?, table_no = ? WHERE id = ?",
+    ).bind(iso, table, row.id);
+  });
+  await run(env, statements);
+  return statements.length;
+}
+
+export async function patchMatch(
+  env: Env,
+  matchId: string,
+  fields: { table_no?: number | null; scheduled_at?: string | null; called?: boolean },
+): Promise<void> {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  if (fields.table_no !== undefined) {
+    sets.push("table_no = ?", "manual_schedule = 1");
+    values.push(fields.table_no);
+  }
+  if (fields.scheduled_at !== undefined) {
+    sets.push("scheduled_at = ?", "manual_schedule = 1");
+    values.push(fields.scheduled_at);
+  }
+  if (fields.called !== undefined) {
+    sets.push("called_at = ?");
+    values.push(fields.called ? new Date().toISOString() : null);
+  }
+  if (sets.length === 0) return;
+  values.push(matchId);
+  await env.DB.prepare(
+    `UPDATE event_stage_matches SET ${sets.join(", ")}, updated_at = datetime('now') WHERE id = ?`,
+  )
+    .bind(...values)
+    .run();
+}
+
+// ---------------------------------------------------------------- итоги
+
+export interface PlaceRow {
+  entrant_id: string;
+  place: number;
+  note: string;
+  wins?: number;
+  losses?: number;
+}
+
+export async function finishEvent(
+  env: Env,
+  event: EventRow,
+  user: { id: string; email: string },
+): Promise<{ places: PlaceRow[]; complete: boolean }> {
+  if (event.status === "finished") throw new Error("Итоги уже подведены.");
+  const entrants = await listEntrants(env, event.id);
+  const stages = await loadStages(env, event.id);
+  if (stages.length === 0) throw new Error("Сначала проведите жеребьёвку.");
+  for (const stage of stages) {
+    const matches = await loadMatches(env, stage.id);
+    if (matches.some((match) => match.entrant_a && match.entrant_b && match.sets_a === null)) {
+      throw new Error("Есть непроведённые встречи: введите счёт по всем встречам.");
+    }
+  }
+  const bracketStage = stages.find((stage) => stage.kind === "bracket");
+  const places = new Map<string, number>();
+  const notes = new Map<string, string>();
+
+  if (bracketStage) {
+    const entries = await loadStageEntries(env, bracketStage.id, entrants);
+    const matches = await loadMatches(env, bracketStage.id);
+    const planned = matches.map((match) => ({
+      id: match.id,
+      group_no: match.group_no,
+      round: match.round,
+      slot: match.slot,
+      place_from: match.place_from,
+      place_to: match.place_to,
+      a: match.entrant_a,
+      b: match.entrant_b,
+      sets_a: match.sets_a,
+      sets_b: match.sets_b,
+    }));
+    for (const [id, place] of bracketPlaces(entries, planned)) {
+      places.set(id, place);
+      notes.set(id, "Сетка");
+    }
+    const groupStage = stages.find((stage) => stage.kind === "groups");
+    if (groupStage) {
+      const groupEntries = await loadStageEntries(env, groupStage.id, entrants);
+      const groupMatches = await loadMatches(env, groupStage.id);
+      const numbers = [...new Set(groupEntries.map((entry) => entry.group_no ?? 1))].sort(
+        (a, b) => a - b,
+      );
+      let next = Math.max(0, ...places.values()) + 1;
+      for (const no of numbers) {
+        const table = groupStandings(
+          groupEntries,
+          groupMatches.map((match) => ({
+            group_no: match.group_no,
+            a: match.entrant_a ?? "",
+            b: match.entrant_b ?? "",
+            sets_a: match.sets_a,
+            sets_b: match.sets_b,
+          })),
+          no,
+        );
+        for (const row of table) {
+          if (places.has(row.athlete_id)) continue;
+          places.set(row.athlete_id, next);
+          notes.set(row.athlete_id, `Группа ${String.fromCharCode(64 + no)}`);
+          next += 1;
+        }
+      }
+    }
+  } else {
+    const stage = stages[0];
+    const entries = await loadStageEntries(env, stage.id, entrants);
+    const matches = await loadMatches(env, stage.id);
+    const numbers = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
+    let next = 1;
+    for (const no of numbers) {
+      const table = groupStandings(
+        entries,
+        matches.map((match) => ({
+          group_no: match.group_no,
+          a: match.entrant_a ?? "",
+          b: match.entrant_b ?? "",
+          sets_a: match.sets_a,
+          sets_b: match.sets_b,
+        })),
+        no,
+      );
+      for (const row of table) {
+        places.set(row.athlete_id, next);
+        notes.set(row.athlete_id, `Группа ${String.fromCharCode(64 + no)}`);
+        next += 1;
+      }
+    }
+  }
+
+  const complete = entrants.every((entrant) => places.has(entrant.id));
+  if (!complete) throw new Error("Не все места определены: остались непроведённые встречи.");
+
+  const statements: D1PreparedStatement[] = [
+    env.DB.prepare("DELETE FROM event_places WHERE event_id = ?").bind(event.id),
+  ];
+  for (const entrant of entrants) {
+    const place = places.get(entrant.id) ?? 0;
+    let wins = 0;
+    let losses = 0;
+    for (const stage of stages) {
+      const matches = await loadMatches(env, stage.id);
+      for (const match of matches) {
+        if (match.sets_a === null || match.sets_b === null) continue;
+        if (match.entrant_a === entrant.id) {
+          if (match.winner_id === entrant.id) wins += 1;
+          else losses += 1;
+        } else if (match.entrant_b === entrant.id) {
+          if (match.winner_id === entrant.id) wins += 1;
+          else losses += 1;
+        }
+      }
+    }
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO event_places (event_id, entrant_id, place, wins, losses)
+         VALUES (?, ?, ?, ?, ?)`,
+      ).bind(event.id, entrant.id, place, wins, losses),
+    );
+  }
+
+  // Клубный рейтинг: только одиночные разряды. За каждую встречу победитель
+  // получает по формуле школы, проигравший теряет вдвое меньше.
+  if (event.discipline === "singles") {
+    for (const stage of stages) {
+      const matches = await loadMatches(env, stage.id);
+      for (const match of matches) {
+        if (!match.entrant_a || !match.entrant_b || match.sets_a === null) continue;
+        const a = entrants.find((entrant) => entrant.id === match.entrant_a);
+        const b = entrants.find((entrant) => entrant.id === match.entrant_b);
+        if (!a?.athlete_id || !b?.athlete_id) continue;
+        const winner = match.winner_id === a.id ? a : match.winner_id === b.id ? b : null;
+        if (!winner) continue;
+        const loser = winner.id === a.id ? b : a;
+        const delta = winnerDelta(winner.rating_at_draw, loser.rating_at_draw, 0.5);
+        statements.push(
+          env.DB.prepare(
+            `UPDATE athletes SET rating = MAX(0, rating + ?), updated_at = datetime('now')
+              WHERE id = ?`,
+          ).bind(delta, winner.athlete_id),
+          env.DB.prepare(
+            `UPDATE athletes SET rating = MAX(0, rating + ?), updated_at = datetime('now')
+              WHERE id = ?`,
+          ).bind(loserDelta(winner.rating_at_draw, loser.rating_at_draw, 0.5), loser.athlete_id),
+          env.DB.prepare(
+            `INSERT INTO rating_changes (id, athlete_id, kind, before, after, delta, source, event_id, reason, actor_id, effective_on)
+             VALUES (?, ?, 'club', ?, ?, ?, 'tournament', ?, ?, ?, date('now'))`,
+          ).bind(
+            uuid(),
+            winner.athlete_id,
+            winner.rating_at_draw,
+            Math.max(0, winner.rating_at_draw + delta),
+            delta,
+            event.id,
+            `Победа над ${loser.display_name}`,
+            user.id,
+          ),
+        );
+      }
+    }
+  }
+
+  statements.push(
+    env.DB.prepare(
+      "UPDATE tournament_events SET status = 'finished', updated_at = datetime('now') WHERE id = ?",
+    ).bind(event.id),
+  );
+  const pending = await env.DB.prepare(
+    "SELECT COUNT(*) AS count FROM tournament_events WHERE tournament_id = ? AND status != 'finished'",
+  )
+    .bind(event.tournament_id)
+    .first<{ count: number }>();
+  if (Number(pending?.count ?? 0) === 0) {
+    statements.push(
+      env.DB.prepare("UPDATE tournaments SET is_finished = 1, event_status = 'finished' WHERE id = ?").bind(
+        event.tournament_id,
+      ),
+    );
+  }
+  await run(env, statements);
+  await env.DB.prepare(
+    "INSERT INTO audit_log (id, actor_id, actor_email, action, entity, entity_id, details) VALUES (?, ?, ?, 'finish', 'event', ?, ?)",
+  )
+    .bind(uuid(), user.id, user.email, event.id, `мест: ${entrants.length}`)
+    .run();
+  return {
+    places: entrants
+      .map((entrant) => ({
+        entrant_id: entrant.id,
+        place: places.get(entrant.id) ?? 0,
+        note: notes.get(entrant.id) ?? "",
+      }))
+      .sort((a, b) => a.place - b.place),
+    complete,
+  };
+}
+
+export async function loadPlaces(env: Env, eventId: string): Promise<PlaceRow[]> {
+  const { results } = await env.DB.prepare(
+    "SELECT entrant_id, place, COALESCE(place_note, '') AS note, wins, losses FROM event_places WHERE event_id = ? ORDER BY place",
+  )
+    .bind(eventId)
+    .all<PlaceRow>();
+  return results ?? [];
+}
+
+// ---------------------------------------------------------------- публичная выдача
+
+export interface PublicStageView {
+  ordinal: number;
+  kind: "groups" | "bracket";
+  title: string;
+  groups: Array<{
+    no: number;
+    title: string;
+    standings: Array<{
+      name: string;
+      place: number;
+      played: number;
+      wins: number;
+      losses: number;
+      points: number;
+      sets_for: number;
+      sets_against: number;
+      diff: number;
+    }>;
+    matches: Array<{
+      round: number;
+      round_title: string;
+      a_name: string;
+      b_name: string;
+      sets_a: number | null;
+      sets_b: number | null;
+      games: Array<{ a: number; b: number }>;
+      winner: "a" | "b" | null;
+    }>;
+  }>;
+}
+
+export interface PublicEventView {
+  id: string;
+  title: string;
+  gender: string;
+  discipline: string;
+  best_of: number;
+  birth_year_from: number | null;
+  birth_year_to: number | null;
+  entrants: Array<{ name: string; seed: number; rating: number; city: string | null; organization: string | null }>;
+  stages: PublicStageView[];
+  places: Array<{ name: string; place: number; wins: number; losses: number }>;
+}
+
+export async function publicEventViews(
+  env: Env,
+  tournamentId: string,
+  onlyFinished: boolean,
+): Promise<PublicEventView[]> {
+  const events = await loadTournamentEvents(env, tournamentId);
+  const result: PublicEventView[] = [];
+  for (const event of events) {
+    if (onlyFinished && event.status !== "finished") continue;
+    const entrants = await listEntrants(env, event.id);
+    const board = await loadBoard(env, event);
+    const places = await loadPlaces(env, event.id);
+    const names = new Map(entrants.map((entrant) => [entrant.id, entrant.display_name]));
+    result.push({
+      id: event.id,
+      title: event.title,
+      gender: event.gender,
+      discipline: event.discipline,
+      best_of: event.best_of,
+      birth_year_from: event.birth_year_from,
+      birth_year_to: event.birth_year_to,
+      entrants: entrants
+        .filter((entrant) => entrant.status !== "withdrawn")
+        .map((entrant) => ({
+          name: entrant.display_name,
+          seed: entrant.seed,
+          rating: Math.round(entrant.rating_at_draw * 10) / 10,
+          city: entrant.city,
+          organization: entrant.organization,
+        })),
+      stages: board.stages.map((stage) => ({
+        ordinal: stage.ordinal,
+        kind: stage.kind,
+        title: stage.title,
+        groups: stage.groups.map((group) => ({
+          no: group.no,
+          title: group.title,
+          standings: group.standings.map((row) => ({
+            name: row.name,
+            place: row.place,
+            played: row.played,
+            wins: row.wins,
+            losses: row.losses,
+            points: row.points,
+            sets_for: row.sets_for,
+            sets_against: row.sets_against,
+            diff: row.diff,
+          })),
+          matches: group.matches.map((match) => ({
+            round: match.round,
+            round_title: match.round_title,
+            a_name: match.a_name,
+            b_name: match.b_name,
+            sets_a: match.sets_a,
+            sets_b: match.sets_b,
+            games: match.games,
+            winner:
+              match.winner_id && match.entrant_a && match.winner_id === match.entrant_a
+                ? "a"
+                : match.winner_id
+                  ? "b"
+                  : null,
+          })),
+        })),
+      })),
+      places: places.map((place) => ({
+        name: names.get(place.entrant_id) ?? "",
+        place: place.place,
+        wins: Number(place.wins ?? 0),
+        losses: Number(place.losses ?? 0),
+      })),
+    });
+  }
+  return result;
+}
