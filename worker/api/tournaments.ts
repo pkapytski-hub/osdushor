@@ -1432,6 +1432,48 @@ export async function getTournament(env: Env, id: string): Promise<Response> {
   if (!row || Number(row.is_published ?? 0) !== 1) {
     return fail(404, "not_found", "Турнир не найден или ещё не опубликован.");
   }
+  // Соревнование нового конструктора: разряды лежат в tournament_events,
+  // а встречи — в event_stage_matches.
+  const { publicEventViews } = await import("../lib/events-db");
+  const events = await publicEventViews(env, id, false);
+  if (events.length > 0) {
+    const matches = events.reduce(
+      (sum, event) => sum + event.stages.reduce((count, stage) => count + stage.groups.reduce((n, group) => n + group.matches.length, 0), 0),
+      0,
+    );
+    const played = events.reduce(
+      (sum, event) =>
+        sum +
+        event.stages.reduce(
+          (count, stage) =>
+            count + stage.groups.reduce((n, group) => n + group.matches.filter((m) => m.sets_a !== null).length, 0),
+          0,
+        ),
+      0,
+    );
+    return ok({
+      item: {
+        tournament: {
+          ...mapTournament(row),
+          is_published: true,
+          scheme_title: "Разряды",
+        },
+        participants: [],
+        leagues: [],
+        groups: [],
+        playoff: [],
+        group_done: false,
+        can_playoff: false,
+        can_finalize: false,
+        champion: null,
+        match_count: matches,
+        played_count: played,
+        stages: [],
+        places: [],
+        events,
+      },
+    });
+  }
   // Турнир конструктора собирается из этапов: его встречи лежат в
   // tournament_stage_matches, а не в прежних tournament_matches.
   const schemeId = row.scheme_id == null ? "" : String(row.scheme_id);

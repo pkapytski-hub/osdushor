@@ -11,7 +11,140 @@ import { formatDate } from "@/lib/format";
 import { cn, formatRating, winnersLabel } from "@/lib/utils";
 import { TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } from "../../worker/lib/seo";
 import { groupWinnersFromPlaces } from "../../worker/lib/stages";
-import type { TournamentMatch } from "@/lib/types";
+import type { PublicEventView, TournamentMatch } from "@/lib/types";
+
+function eventScore(match: PublicEventView["stages"][number]["groups"][number]["matches"][number]): string {
+  if (match.sets_a === null || match.sets_b === null) return "—";
+  return `${match.sets_a}:${match.sets_b}`;
+}
+
+/** Разряды соревнования нового конструктора: состав, группы, сетки, места. */
+function EventsSection({ events }: { events: PublicEventView[] }) {
+  return (
+    <div className="space-y-12">
+      {events.map((event) => (
+        <section key={event.id} className="space-y-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-navy-100 pb-2">
+            <h2 className="text-2xl">{event.title}</h2>
+            <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+              {event.entrants.length} участников · до {
+                event.best_of
+              } партий
+              {event.birth_year_from || event.birth_year_to
+                ? ` · ${event.birth_year_from ?? "…"}–${event.birth_year_to ?? "…"} г.р.`
+                : ""}
+            </span>
+          </div>
+
+          {event.places.length > 0 && (
+            <div className="overflow-x-auto border border-navy-100">
+              <table className="table-excel text-sm">
+                <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
+                  <tr>
+                    <th className="w-20 px-4 py-2.5 font-medium">Место</th>
+                    <th className="px-4 py-2.5 font-medium">Участник</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Встречи</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-navy-100">
+                  {event.places.map((row) => (
+                    <tr key={`${row.place}-${row.name}`} className={row.place === 1 ? "bg-accent-50" : undefined}>
+                      <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
+                      <td className="px-4 py-2 font-medium text-navy-900">{row.name}</td>
+                      <td className="px-4 py-2 text-right text-graphite-600">
+                        {row.wins} побед / {row.losses} поражений
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {event.places.length === 0 && event.entrants.length > 0 && (
+            <div className="space-y-3">
+              <h3 className="text-lg">Участники</h3>
+              <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+                {event.entrants.map((entrant) => (
+                  <div key={`${entrant.seed}-${entrant.name}`} className="flex items-baseline justify-between gap-3 border-b border-navy-100 py-1.5 text-sm">
+                    <span className="truncate text-navy-900">
+                      {entrant.seed ? <span className="mr-1.5 text-[11px] text-graphite-400">{entrant.seed}</span> : null}
+                      {entrant.name}
+                    </span>
+                    {entrant.city && <span className="shrink-0 text-xs text-graphite-500">{entrant.city}</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {event.stages.map((stage) => (
+            <div key={`${event.id}-${stage.ordinal}`} className="space-y-4">
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <h3 className="text-xl">{stage.title}</h3>
+                <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                  {stage.kind === "groups" ? "Групповой этап" : "Сетка"}
+                </span>
+              </div>
+              {stage.groups.map((group) => (
+                <div key={group.no} className="space-y-3">
+                  <h4 className="text-base">{group.title}</h4>
+                  {group.standings.length > 0 && (
+                    <div className="overflow-x-auto border border-navy-100">
+                      <table className="table-excel min-w-[520px] text-sm">
+                        <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
+                          <tr>
+                            <th className="w-12 px-3 py-2 font-medium">#</th>
+                            <th className="px-3 py-2 font-medium">Участник</th>
+                            <th className="px-3 py-2 text-center font-medium">И</th>
+                            <th className="px-3 py-2 text-center font-medium">В</th>
+                            <th className="px-3 py-2 text-center font-medium">П</th>
+                            <th className="px-3 py-2 text-center font-medium">Очки</th>
+                            <th className="px-3 py-2 text-center font-medium">Партии</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-navy-100">
+                          {group.standings.map((row) => (
+                            <tr key={row.name + row.place}>
+                              <td className="px-3 py-2 text-graphite-500">{row.place}</td>
+                              <td className="px-3 py-2 font-medium text-navy-900">{row.name}</td>
+                              <td className="px-3 py-2 text-center">{row.played}</td>
+                              <td className="px-3 py-2 text-center">{row.wins}</td>
+                              <td className="px-3 py-2 text-center">{row.losses}</td>
+                              <td className="px-3 py-2 text-center font-semibold">{row.points}</td>
+                              <td className="px-3 py-2 text-center">
+                                {row.sets_for}:{row.sets_against}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {group.matches.length > 0 && (
+                    <div className="divide-y divide-navy-100 border border-navy-100 bg-white">
+                      {group.matches.map((match, index) => (
+                        <div key={`${match.a_name}-${match.b_name}-${index}`} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 py-2 text-sm">
+                          <span className={cn("truncate text-right", match.winner === "a" && "font-semibold text-navy-900")}>
+                            {match.a_name}
+                          </span>
+                          <span className="min-w-14 text-center font-display tabular-nums">{eventScore(match)}</span>
+                          <span className={cn("truncate", match.winner === "b" && "font-semibold text-navy-900")}>
+                            {match.b_name}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
 
 function scoreText(match: TournamentMatch): string {
   if (match.score_a === null || match.score_b === null) return "—";
@@ -115,6 +248,10 @@ export default function TournamentDetailPage() {
   // и итоговые места. У турниров прежних форматов блоков этапов нет.
   const stages = item.stages ?? [];
   const places = item.places ?? [];
+  const eventItems = item.events ?? [];
+  const eventEntrants = eventItems.reduce((sum, event) => sum + event.entrants.length, 0);
+  // У турнира конструктора итоги лежат в разрядах, а не в старом флаге турнира.
+  const eventPlacesDone = eventItems.length > 0 && eventItems.every((event) => event.places.length > 0);
   // У схемы «Группы 5–6» финала нет, а у сетки по полу две сетки: победитель
   // есть в каждой группе и в каждой сетке.
   const splitGender = t.scheme_id === "bracket_split_gender";
@@ -156,12 +293,16 @@ export default function TournamentDetailPage() {
           <p className="text-[11px] uppercase tracking-[0.16em] text-graphite-500">{formatDate(t.held_on)}</p>
           <h1 className="mt-2 max-w-5xl text-balance text-[clamp(1.6rem,3.4vw,2.4rem)] leading-[1.12] text-navy-900">{t.title}</h1>
           <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-graphite-600">
-            <span>{item.participants.length} участников</span>
+            <span>{eventItems.length > 0 ? eventEntrants : item.participants.length} участников</span>
             <span className="text-graphite-300" aria-hidden="true">·</span>
-            <span>{t.scheme_title ?? formatLabel(t.format)}</span>
+            <span>
+              {eventItems.length > 0
+                ? `${eventItems.length} ${eventItems.length === 1 ? "разряд" : "разряда"}`
+                : (t.scheme_title ?? formatLabel(t.format))}
+            </span>
             <span className="text-graphite-300" aria-hidden="true">·</span>
             <span>Коэффициент {t.coefficient}</span>
-            {!t.is_finished && (
+            {!t.is_finished && !eventPlacesDone && (
               <>
                 <span className="text-graphite-300" aria-hidden="true">·</span>
                 <span className="text-graphite-500">Итоги ещё не подведены</span>
@@ -179,6 +320,8 @@ export default function TournamentDetailPage() {
       <section className="section bg-white">
         <div className="container-site space-y-10">
           {t.notes && <p className="max-w-3xl border-l-2 border-accent-600 pl-4 text-sm leading-relaxed text-graphite-600">{t.notes}</p>}
+
+          {eventItems.length > 0 && <EventsSection events={eventItems} />}
 
           {stages.map((stage) => (
             <div key={stage.no} className="space-y-5">
