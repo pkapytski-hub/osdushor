@@ -831,6 +831,150 @@ function emailOf(row: Record<string, unknown>): string {
   return typeof row.email === "string" ? row.email : "";
 }
 
+/**
+ * Рейтинги в панели: клубный и внешний рядом, места — внутри пола и общие.
+ * Место считается по тем же правилам, что на публичной странице: только
+ * активные спортсмены, не ушедшие в архив.
+ */
+async function listAdminRatings(env: Env, url: URL): Promise<Response> {
+  const gender = str(url.searchParams.get("gender") ?? "", 1);
+  const query = str(url.searchParams.get("q") ?? "", 120);
+  const { results } = await env.DB.prepare(
+    `SELECT id, full_name, birth_year, birth_date, gender, sport_rank, rating,
+            rating_external, rating_external_on, is_active, is_archived, needs_review
+       FROM athletes ORDER BY rating DESC, full_name`,
+  ).all<Record<string, unknown>>();
+  const rows = results ?? [];
+  // Одинаковый рейтинг — одинаковое место, следующее место пропускается.
+  const places = (list: Record<string, unknown>[], value: (row: Record<string, unknown>) => unknown) => {
+    const map = new Map<string, number>();
+    let previous: unknown = Symbol("start");
+    let place = 0;
+    list.forEach((row, index) => {
+      const current = value(row);
+      if (current !== previous) {
+        place = index + 1;
+        previous = current;
+      }
+      map.set(String(row.id), place);
+    });
+    return map;
+  };
+  const ranked = rows.filter((row) => Number(row.is_active) === 1 && Number(row.is_archived) === 0);
+  const clubValue = (row: Record<string, unknown>) => Number(row.rating ?? 0);
+  const clubAll = places(ranked, clubValue);
+  const clubMen = places(ranked.filter((row) => row.gender === "m"), clubValue);
+  const clubWomen = places(ranked.filter((row) => row.gender === "f"), clubValue);
+  // Внешние места считаются по внешнему рейтингу, а не по клубному.
+  const external = [...ranked.filter((row) => row.rating_external !== null)].sort(
+    (left, right) => Number(right.rating_external) - Number(left.rating_external),
+  );
+  const externalValue = (row: Record<string, unknown>) => Number(row.rating_external);
+  const externalMen = places(external.filter((row) => row.gender === "m"), externalValue);
+  const externalWomen = places(external.filter((row) => row.gender === "f"), externalValue);
+  const needle = normalizePersonName(query);
+  const items = rows
+    .filter((row) => (gender === "m" || gender === "f" ? row.gender === gender : true))
+    .filter((row) => !needle || normalizePersonName(row.full_name).includes(needle))
+    .slice(0, 1000)
+    .map((row) => {
+      const id = String(row.id);
+      return {
+        id,
+        full_name: row.full_name,
+        birth_year: row.birth_year,
+        birth_date: row.birth_date,
+        gender: row.gender,
+        sport_rank: row.sport_rank,
+        rating: Number(row.rating ?? 0),
+        rating_external: row.rating_external === null ? null : Number(row.rating_external),
+        rating_external_on: row.rating_external_on,
+        is_archived: Number(row.is_archived ?? 0),
+        needs_review: Number(row.needs_review ?? 0),
+        place_club: clubAll.get(id) ?? null,
+        place_gender: (row.gender === "m" ? clubMen : clubWomen).get(id) ?? null,
+        place_external:
+          row.gender === "m"
+            ? externalMen.get(id) ?? null
+            : row.gender === "f"
+              ? externalWomen.get(id) ?? null
+              : null,
+      };
+    });
+  return ok({ items, total: items.length });
+}
+
+async function ratingHistory(env: Env, id: string): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT id, kind, before, after, delta, source, reason, effective_on, created_at
+       FROM rating_changes WHERE athlete_id = ? ORDER BY created_at DESC LIMIT 100`,
+  )
+    .bind(id)
+    .all();
+  return ok({ items: results ?? [] });
+}
+
+/** Ручная правка рейтинга: причина обязательна, изменение попадает в историю. */
+async function adjustRating(env: Env, user: SessionUser, id: string, request: Request): Promise<Response> {
+  const body = await readJson(request);
+  const kind = str(body.kind, 20);
+  if (kind !== "club" && kind !== "external") {
+    return fail(400, "invalid_kind", "Выберите рейтинг: клубный или внешний.");
+  }
+  const value = Number(body.value);
+  if (!Number.isFinite(value) || value < 0) {
+    return fail(400, "invalid_value", "Рейтинг — число от нуля.");
+  }
+  const reason = str(body.reason, 300);
+  if (reason.length < 3) return fail(400, "reason_required", "Укажите причину изменения.");
+  const athlete = await env.DB.prepare(
+    "SELECT id, full_name, rating, rating_external FROM athletes WHERE id = ?",
+  )
+    .bind(id)
+    .first<{ id: string; full_name: string; rating: number; rating_external: number | null }>();
+  if (!athlete) return fail(404, "not_found", "Спортсмен не найден.");
+  const before = kind === "club" ? Number(athlete.rating ?? 0) : Number(athlete.rating_external ?? 0);
+  const after = Math.round(value * 100) / 100;
+  const column = kind === "club" ? "rating" : "rating_external";
+  const today = new Date().toISOString().slice(0, 10);
+  const statements = [
+    env.DB.prepare(`UPDATE athletes SET ${column} = ?, updated_at = datetime('now') WHERE id = ?`).bind(
+      after,
+      id,
+    ),
+    env.DB.prepare(
+      `INSERT INTO rating_changes (id, athlete_id, kind, before, after, delta, source, reason, actor_id, effective_on)
+       VALUES (?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?)`,
+    ).bind(uuid(), id, kind, before, after, Math.round((after - before) * 100) / 100, reason, user.id, today),
+  ];
+  if (kind === "external") {
+    statements.push(
+      env.DB.prepare("UPDATE athletes SET rating_external_on = ? WHERE id = ?").bind(today, id),
+    );
+  }
+  await env.DB.batch(statements);
+  await audit(env, user, "update", "athlete_rating", id, `${kind}: ${before} → ${after}`);
+  return ok({ updated: true, kind, before, after });
+}
+
+async function handleRatings(
+  request: Request,
+  env: Env,
+  user: SessionUser,
+  rest: string[],
+  url: URL,
+): Promise<Response> {
+  const [id, action] = rest;
+  const isRead = request.method === "GET" || request.method === "HEAD";
+  if (!id) {
+    if (!isRead) return fail(405, "method_not_allowed", "Метод не поддерживается.");
+    return listAdminRatings(env, url);
+  }
+  if (isRead && (!action || action === "history")) return ratingHistory(env, id);
+  if (action === "adjust" && request.method === "POST") return adjustRating(env, user, id, request);
+  return fail(404, "not_found", "Действие не найдено.");
+}
+
 async function exportData(env: Env): Promise<Response> {
   const tables = [
     "site_settings",
