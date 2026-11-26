@@ -98,7 +98,7 @@ export default function TournamentsAdminPage() {
                 <tr>
                   <th scope="col" className="px-4 py-3 font-medium">Турнир</th>
                   <th scope="col" className="px-4 py-3 font-medium">Дата</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Участники</th>
+                  <th scope="col" className="px-4 py-3 text-right font-medium">Участники</th>
                   <th scope="col" className="px-4 py-3 font-medium">Победитель</th>
                   <th scope="col" className="px-4 py-3 font-medium">Статус</th>
                   <th scope="col" className="px-4 py-3 text-right font-medium">Действия</th>
@@ -118,7 +118,7 @@ export default function TournamentsAdminPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-graphite-600">{formatDate(item.held_on)}</td>
-                      <td className="px-4 py-3 text-graphite-600">{item.participants ?? 0}</td>
+                      <td className="px-4 py-3 text-right text-graphite-600">{item.participants ?? 0}</td>
                       <td className="px-4 py-3 text-graphite-600">
                         {winnersLabel(item.winners, item.winner) ? (
                           <span className="inline-flex items-center gap-1.5 text-accent-700">

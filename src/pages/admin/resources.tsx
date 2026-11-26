@@ -48,6 +48,8 @@ export interface AdminColumn {
   label: string;
   render?: (item: Record<string, unknown>) => ReactNode;
   hideOnMobile?: boolean;
+  /** Числовая колонка: шапка и значения прижаты к правому краю. */
+  align?: "right";
 }
 
 export interface AdminFilter {
@@ -106,8 +108,8 @@ export const RESOURCES: Record<string, ResourceConfig> = {
     ],
     columns: [
       { key: "full_name", label: "Спортсмен" },
-      { key: "birth_year", label: "Год рождения" },
-      { key: "rating", label: "Рейтинг", render: (item) => formatRating(item.rating as number | null) },
+      { key: "birth_year", label: "Год рождения", align: "right" },
+      { key: "rating", label: "Рейтинг", align: "right", render: (item) => formatRating(item.rating as number | null) },
       {
         key: "last_tournament_on",
         label: "Последнее участие",

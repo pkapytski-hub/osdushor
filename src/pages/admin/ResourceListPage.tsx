@@ -140,7 +140,13 @@ export default function ResourceListPage({ resourceKey }: { resourceKey: string 
                 <thead className="bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                   <tr>
                     {config.columns.map((column) => (
-                      <th key={column.key} scope="col" className="px-4 py-3 font-medium">{column.label}</th>
+                      <th
+                        key={column.key}
+                        scope="col"
+                        className={cn("px-4 py-3 font-medium", column.align === "right" && "text-right")}
+                      >
+                        {column.label}
+                      </th>
                     ))}
                     <th scope="col" className="px-4 py-3 text-right font-medium">Действия</th>
                   </tr>
@@ -149,7 +155,14 @@ export default function ResourceListPage({ resourceKey }: { resourceKey: string 
                   {items.map((item) => (
                     <tr key={String(item.id)} className="align-middle hover:bg-mist/50">
                       {config.columns.map((column, index) => (
-                        <td key={column.key} className={index === 0 ? "max-w-[340px] px-4 py-3 font-medium text-navy-900" : "px-4 py-3 text-graphite-600"}>
+                        <td
+                          key={column.key}
+                          className={
+                            index === 0
+                              ? "max-w-[340px] px-4 py-3 font-medium text-navy-900"
+                              : cn("px-4 py-3 text-graphite-600", column.align === "right" && "text-right")
+                          }
+                        >
                           <div className="flex items-center gap-2">
                             {column.render ? column.render(item) : String(item[column.key] ?? "—")}
                             {index === 0 && item.is_demo ? <DemoBadge /> : null}
