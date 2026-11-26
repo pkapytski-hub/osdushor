@@ -1,6 +1,8 @@
 import type { CompetitionDraft } from "../../worker/lib/stages";
+import type { DrawPreviewGroup, SchemeOption } from "../../worker/lib/events";
 import type {
   Achievement,
+  AdminRatingRow,
   AdminStats,
   ArchiveCompetition,
   ArchiveResult,
@@ -20,6 +22,7 @@ import type {
   MeInfo,
   NewsItem,
   PageSeo,
+  RatingChangeRow,
   RatingResponse,
   ScheduleEntry,
   SiteSettings,
@@ -27,6 +30,11 @@ import type {
   Tournament,
   TournamentDetail,
   TournamentListResponse,
+  EventTournamentSummary,
+  EventAdmin,
+  EventEntrant,
+  EventBoardStage,
+  EventPlaceRow,
 } from "./types";
 
 export class ApiError extends Error {
@@ -325,6 +333,18 @@ export const api = {
       reopen: (id: string) => mutate<{ item: TournamentDetail }>(`/api/admin/tournaments/${id}/reopen`, "POST"),
     },
     athletes: (signal?: AbortSignal) => get<{ items: Athlete[] }>("/api/admin/athletes", signal),
+    ratings: {
+      list: (params: { gender?: string; q?: string }, signal?: AbortSignal) =>
+        get<{ items: AdminRatingRow[]; total: number }>(`/api/admin/ratings${query(params)}`, signal),
+      history: (id: string, signal?: AbortSignal) =>
+        get<{ items: RatingChangeRow[] }>(`/api/admin/ratings/${encodeURIComponent(id)}/history`, signal),
+      adjust: (id: string, payload: { kind: "club" | "external"; value: number; reason: string }) =>
+        mutate<{ updated: boolean; before: number; after: number }>(
+          `/api/admin/ratings/${encodeURIComponent(id)}/adjust`,
+          "POST",
+          payload,
+        ),
+    },
     constructor: {
       /** Настоящий список спортсменов школы для выбора участников. */
       athletes: (signal?: AbortSignal) =>
@@ -408,6 +428,89 @@ export const api = {
           `/api/admin/constructor/tournaments/${encodeURIComponent(id)}/reopen`,
           "POST",
         ),
+    },
+    events: {
+      tournaments: (signal?: AbortSignal) =>
+        get<{ items: EventTournamentSummary[] }>("/api/admin/events/tournaments", signal),
+      tournament: (id: string, signal?: AbortSignal) =>
+        get<{ item: { tournament: Record<string, unknown>; events: EventAdmin[] } }>(
+          `/api/admin/events/tournaments/${encodeURIComponent(id)}`,
+          signal,
+        ),
+      createTournament: (payload: {
+        title: string;
+        held_on: string;
+        venue: string;
+        organizer: string;
+        days: number;
+        time_start: string;
+        time_end: string;
+        tables: number;
+        minutes: number;
+        events: Array<{
+          title: string;
+          discipline: string;
+          gender: string;
+          birth_year_from: number | null;
+          birth_year_to: number | null;
+          best_of: number;
+        }>;
+      }) => mutate<{ item: { tournament: Record<string, unknown> } }>("/api/admin/events/tournaments", "POST", payload),
+      updateTournament: (id: string, payload: Record<string, unknown>) =>
+        mutate<{ item: unknown }>(`/api/admin/events/tournaments/${encodeURIComponent(id)}`, "PATCH", payload),
+      addEvent: (id: string, payload: Record<string, unknown>) =>
+        mutate<{ id: string }>(`/api/admin/events/tournaments/${encodeURIComponent(id)}/events`, "POST", payload),
+      schedule: (id: string, payload: { start: string; tables: number; minutes: number }) =>
+        mutate<{ scheduled: number }>(`/api/admin/events/tournaments/${encodeURIComponent(id)}/schedule`, "POST", payload),
+      event: (id: string, signal?: AbortSignal) =>
+        get<{
+          item: {
+            event: EventAdmin;
+            tournament: Record<string, unknown>;
+            entrants: EventEntrant[];
+            board: { stages: EventBoardStage[] };
+            places: EventPlaceRow[];
+          };
+        }>(`/api/admin/events/events/${encodeURIComponent(id)}`, signal),
+      updateEvent: (id: string, payload: Record<string, unknown>) =>
+        mutate<{ item: EventAdmin }>(`/api/admin/events/events/${encodeURIComponent(id)}`, "PATCH", payload),
+      entries: (id: string, signal?: AbortSignal) =>
+        get<{ items: EventEntrant[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/entries`, signal),
+      addEntries: (
+        id: string,
+        payload: { athlete_ids?: string[]; pairs?: string[][]; rating_source?: "club" | "external" },
+      ) =>
+        mutate<{ added: number; skipped: Array<{ name: string; reason: string }>; items: EventEntrant[] }>(
+          `/api/admin/events/events/${encodeURIComponent(id)}/entries`,
+          "POST",
+          payload,
+        ),
+      patchEntrant: (id: string, payload: { status?: string; seed?: number; note?: string }) =>
+        mutate<{ saved: boolean }>(`/api/admin/events/entrants/${encodeURIComponent(id)}`, "PATCH", payload),
+      removeEntrant: (id: string) =>
+        mutate<{ deleted: boolean }>(`/api/admin/events/entrants/${encodeURIComponent(id)}`, "DELETE"),
+      seed: (id: string, rating_source: "club" | "external") =>
+        mutate<{ items: EventEntrant[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/seed`, "POST", { rating_source }),
+      drawPreview: (id: string, payload: { groups: number; mode: string }) =>
+        mutate<{ groups: DrawPreviewGroup[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/draw/preview`, "POST", payload),
+      drawApply: (id: string, payload: { groups: number; mode: string }) =>
+        mutate<{ item: { stages: EventBoardStage[] } }>(`/api/admin/events/events/${encodeURIComponent(id)}/draw/apply`, "POST", payload),
+      bracket: (id: string, payload: { advance: number }) =>
+        mutate<{ matches: number; qualifiers: number; item: { stages: EventBoardStage[] } }>(
+          `/api/admin/events/events/${encodeURIComponent(id)}/bracket`,
+          "POST",
+          payload,
+        ),
+      options: (id: string, signal?: AbortSignal) =>
+        get<{ items: SchemeOption[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/options`, signal),
+      score: (matchId: string, games: Array<{ a: number; b: number }>) =>
+        mutate<{ saved: boolean }>(`/api/admin/events/matches/${encodeURIComponent(matchId)}/score`, "PUT", { games }),
+      resetScore: (matchId: string) =>
+        mutate<{ reset: boolean }>(`/api/admin/events/matches/${encodeURIComponent(matchId)}/score`, "DELETE"),
+      patchMatch: (matchId: string, payload: { table_no?: number | null; scheduled_at?: string | null; called?: boolean }) =>
+        mutate<{ saved: boolean }>(`/api/admin/events/matches/${encodeURIComponent(matchId)}`, "PATCH", payload),
+      finish: (id: string) =>
+        mutate<{ places: EventPlaceRow[]; complete: boolean }>(`/api/admin/events/events/${encodeURIComponent(id)}/finish`, "POST"),
     },
   },
 };

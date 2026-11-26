@@ -184,7 +184,7 @@ export interface PageSeo {
   updated_at: string;
 }
 
-export type StaffRole = "admin" | "editor";
+export type StaffRole = "admin" | "editor" | "organizer" | "viewer";
 
 export interface StaffMember {
   id: string;
@@ -258,6 +258,39 @@ export interface Athlete {
   is_archived?: boolean | number;
   created_at?: string;
   updated_at?: string;
+}
+
+/** Строка рейтинга в панели: клубный и внешний рядом, места по полу и общие. */
+export interface AdminRatingRow {
+  id: string;
+  full_name: string;
+  birth_year: number | null;
+  birth_date: string | null;
+  gender: string;
+  sport_rank: string | null;
+  rating: number;
+  rating_external: number | null;
+  rating_external_on: string | null;
+  is_archived: number;
+  needs_review: number;
+  /** Место по клубному рейтингу среди всех спортсменов в рейтинге. */
+  place_club: number | null;
+  /** Место по клубному рейтингу среди своего пола. */
+  place_gender: number | null;
+  /** Место по внешнему рейтингу среди своего пола. */
+  place_external: number | null;
+}
+
+export interface RatingChangeRow {
+  id: string;
+  kind: "club" | "external";
+  before: number;
+  after: number;
+  delta: number;
+  source: "tournament" | "import" | "manual";
+  reason: string;
+  effective_on: string;
+  created_at: string;
 }
 
 export interface AthleteRating extends Athlete {
@@ -419,6 +452,8 @@ export interface TournamentDetail {
   stages?: ConstructorStage[];
   /** Итоговые места турнира конструктора: появляются, когда схема доиграна. */
   places?: TournamentPlaceRow[];
+  /** Разряды соревнования нового конструктора. */
+  events?: PublicEventView[];
 }
 
 /** Группа или финал этапа турнира конструктора. */
@@ -559,4 +594,180 @@ export interface ListResult<T> {
 export interface CompetitionListResult extends ListResult<Competition> {
   /** Годы календаря с опубликованными соревнованиями — для фильтра по годам. */
   years: string[];
+}
+
+// ------------------------------------------------------------ конструктор 2
+
+/** Соревнование с разрядами: строка списка в панели. */
+export interface EventTournamentSummary {
+  id: string;
+  title: string;
+  held_on: string;
+  venue: string;
+  organizer: string;
+  days: number;
+  time_start: string;
+  time_end: string;
+  rest_minutes: number;
+  schedule_tables: number;
+  schedule_minutes: number;
+  event_status: string;
+  is_published: number;
+  is_finished: number;
+  event_count: number;
+  entrant_count: number;
+  match_count: number;
+  played_count: number;
+}
+
+/** Разряд соревнования. */
+export interface EventAdmin {
+  id: string;
+  tournament_id: string;
+  ordinal: number;
+  title: string;
+  discipline: string;
+  gender: string;
+  birth_year_from: number | null;
+  birth_year_to: number | null;
+  scheme_id: string | null;
+  best_of: number;
+  max_entries: number | null;
+  status: string;
+  entrants?: number;
+  matches?: number;
+  played?: number;
+}
+
+/** Участник разряда: спортсмен или пара. */
+export interface EventEntrant {
+  id: string;
+  event_id: string;
+  kind: "single" | "team";
+  athlete_id: string | null;
+  display_name: string;
+  seed: number;
+  rating_at_draw: number;
+  rating_source: string;
+  status: string;
+  note: string;
+  birth_year: number | null;
+  gender: string | null;
+  city: string | null;
+  organization: string | null;
+  club_rating: number;
+  external_rating: number | null;
+  members: Array<{ athlete_id: string; full_name: string }>;
+}
+
+/** Встреча разряда со счётом по партиям. */
+export interface EventMatch {
+  id: string;
+  group_no: number | null;
+  round: number;
+  slot: number;
+  place_from: number | null;
+  place_to: number | null;
+  entrant_a: string | null;
+  entrant_b: string | null;
+  sets_a: number | null;
+  sets_b: number | null;
+  games: Array<{ a: number; b: number }>;
+  winner_id: string | null;
+  status: string;
+  table_no: number | null;
+  scheduled_at: string | null;
+  called_at: string | null;
+  a_name: string;
+  b_name: string;
+  a_seed: number | null;
+  b_seed: number | null;
+  round_title: string;
+}
+
+/** Таблица группы. */
+export interface EventStandingRow {
+  entrant_id: string;
+  name: string;
+  seed: number;
+  played: number;
+  wins: number;
+  losses: number;
+  points: number;
+  sets_for: number;
+  sets_against: number;
+  diff: number;
+  place: number;
+}
+
+/** Группа или финал этапа. */
+export interface EventBoardGroup {
+  no: number;
+  title: string;
+  standings: EventStandingRow[];
+  matches: EventMatch[];
+}
+
+/** Этап разряда: групповой круг или сетка. */
+export interface EventBoardStage {
+  id: string;
+  ordinal: number;
+  kind: "groups" | "bracket";
+  title: string;
+  params: Record<string, unknown>;
+  groups: EventBoardGroup[];
+  match_count: number;
+  played_count: number;
+}
+
+/** Итоговое место разряда. */
+export interface EventPlaceRow {
+  entrant_id: string;
+  place: number;
+  note: string;
+  wins?: number;
+  losses?: number;
+}
+
+/** Разряд на публичной странице турнира. */
+export interface PublicEventView {
+  id: string;
+  title: string;
+  gender: string;
+  discipline: string;
+  best_of: number;
+  birth_year_from: number | null;
+  birth_year_to: number | null;
+  entrants: Array<{ name: string; seed: number; rating: number; city: string | null; organization: string | null }>;
+  stages: Array<{
+    ordinal: number;
+    kind: "groups" | "bracket";
+    title: string;
+    groups: Array<{
+      no: number;
+      title: string;
+      standings: Array<{
+        name: string;
+        place: number;
+        played: number;
+        wins: number;
+        losses: number;
+        points: number;
+        sets_for: number;
+        sets_against: number;
+        diff: number;
+      }>;
+      matches: Array<{
+        round: number;
+        round_title: string;
+        a_name: string;
+        b_name: string;
+        sets_a: number | null;
+        sets_b: number | null;
+        games: Array<{ a: number; b: number }>;
+        winner: "a" | "b" | null;
+      }>;
+    }>;
+  }>;
+  places: Array<{ name: string; place: number; wins: number; losses: number }>;
 }
