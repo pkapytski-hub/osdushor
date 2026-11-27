@@ -33,6 +33,7 @@
     "protocols:import:write": "node scripts/import-protocol.mjs --write",
     "matches:import": "node scripts/import-matches.mjs",
     "matches:import:write": "node scripts/import-matches.mjs --write",
+    "backup:db": "node scripts/backup-db.mjs",
     "deploy": "npm run build && wrangler deploy",
     "deploy:dry": "npm run build && wrangler deploy --dry-run --outdir=.wrangler/dry-run"
   },

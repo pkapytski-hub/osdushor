@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CalendarDays,
   ClipboardList,
+  DatabaseBackup,
   ExternalLink,
   FileText,
   Gauge,
@@ -71,6 +72,7 @@ const NAV_GROUPS: { title: string; items: { to: string; label: string; icon: typ
       { to: "/admin/settings", label: "Настройки сайта", icon: Settings, adminOnly: true },
       { to: "/admin/staff", label: "Доступы", icon: UserCog, adminOnly: true },
       { to: "/admin/audit", label: "Журнал действий", icon: ClipboardList, adminOnly: true },
+      { to: "/admin/backups", label: "Резервные копии", icon: DatabaseBackup, adminOnly: true },
     ],
   },
   {

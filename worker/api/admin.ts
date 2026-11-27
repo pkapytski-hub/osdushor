@@ -18,6 +18,7 @@ import { removeDemo, seedDemo } from "../demo";
 import { handleTournamentsAdmin } from "./tournaments";
 import { handleConstructorAdmin } from "./constructor";
 import { handleEventsAdmin } from "./events";
+import { listBackupDumps, listBackupRuns, syncFiles } from "../lib/backup";
 
 type FieldKind = "text" | "longtext" | "bool" | "int" | "float" | "datetime" | "date" | "time" | "url";
 
@@ -541,6 +542,23 @@ export async function handleAdmin(
       "SELECT * FROM audit_log ORDER BY created_at DESC LIMIT 100",
     ).all();
     return ok({ items: results ?? [] });
+  }
+  if (resource === "backups") {
+    // Копия содержит все файлы сайта: доступ только у администратора.
+    if (user.role !== "admin") {
+      return fail(403, "forbidden", "Резервные копии доступны только администратору.");
+    }
+    if (isRead) {
+      return ok({ items: await listBackupRuns(env), dumps: await listBackupDumps(env) });
+    }
+    if (request.method === "POST" && !id) {
+      const run = await syncFiles(env, "manual", user);
+      if (run.status === "failed") {
+        return fail(503, "backup_failed", run.note || "Копия не создана. Попробуйте ещё раз.");
+      }
+      return ok({ item: run });
+    }
+    return fail(405, "method_not_allowed", "Метод не поддерживается.");
   }
   if (resource === "seo") {
     return seoRoutes(request, env, user, url);

@@ -217,6 +217,24 @@ export interface AuditEntry {
   created_at: string;
 }
 
+/** Одна попытка догрузки файлов в резервную копию. */
+export interface BackupRun {
+  id: string;
+  kind: "cron" | "manual";
+  path: string;
+  size: number;
+  status: "ok" | "failed";
+  note: string;
+  created_at: string;
+}
+
+/** Выгрузка базы в бакете копий: файл database.sql и его размер. */
+export interface BackupDump {
+  key: string;
+  size: number;
+  uploaded: string;
+}
+
 export interface MeInfo {
   user: { id: string; email: string; name: string; role: StaffRole } | null;
   setup_required: boolean;

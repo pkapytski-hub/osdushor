@@ -25,6 +25,7 @@ import { handleAdmin } from "./api/admin";
 import { getTournament, listRating, listTournaments } from "./api/tournaments";
 import { serveFile } from "./api/files";
 import { serveSpa } from "./meta";
+import { syncFiles } from "./lib/backup";
 import { robots, sitemap } from "./sitemap";
 
 function hasFileExtension(pathname: string): boolean {
@@ -140,6 +141,19 @@ async function route(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
+  // Ночное копирование файлов по cron из wrangler.toml. Здесь только перенос
+  // новых файлов: он укладывается в лимиты бесплатного плана (10 мс CPU).
+  // Дамп базы делает scripts/backup-db.mjs вне воркера.
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      (async () => {
+        await ensureSchema(env);
+        const run = await syncFiles(env, "cron");
+        if (run.status === "failed") console.error(`backup_failed ${run.note}`);
+      })().catch((error) => console.error("backup_failed", error)),
+    );
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const requestId = crypto.randomUUID().slice(0, 8);
     try {

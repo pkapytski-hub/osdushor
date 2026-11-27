@@ -10,6 +10,8 @@ import type {
   AthleteProfile,
   BirthdayItem,
   AuditEntry,
+  BackupDump,
+  BackupRun,
   Coach,
   Competition,
   CompetitionListResult,
@@ -283,6 +285,11 @@ export const api = {
       mutate<{ updated: boolean }>(`/api/admin/messages/${id}`, "PATCH", { status }),
     removeMessage: (id: string) => mutate<{ deleted: boolean }>(`/api/admin/messages/${id}`, "DELETE"),
     audit: (signal?: AbortSignal) => get<{ items: AuditEntry[] }>("/api/admin/audit", signal),
+    backups: {
+      list: (signal?: AbortSignal) =>
+        get<{ items: BackupRun[]; dumps: BackupDump[] }>("/api/admin/backups", signal),
+      run: () => mutate<{ item: BackupRun }>("/api/admin/backups", "POST"),
+    },
     demoDelete: () => mutate<{ deleted: boolean }>("/api/admin/demo", "DELETE"),
     exportUrl: "/api/admin/export",
     tournaments: {

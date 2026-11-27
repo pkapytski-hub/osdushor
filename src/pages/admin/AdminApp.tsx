@@ -15,6 +15,7 @@ import RatingsPage from "./RatingsPage";
 import MessagesPage from "./MessagesPage";
 import AuditPage from "./AuditPage";
 import SecurityPage from "./SecurityPage";
+import BackupsPage from "./BackupsPage";
 import LoginPage from "./LoginPage";
 import SetupPage from "./SetupPage";
 
@@ -69,6 +70,7 @@ export default function AdminApp() {
         <Route path="messages" element={<MessagesPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="security" element={<SecurityPage />} />
+        <Route path="backups" element={<BackupsPage />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Route>
     </Routes>

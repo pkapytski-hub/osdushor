@@ -1,0 +1,36 @@
+name: Backup
+
+on:
+  # Раз в неделю, в понедельник 03:00 UTC — 06:00 по Минску.
+  # Ночное копирование файлов делает воркер, здесь только дамп базы.
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      # Проверка секретов здесь же: без неё недостающий токен превращается в
+      # пустую строку и непонятную ошибку авторизации уже внутри скрипта.
+      - name: Снять дамп и положить в бакет копий
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Задайте секрет CLOUDFLARE_API_TOKEN: Settings → Secrets and variables → Actions."; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Задайте секрет CLOUDFLARE_ACCOUNT_ID: Settings → Secrets and variables → Actions."; exit 1; }
+          node scripts/backup-db.mjs

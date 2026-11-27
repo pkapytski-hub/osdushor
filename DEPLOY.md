@@ -25,8 +25,15 @@
       вставьте его в `wrangler.toml` вместо заглушечного UUID в блоке
       `[[d1_databases]]`.
 - [ ] `npx wrangler r2 bucket create osdushor-files`.
+- [ ] `npx wrangler r2 bucket create osdushor-backups` — отдельный бакет
+      для дампов базы и копий файлов.
 - [ ] Проверить, что в `wrangler.toml` блоки совпадают с созданным:
-      биндинги `DB` и `FILES`, имена `osdushor-db` / `osdushor-files`.
+      биндинги `DB`, `FILES` и `BACKUPS`, имена `osdushor-db` /
+      `osdushor-files` / `osdushor-backups`.
+- [ ] Резервные копии: раз в неделю GitHub Actions (`Backup`) снимает дамп
+      базы через `wrangler d1 export` и кладёт в `osdushor-backups/db/`.
+      Вручную то же самое: `npm run backup:db`. Ночью воркер докладывает
+      только новые файлы — это укладывается в лимиты бесплатного плана.
 - [ ] Применить схему: `npm run db:init:remote`.
 - [ ] Проверка: `npx wrangler d1 execute osdushor-db --remote --command="SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"` —
       должны быть таблицы `news`, `staff`, `sessions`, `site_settings` и остальные.

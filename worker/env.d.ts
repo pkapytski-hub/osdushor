@@ -8,6 +8,8 @@ declare module "*.sql" {
 interface Env {
   DB: D1Database;
   FILES?: R2Bucket;
+  /** Отдельный бакет резервных копий: дамп базы и копии файлов. */
+  BACKUPS?: R2Bucket;
   ASSETS?: Fetcher;
   APP_ORIGIN?: string;
   SETUP_TOKEN?: string;
