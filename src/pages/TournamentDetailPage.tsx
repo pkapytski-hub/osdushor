@@ -11,9 +11,12 @@ import { formatDate } from "@/lib/format";
 import { cn, formatRating, winnersLabel } from "@/lib/utils";
 import { TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } from "../../worker/lib/seo";
 import { groupWinnersFromPlaces } from "../../worker/lib/stages";
+import { walkoverLabel } from "../../worker/lib/events";
 import type { PublicEventView, TournamentMatch } from "@/lib/types";
 
 function eventScore(match: PublicEventView["stages"][number]["groups"][number]["matches"][number]): string {
+  const walkover = walkoverLabel(match.walkover_side);
+  if (walkover) return walkover;
   if (match.sets_a === null || match.sets_b === null) return "—";
   return `${match.sets_a}:${match.sets_b}`;
 }

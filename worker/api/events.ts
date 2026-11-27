@@ -375,9 +375,11 @@ async function scoreRoute(
   const body = await readJson(request);
   // Панель присылает итог встречи по партиям (3:0, 3:1, 3:2), очки в партиях — по желанию.
   const hasSets = body.sets_a !== undefined && body.sets_b !== undefined;
+  // walkover — сторона, которая не явилась: ей 0 очков, партии — 3:0.
+  const walkoverSide = body.walkover === "a" || body.walkover === "b" ? body.walkover : null;
   try {
     if (hasSets) {
-      await saveSets(env, matchId, int(body.sets_a, 0), int(body.sets_b, 0), user);
+      await saveSets(env, matchId, int(body.sets_a, 0), int(body.sets_b, 0), user, walkoverSide);
     } else {
       const games = Array.isArray(body.games)
         ? body.games.map((game) => {

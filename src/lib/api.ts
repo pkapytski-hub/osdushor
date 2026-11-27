@@ -516,11 +516,15 @@ export const api = {
         get<{ items: SchemeOption[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/options`, signal),
       score: (matchId: string, games: Array<{ a: number; b: number }>) =>
         mutate<{ saved: boolean }>(`/api/admin/events/matches/${encodeURIComponent(matchId)}/score`, "PUT", { games }),
-      /** Итог встречи по партиям: при игре до 5 это 3:0, 3:1 или 3:2. */
-      scoreSets: (matchId: string, setsA: number, setsB: number) =>
+      /**
+       * Итог встречи по партиям: при игре до 5 это 3:0, 3:1 или 3:2.
+       * walkoverSide — сторона, которая не явилась: ей 0 очков, партии — 3:0.
+       */
+      scoreSets: (matchId: string, setsA: number, setsB: number, walkoverSide: "a" | "b" | null = null) =>
         mutate<{ saved: boolean }>(`/api/admin/events/matches/${encodeURIComponent(matchId)}/score`, "PUT", {
           sets_a: setsA,
           sets_b: setsB,
+          walkover: walkoverSide,
         }),
       resetScore: (matchId: string) =>
         mutate<{ reset: boolean }>(`/api/admin/events/matches/${encodeURIComponent(matchId)}/score`, "DELETE"),

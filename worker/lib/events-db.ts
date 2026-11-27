@@ -100,7 +100,6 @@ export interface MatchRow {
   sets_a: number | null;
   sets_b: number | null;
   games: Array<{ a: number; b: number }>;
-  walkover: number;
   walkover_side: string | null;
   winner_id: string | null;
   status: string;
@@ -155,6 +154,11 @@ function parseGames(value: unknown): Array<{ a: number; b: number }> {
   } catch {
     return [];
   }
+}
+
+/** Сетки, построенные до таблицы свободных мест, считаются по прежнему порядку. */
+function legacySeats(params: Record<string, unknown>): boolean {
+  return params.layout !== "table";
 }
 
 function parseParams(value: unknown): Record<string, unknown> {
@@ -756,7 +760,6 @@ export async function loadMatches(env: Env, stageId: string): Promise<MatchRow[]
     sets_a: numberOrNull(row.sets_a),
     sets_b: numberOrNull(row.sets_b),
     games: parseGames(row.games),
-    walkover: Number(row.walkover ?? 0),
     walkover_side: row.walkover_side == null ? null : String(row.walkover_side),
     winner_id: row.winner_id == null ? null : String(row.winner_id),
     status: String(row.status ?? "planned"),
@@ -966,6 +969,7 @@ export async function drawBracket(
             b: match.entrant_b ?? "",
             sets_a: match.sets_a,
             sets_b: match.sets_b,
+            walkover_side: match.walkover_side,
           })),
           no,
         );
@@ -1019,7 +1023,7 @@ export async function drawBracket(
     groupStage ? groupStage.ordinal + 1 : 1,
     "bracket",
     title,
-    { advance, qualifiers: selected.length },
+    { advance, qualifiers: selected.length, layout: "table" },
     selected.map((entry) => ({ id: entry.id, group_no: 1, seed: entry.seed })),
     plan.map((match) => ({
       group_no: match.group_no,
@@ -1099,6 +1103,7 @@ export async function loadBoard(env: Env, event: EventRow): Promise<{ stages: Bo
           b: match.entrant_b ?? "",
           sets_a: match.sets_a,
           sets_b: match.sets_b,
+          walkover_side: match.walkover_side,
         })),
         no,
       ) : [];
@@ -1168,6 +1173,7 @@ async function writeScore(
   setsA: number,
   setsB: number,
   user: { id: string; email: string },
+  walkoverSide: "a" | "b" | null,
 ): Promise<void> {
   const matchId = String(row.id);
   const winner = matchWinner(String(row.entrant_a), String(row.entrant_b), setsA, setsB);
@@ -1175,14 +1181,24 @@ async function writeScore(
     games: parseGames(row.games),
     sets_a: row.sets_a,
     sets_b: row.sets_b,
+    walkover_side: row.walkover_side ?? null,
   });
   await env.DB.batch([
     env.DB.prepare(
       `UPDATE event_stage_matches
-          SET games = ?, sets_a = ?, sets_b = ?, winner_id = ?, status = 'done',
+          SET games = ?, sets_a = ?, sets_b = ?, walkover = ?, walkover_side = ?,
+              winner_id = ?, status = 'done',
               revision = revision + 1, updated_at = datetime('now')
         WHERE id = ?`,
-    ).bind(JSON.stringify(games), setsA, setsB, winner, matchId),
+    ).bind(
+      JSON.stringify(games),
+      setsA,
+      setsB,
+      walkoverSide ? 1 : 0,
+      walkoverSide,
+      winner,
+      matchId,
+    ),
     env.DB.prepare(
       `INSERT INTO match_revisions (id, match_id, actor_id, actor_email, before, after)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -1192,7 +1208,7 @@ async function writeScore(
       user.id,
       user.email,
       before,
-      JSON.stringify({ games, sets_a: setsA, sets_b: setsB }),
+      JSON.stringify({ games, sets_a: setsA, sets_b: setsB, walkover_side: walkoverSide }),
     ),
   ]);
   if (String(row.kind) === "bracket") {
@@ -1211,7 +1227,7 @@ export async function saveScore(
   const problem = scoreProblem(games, Number(row.best_of ?? 5));
   if (problem) throw new Error(problem);
   const [setsA, setsB] = gameSets(games);
-  await writeScore(env, row, games, setsA, setsB, user);
+  await writeScore(env, row, games, setsA, setsB, user, null);
 }
 
 /**
@@ -1220,6 +1236,8 @@ export async function saveScore(
  *
  * Очки, уже записанные в базу, остаются, если их сумма совпадает с выбранным
  * итогом: смена счёта не должна их стирать.
+ *
+ * walkoverSide — сторона, которая не явилась: ей 0 очков, сопернику 2.
  */
 export async function saveSets(
   env: Env,
@@ -1227,6 +1245,7 @@ export async function saveSets(
   setsA: number,
   setsB: number,
   user: { id: string; email: string },
+  walkoverSide: "a" | "b" | null,
 ): Promise<void> {
   const row = await loadMatchForScore(env, matchId);
   const bestOf = Number(row.best_of ?? 5);
@@ -1240,7 +1259,7 @@ export async function saveSets(
   const previous = parseGames(row.games);
   const [wasA, wasB] = gameSets(previous);
   const games = wasA === setsA && wasB === setsB ? previous : [];
-  await writeScore(env, row, games, setsA, setsB, user);
+  await writeScore(env, row, games, setsA, setsB, user, walkoverSide);
 }
 
 export async function resetScore(env: Env, matchId: string): Promise<void> {
@@ -1250,6 +1269,7 @@ export async function resetScore(env: Env, matchId: string): Promise<void> {
   await env.DB.prepare(
     `UPDATE event_stage_matches
         SET games = '[]', sets_a = NULL, sets_b = NULL, winner_id = NULL,
+            walkover = 0, walkover_side = NULL,
             status = 'planned', revision = revision + 1, updated_at = datetime('now')
       WHERE id = ?`,
   )
@@ -1288,7 +1308,6 @@ async function rebuildBracketStage(env: Env, stageId: string): Promise<void> {
     b: match.entrant_b,
     sets_a: match.sets_a,
     sets_b: match.sets_b,
-    walkover: match.walkover,
   }));
   const byKey = new Map(
     existing.map((match) => [
@@ -1296,7 +1315,7 @@ async function rebuildBracketStage(env: Env, stageId: string): Promise<void> {
       match,
     ]),
   );
-  const planned = bracketMatchPlan(entries, forPlan);
+  const planned = bracketMatchPlan(entries, forPlan, legacySeats(parseParams(stage.params)));
   const keep = new Set<string>();
   const statements: D1PreparedStatement[] = [];
   for (const match of planned) {
@@ -1308,8 +1327,9 @@ async function rebuildBracketStage(env: Env, stageId: string): Promise<void> {
     statements.push(
       env.DB.prepare(
         `INSERT INTO event_stage_matches (id, stage_id, group_no, round, slot, place_from, place_to,
-           entrant_a, entrant_b, sets_a, sets_b, games, winner_id, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           entrant_a, entrant_b, sets_a, sets_b, games, winner_id, status,
+           walkover, walkover_side)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            entrant_a = excluded.entrant_a,
            entrant_b = excluded.entrant_b,
@@ -1322,6 +1342,8 @@ async function rebuildBracketStage(env: Env, stageId: string): Promise<void> {
            games = CASE WHEN event_stage_matches.entrant_a = excluded.entrant_a
                          AND event_stage_matches.entrant_b = excluded.entrant_b
                         THEN event_stage_matches.games ELSE excluded.games END,
+           walkover = excluded.walkover,
+           walkover_side = excluded.walkover_side,
            winner_id = CASE WHEN event_stage_matches.entrant_a = excluded.entrant_a
                              AND event_stage_matches.entrant_b = excluded.entrant_b
                             THEN event_stage_matches.winner_id ELSE excluded.winner_id END,
@@ -1343,6 +1365,8 @@ async function rebuildBracketStage(env: Env, stageId: string): Promise<void> {
         samePlayers ? JSON.stringify(stored?.games ?? []) : "[]",
         samePlayers ? stored?.winner_id ?? null : null,
         samePlayers ? stored?.status ?? "planned" : "planned",
+        samePlayers && stored?.walkover_side ? 1 : 0,
+        samePlayers ? stored?.walkover_side ?? null : null,
       ),
     );
   }
@@ -1466,7 +1490,7 @@ export async function finishEvent(
       sets_a: match.sets_a,
       sets_b: match.sets_b,
     }));
-    for (const [id, place] of bracketPlaces(entries, planned)) {
+    for (const [id, place] of bracketPlaces(entries, planned, legacySeats(bracketStage.params))) {
       places.set(id, place);
       notes.set(id, "Сетка");
     }
@@ -1487,6 +1511,7 @@ export async function finishEvent(
             b: match.entrant_b ?? "",
             sets_a: match.sets_a,
             sets_b: match.sets_b,
+            walkover_side: match.walkover_side,
           })),
           no,
         );
@@ -1513,6 +1538,7 @@ export async function finishEvent(
           b: match.entrant_b ?? "",
           sets_a: match.sets_a,
           sets_b: match.sets_b,
+          walkover_side: match.walkover_side,
         })),
         no,
       );
@@ -1668,6 +1694,7 @@ export interface PublicStageView {
       sets_a: number | null;
       sets_b: number | null;
       games: Array<{ a: number; b: number }>;
+      walkover_side: string | null;
       winner: "a" | "b" | null;
     }>;
   }>;
@@ -1742,6 +1769,7 @@ export async function publicEventViews(
             sets_a: match.sets_a,
             sets_b: match.sets_b,
             games: match.games,
+            walkover_side: match.walkover_side,
             winner:
               match.winner_id && match.entrant_a && match.winner_id === match.entrant_a
                 ? "a"

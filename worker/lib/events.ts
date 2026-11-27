@@ -6,7 +6,9 @@
 // места — по правилам из worker/lib/tournament.ts.
 
 import {
+  bracketOrder,
   bracketRoundLabel,
+  bracketSeatOrder,
   getGroupRoundSchedule,
   planBracket,
   setsToWin,
@@ -177,12 +179,13 @@ export interface ExistingBracketMatch {
   b: string | null;
   sets_a: number | null;
   sets_b: number | null;
-  walkover?: number;
 }
 
 export function bracketMatchPlan(
   entries: DrawnEntrant[],
   existing: ExistingBracketMatch[],
+  /** Прежний порядок мест: так считаются сетки, построенные до таблицы. */
+  legacySeats = false,
 ): Array<PlannedMatch & { id?: string }> {
   const result: Array<PlannedMatch & { id?: string }> = [];
   const brackets = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
@@ -215,7 +218,7 @@ export function bracketMatchPlan(
         score_a: match.sets_a,
         score_b: match.sets_b,
       }));
-    const plan = planBracket(participants, stored);
+    const plan = planBracket(participants, stored, legacySeats ? bracketOrder : bracketSeatOrder);
     for (const match of plan.matches) {
       result.push({
         id: match.id,
@@ -232,6 +235,17 @@ export function bracketMatchPlan(
   return result;
 }
 
+/** Счёт неявки: первый победил (не явился второй). */
+export const WALKOVER_WIN_A = "w:0";
+/** Счёт неявки: второй победил (не явился первый). */
+export const WALKOVER_WIN_B = "0:w";
+
+/** Счёт неявки: «a» — не явился первый, «b» — второй; null — встреча сыграна. */
+export function walkoverLabel(side: string | null | undefined): string | null {
+  if (side !== "a" && side !== "b") return null;
+  return side === "a" ? WALKOVER_WIN_B : WALKOVER_WIN_A;
+}
+
 /** Таблица группы: обёртка над общим standings, ключ — участник разряда. */
 export function groupStandings(
   entries: DrawnEntrant[],
@@ -241,6 +255,8 @@ export function groupStandings(
     b: string;
     sets_a: number | null;
     sets_b: number | null;
+    /** Кто не явился: «a» или «b»; иначе встреча сыграна. */
+    walkover_side?: string | null;
   }>,
   groupNo: number,
 ): StandingRow[] {
@@ -267,6 +283,9 @@ export function groupStandings(
       player_b: match.b,
       score_a: match.sets_a,
       score_b: match.sets_b,
+      // Неявившийся получает 0 очков — как за техническое поражение.
+      tech_loss_a: match.walkover_side === "a",
+      tech_loss_b: match.walkover_side === "b",
     }));
   return standings(participants, input);
 }
@@ -312,6 +331,7 @@ export interface EventPlace {
 export function bracketPlaces(
   entries: DrawnEntrant[],
   matches: ExistingBracketMatch[],
+  legacySeats = false,
 ): Map<string, number> {
   const places = new Map<string, number>();
   const brackets = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
@@ -347,6 +367,7 @@ export function bracketPlaces(
           score_a: match.sets_a,
           score_b: match.sets_b,
         })),
+      legacySeats ? bracketOrder : bracketSeatOrder,
     );
     for (const [id, place] of plan.places) places.set(id, offset + place);
     offset += list.length;

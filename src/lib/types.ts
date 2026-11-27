@@ -691,6 +691,8 @@ export interface EventMatch {
   sets_a: number | null;
   sets_b: number | null;
   games: Array<{ a: number; b: number }>;
+  /** Кто не явился: «a» или «b»; null — встреча сыграна. */
+  walkover_side: string | null;
   winner_id: string | null;
   status: string;
   table_no: number | null;
@@ -783,6 +785,7 @@ export interface PublicEventView {
         sets_a: number | null;
         sets_b: number | null;
         games: Array<{ a: number; b: number }>;
+        walkover_side: string | null;
         winner: "a" | "b" | null;
       }>;
     }>;

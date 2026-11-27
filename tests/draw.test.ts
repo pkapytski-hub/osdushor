@@ -21,6 +21,8 @@ import {
   type ExistingBracketMatch,
 } from "../worker/lib/events.ts";
 import {
+  bracketSeatOrder,
+  byeSeats,
   planBracket,
   type MatchInput,
   type ParticipantInput,
@@ -190,7 +192,7 @@ test("сетка на троих: сильнейший ждёт, играют в
   const plan = bracketMatchPlan(entries, []);
 
   assert.equal(plan.length, 1, "свободный проход не превращается во встречу");
-  assert.deepEqual([plan[0].a, plan[0].b], ["p2", "p3"]);
+  assert.deepEqual([plan[0].a, plan[0].b], ["p3", "p2"]);
   assert.deepEqual([plan[0].round, plan[0].place_from, plan[0].place_to], [1, 1, 3]);
 });
 
@@ -203,8 +205,8 @@ test("сетка на пятерых: свободные проходы, зат�
   assert.deepEqual(
     first.map((match) => [match.round, match.a, match.b]),
     [
-      [1, "p4", "p5"],
-      [2, "p2", "p3"],
+      [1, "p5", "p4"],
+      [2, "p3", "p2"],
     ],
   );
 
@@ -219,8 +221,8 @@ test("сетка на пятерых: свободные проходы, зат�
       place_to: opening.place_to,
       a: opening.a,
       b: opening.b,
-      sets_a: 3,
-      sets_b: 0,
+      sets_a: 0,
+      sets_b: 3,
     },
   ]);
 
@@ -229,7 +231,7 @@ test("сетка на пятерых: свободные проходы, зат�
       .filter((match) => match.round === 2)
       .map((match) => [match.a, match.b].join("-"))
       .sort(),
-    ["p1-p4", "p2-p3"],
+    ["p1-p4", "p3-p2"],
     "после встречи 4–5 собираются два полуфинала",
   );
 });
@@ -301,5 +303,52 @@ test("смена счёта убирает устаревшую встречу �
   assert.ok(
     flipped.matches.some((match) => match.player_a === "p4" && match.player_b === "p2"),
     "финал должен собраться из новых соперников",
+  );
+});
+
+// Таблица свободных мест: при нехватке участников свободными остаются места
+// напротив сильнейших по посеву. Номера берутся из таблицы жеребьёвки — одна
+// строка на число свободных мест, столбцы — сетки на 8, 16, 32 и 64 места.
+const BYE_SEATS: Record<number, number[]> = {
+  8: [2, 7, 6, 3],
+  16: [2, 15, 10, 7, 6, 11, 14],
+  32: [2, 31, 18, 15, 10, 23, 26, 7, 6, 27, 22, 11, 14, 19, 30],
+  64: [
+    2, 63, 34, 31, 18, 47, 50, 15, 10, 55, 42, 23, 26, 39, 58, 7, 6, 59, 38, 27, 22, 43, 54, 11,
+    14, 51, 46, 19, 30, 35, 62,
+  ],
+};
+
+test("порядок мест в сетке: сильнейший сверху, второй снизу", () => {
+  assert.deepEqual(bracketSeatOrder(8), [1, 8, 5, 4, 3, 6, 7, 2]);
+  assert.deepEqual(bracketSeatOrder(16), [1, 16, 9, 8, 5, 12, 13, 4, 3, 14, 11, 6, 7, 10, 15, 2]);
+});
+
+test("свободные места совпадают с таблицей жеребьёвки", () => {
+  for (const [size, seats] of Object.entries(BYE_SEATS)) {
+    const count = Number(size);
+    for (let byes = 1; byes <= seats.length; byes += 1) {
+      assert.deepEqual(
+        byeSeats(count, byes),
+        seats.slice(0, byes),
+        `сетка на ${count} мест: ${byes} свободных`,
+      );
+    }
+  }
+});
+
+test("сетка на восемь строится по таблице мест: 1–8, 5–4, 3–6, 7–2", () => {
+  const entries = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => drawn(`p${seed}`, 110 - seed * 10, seed));
+
+  const plan = bracketMatchPlan(entries, []);
+
+  assert.deepEqual(
+    plan.map((match) => [match.round, match.a, match.b]),
+    [
+      [1, "p1", "p8"],
+      [1, "p5", "p4"],
+      [1, "p3", "p6"],
+      [1, "p7", "p2"],
+    ],
   );
 });

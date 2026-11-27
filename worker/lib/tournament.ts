@@ -492,6 +492,41 @@ export function bracketOrder(size: number): number[] {
   return order;
 }
 
+/**
+ * Порядок мест в первом круге по таблице свободных мест: сильнейший — на
+ * первом месте, второй — на последнем, третий — на первом месте нижней
+ * половины. При нехватке участников свободные места достаются сильнейшим по
+ * посеву ровно теми номерами, что в таблице: для 16 мест и семи свободных —
+ * 2, 15, 10, 7, 6, 11, 14.
+ */
+export function bracketSeatOrder(size: number): number[] {
+  let order = [1, 2];
+  for (let seats = 4; seats <= size; seats *= 2) {
+    const next: number[] = [];
+    order.forEach((seed, index) => {
+      const mirror = seats + 1 - seed;
+      if (index % 2 === 0) next.push(seed, mirror);
+      else next.push(mirror, seed);
+    });
+    order = next;
+  }
+  return order;
+}
+
+/**
+ * Номера свободных мест сетки на size мест, если участников size − byes.
+ * Свободное место — то, где стоял бы соперник первого, второго и далее посева.
+ */
+export function byeSeats(size: number, byes: number): number[] {
+  const order = bracketSeatOrder(size);
+  const seats: number[] = [];
+  for (let seed = 1; seed <= byes; seed += 1) {
+    const seat = order.indexOf(seed) + 1;
+    seats.push(seat % 2 === 0 ? seat - 1 : seat + 1);
+  }
+  return seats;
+}
+
 /** Пары первого круга для готового списка сеяных. */
 export function seededPairs(athleteIds: string[]): [string, string][] {
   const count = athleteIds.length;
@@ -629,7 +664,12 @@ export function playoffRoundLabel(round: number, maxRound: number): string {
  * используется после каждой встречи: следующие пары появляются сами, а
  * устаревшие (после исправления счёта) попадают в remove.
  */
-export function planBracket(participants: ParticipantInput[], matches: MatchInput[]): BracketPlan {
+export function planBracket(
+  participants: ParticipantInput[],
+  matches: MatchInput[],
+  /** Порядок мест в первом круге: по умолчанию прежний, разряды передают таблицу. */
+  seatOrder: (size: number) => number[] = bracketOrder,
+): BracketPlan {
   const playoff = matches.filter((match) => match.stage === "playoff");
   const plan: BracketPlan = { matches: [], remove: [], places: new Map(), rounds: new Map() };
   const count = participants.length;
@@ -642,7 +682,7 @@ export function planBracket(participants: ParticipantInput[], matches: MatchInpu
   [...participants]
     .sort((a, b) => (a.seed || 999) - (b.seed || 999))
     .forEach((participant, index) => bySeed.set(index + 1, participant.athlete_id));
-  const slots: BracketSlot[] = bracketOrder(bracketSize(count)).map((seed) => {
+  const slots: BracketSlot[] = seatOrder(bracketSize(count)).map((seed) => {
     const player = bySeed.get(seed) ?? null;
     return { player, real: player !== null };
   });
