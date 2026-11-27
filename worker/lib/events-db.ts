@@ -1164,12 +1164,12 @@ async function loadMatchForScore(env: Env, matchId: string): Promise<Record<stri
 async function writeScore(
   env: Env,
   row: Record<string, unknown>,
-  matchId: string,
   games: Array<{ a: number; b: number }>,
   setsA: number,
   setsB: number,
   user: { id: string; email: string },
 ): Promise<void> {
+  const matchId = String(row.id);
   const winner = matchWinner(String(row.entrant_a), String(row.entrant_b), setsA, setsB);
   const before = JSON.stringify({
     games: parseGames(row.games),
@@ -1211,15 +1211,15 @@ export async function saveScore(
   const problem = scoreProblem(games, Number(row.best_of ?? 5));
   if (problem) throw new Error(problem);
   const [setsA, setsB] = gameSets(games);
-  await writeScore(env, row, matchId, games, setsA, setsB, user);
+  await writeScore(env, row, games, setsA, setsB, user);
 }
 
 /**
- * Счёт сразу по партиям: 3:0, 3:1, 3:2 при встрече до 5. Так судья вводит
- * только итог встречи, без очков в каждой партии.
+ * Итог встречи по партиям: 3:0, 3:1, 3:2 при игре до 5. Судья выбирает только
+ * итог, очки в партиях не вводит.
  *
- * Очки в партиях, уже записанные в базу, сохраняются, если их сумма совпадает
- * с выбранным итогом: выбор счёта не должен стирать введённые очки.
+ * Очки, уже записанные в базу, остаются, если их сумма совпадает с выбранным
+ * итогом: смена счёта не должна их стирать.
  */
 export async function saveSets(
   env: Env,
@@ -1231,22 +1231,16 @@ export async function saveSets(
   const row = await loadMatchForScore(env, matchId);
   const bestOf = Number(row.best_of ?? 5);
   const need = setsToWin(bestOf);
-  if (!Number.isInteger(setsA) || !Number.isInteger(setsB)) {
-    throw new Error(`Встреча до ${bestOf} партий: счёт — целое число партий.`);
-  }
-  if (setsA < 0 || setsB < 0) {
-    throw new Error(`Встреча до ${bestOf} партий: счёт не может быть отрицательным.`);
-  }
-  if (setsA > need || setsB > need) {
-    throw new Error(`Встреча до ${bestOf} партий: победа — ${need} партии, больше не бывает.`);
-  }
-  if ((setsA === need) === (setsB === need)) {
-    throw new Error(`Встреча до ${bestOf} партий: победа — ${need} партии, у проигравшего меньше.`);
+  const winA = setsA === need && setsB >= 0 && setsB < need;
+  const winB = setsB === need && setsA >= 0 && setsA < need;
+  if (!Number.isInteger(setsA) || !Number.isInteger(setsB) || !(winA || winB)) {
+    const variants = Array.from({ length: need }, (_, lost) => `${need}:${lost}`).join(", ");
+    throw new Error(`Встреча идёт до ${bestOf} партий: счёт — ${variants} или наоборот.`);
   }
   const previous = parseGames(row.games);
-  const [previousA, previousB] = gameSets(previous);
-  const games = previous.length > 0 && previousA === setsA && previousB === setsB ? previous : [];
-  await writeScore(env, row, matchId, games, setsA, setsB, user);
+  const [wasA, wasB] = gameSets(previous);
+  const games = wasA === setsA && wasB === setsB ? previous : [];
+  await writeScore(env, row, games, setsA, setsB, user);
 }
 
 export async function resetScore(env: Env, matchId: string): Promise<void> {

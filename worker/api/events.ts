@@ -370,20 +370,20 @@ async function scoreRoute(
   request: Request,
 ): Promise<Response> {
   const body = await readJson(request);
-  const games = Array.isArray(body.games)
-    ? body.games.map((game) => {
-        const value = (game ?? {}) as Record<string, unknown>;
-        return { a: int(value.a, 0), b: int(value.b, 0) };
-      })
-    : typeof body.score === "string"
-      ? parseGames(body.score)
-      : [];
   // Панель присылает итог встречи по партиям (3:0, 3:1, 3:2), очки в партиях — по желанию.
   const hasSets = body.sets_a !== undefined && body.sets_b !== undefined;
   try {
     if (hasSets) {
       await saveSets(env, matchId, int(body.sets_a, 0), int(body.sets_b, 0), user);
     } else {
+      const games = Array.isArray(body.games)
+        ? body.games.map((game) => {
+            const value = (game ?? {}) as Record<string, unknown>;
+            return { a: int(value.a, 0), b: int(value.b, 0) };
+          })
+        : typeof body.score === "string"
+          ? parseGames(body.score)
+          : [];
       await saveScore(env, matchId, games, user);
     }
   } catch (error) {

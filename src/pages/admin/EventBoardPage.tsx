@@ -66,7 +66,6 @@ function ScoreCell({
 
   const save = async (next: string) => {
     setValue(next);
-    if (!next) return;
     const [setsA, setsB] = next.split(":").map((part) => Number(part));
     setBusy(true);
     try {
@@ -104,7 +103,10 @@ function ScoreCell({
         disabled={busy}
         aria-label="Счёт встречи по партиям"
       >
-        <option value="">—</option>
+        {/* Прочерк — только подсказка: счёт снимают кнопкой с корзиной. */}
+        <option value="" disabled>
+          —
+        </option>
         {variants.map((variant) => (
           <option key={variant} value={variant}>
             {variant}
