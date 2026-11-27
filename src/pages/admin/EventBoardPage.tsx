@@ -161,9 +161,11 @@ type TableWidth = "narrow" | "wide";
 
 const TABLE_WIDTH_KEY = "admin.results.table-width";
 
+// Две колонки — только с 1280 px: на узком экране таблица занимает почти всё место
+// и фамилиям остаётся полоска в несколько букв. До 1280 таблица стоит сверху.
 const TABLE_WIDTH_CLASS: Record<TableWidth, string> = {
-  narrow: "lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]",
-  wide: "lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)]",
+  narrow: "xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]",
+  wide: "xl:grid-cols-[minmax(0,40rem)_minmax(0,1fr)]",
 };
 
 function readTableWidth(): TableWidth {
@@ -200,7 +202,7 @@ function GroupCard({
       {/* Таблица и ввод счёта рядом: судья видит места и сразу вписывает результат. */}
       <div className={cn("grid", hasTable && TABLE_WIDTH_CLASS[tableWidth])}>
         {hasTable && (
-          <div className="overflow-x-auto border-b border-navy-100 lg:border-b-0 lg:border-r">
+          <div className="overflow-x-auto border-b border-navy-100 xl:border-b-0 xl:border-r">
             <table className="table-excel text-xs">
             <thead className="bg-white text-graphite-500">
               <tr className="border-b border-navy-100">
