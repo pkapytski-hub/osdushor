@@ -717,16 +717,86 @@ function SchemeTab({
   );
 }
 
-function ResultsTab({
+/**
+ * Результаты одного разряда. Свой план загружается сам: на странице видно
+ * все разряды сразу, и судья не переключается между ними, чтобы вписать счёт.
+ */
+function EventResults({
   event,
-  stages,
   canEdit,
-  reload,
+  onSaved,
 }: {
   event: EventAdmin;
-  stages: EventBoardStage[];
   canEdit: boolean;
-  reload: () => void;
+  onSaved: () => void;
+}) {
+  const detail = useAsync((signal) => api.admin.events.event(event.id, signal), [event.id]);
+  const stages: EventBoardStage[] = detail.data?.item.board.stages ?? [];
+  const played = stages.reduce((sum, stage) => sum + stage.played_count, 0);
+  const total = stages.reduce((sum, stage) => sum + stage.match_count, 0);
+  const reload = () => {
+    detail.reload();
+    onSaved();
+  };
+
+  return (
+    <section className="border border-navy-100 bg-white">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 bg-mist/70 px-4 py-3">
+        <div className="min-w-0">
+          <h3 className="text-lg leading-none">{event.title}</h3>
+          <p className="mt-1 text-[11px] uppercase tracking-wider text-graphite-500">
+            {genderLabel(event.gender)} · {disciplineLabel(event.discipline)} · до {event.best_of} партий
+          </p>
+        </div>
+        {total > 0 && (
+          <span className="text-xs text-graphite-500">
+            Сыграно {played} из {total}
+          </span>
+        )}
+      </header>
+      <div className="space-y-4 p-4">
+        {detail.loading && stages.length === 0 ? (
+          <p className="text-sm text-graphite-500">Загружаем разряд…</p>
+        ) : detail.error ? (
+          <p className="text-sm text-accent-700">{detail.error}</p>
+        ) : stages.length === 0 ? (
+          <p className="text-sm text-graphite-500">
+            Сначала проведите жеребьёвку: групп или сетки ещё нет.
+          </p>
+        ) : (
+          stages.map((stage) => (
+            <div key={stage.id} className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-600">
+                  {stage.title}
+                </h4>
+                <span className="text-xs text-graphite-500">
+                  сыграно {stage.played_count} из {stage.match_count}
+                </span>
+              </div>
+              <div className="grid gap-3 xl:grid-cols-2">
+                {stage.groups.map((group) => (
+                  <GroupCard key={group.no} group={group} kind={stage.kind} canEdit={canEdit} onSaved={reload} />
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ResultsTab({
+  tournamentId,
+  events,
+  canEdit,
+  onSaved,
+}: {
+  tournamentId: string;
+  events: EventAdmin[];
+  canEdit: boolean;
+  onSaved: () => void;
 }) {
   const [start, setStart] = useState("10:00");
   const [tables, setTables] = useState(8);
@@ -736,9 +806,9 @@ function ResultsTab({
   const schedule = async () => {
     setBusy(true);
     try {
-      const result = await api.admin.events.schedule(event.tournament_id, { start, tables, minutes });
+      const result = await api.admin.events.schedule(tournamentId, { start, tables, minutes });
       toast.success(`Расставлено встреч: ${result.scheduled}`);
-      reload();
+      onSaved();
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Не удалось разложить расписание");
     } finally {
@@ -783,27 +853,17 @@ function ResultsTab({
           </div>
         </AdminCard>
       )}
-      {stages.length === 0 ? (
+      <p className="text-sm leading-relaxed text-graphite-600">
+        Ниже все разряды соревнования: счёт вписывается у любой встречи, Enter сохраняет.
+        Переключаться между разрядами не нужно.
+      </p>
+      {events.length === 0 ? (
         <AdminCard>
-          <p className="text-sm text-graphite-500">Сначала проведите жеребьёвку: групп или сетки ещё нет.</p>
+          <p className="text-sm text-graphite-500">В соревновании пока нет разрядов.</p>
         </AdminCard>
       ) : (
-        stages.map((stage) => (
-          <div key={stage.id} className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">
-                {stage.title}
-              </h3>
-              <span className="text-xs text-graphite-500">
-                сыграно {stage.played_count} из {stage.match_count}
-              </span>
-            </div>
-            <div className="grid gap-3 lg:grid-cols-2">
-              {stage.groups.map((group) => (
-                <GroupCard key={group.no} group={group} kind={stage.kind} canEdit={canEdit} onSaved={reload} />
-              ))}
-            </div>
-          </div>
+        events.map((item) => (
+          <EventResults key={item.id} event={item} canEdit={canEdit} onSaved={onSaved} />
         ))
       )}
     </div>
@@ -1052,10 +1112,7 @@ export default function EventBoardPage() {
                 ? "border-navy-900 bg-navy-900 text-white"
                 : "border-navy-100 bg-white text-graphite-700 hover:border-navy-300",
             )}
-            onClick={() => {
-              setActiveEvent(item.id);
-              setTab("entries");
-            }}
+            onClick={() => setActiveEvent(item.id)}
           >
             <span className="block font-medium">{item.title}</span>
             <span className={cn("block text-[11px]", item.id === eventId ? "text-white/60" : "text-graphite-500")}>
@@ -1127,7 +1184,7 @@ export default function EventBoardPage() {
           )}
           {tab === "scheme" && <SchemeTab event={event} canEdit={canEdit} reload={reloadEvent} />}
           {tab === "results" && (
-            <ResultsTab event={event} stages={stages} canEdit={canEdit} reload={reloadEvent} />
+            <ResultsTab tournamentId={id} events={events} canEdit={canEdit} onSaved={reloadEvent} />
           )}
           {tab === "places" && (
             <PlacesTab event={event} entrants={entrants} places={places} canEdit={canEdit} reload={reloadEvent} />
