@@ -186,8 +186,22 @@
     @apply border border-current/30;
   }
 
+  /* Поля ввода панели: рамка видна даже у пустого поля, иначе непонятно, куда вводить.
+     Классы .input/.field используют конструктор турниров и результаты. */
+  .field {
+    @apply block min-w-0;
+  }
   .field-label {
     @apply mb-1.5 block text-sm font-medium text-graphite-700;
+  }
+  .input {
+    @apply w-full min-w-0 border border-navy-200 bg-white px-3 py-1.5 text-[15px] text-graphite-900 transition-colors placeholder:text-graphite-400 focus:border-navy-800 disabled:bg-mist;
+  }
+  .input-error {
+    @apply border-accent-600;
+  }
+  .field-error {
+    @apply mt-1 block text-[13px] font-medium text-accent-700;
   }
   .field-input {
     @apply min-h-11 w-full border border-navy-200 bg-white px-3.5 py-2.5 text-[15px] text-graphite-900 transition-colors placeholder:text-graphite-400 focus:border-navy-800;
