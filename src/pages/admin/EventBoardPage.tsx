@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarClock, Check, Download, Plus, Trash2, Trophy, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AdminCard, AdminPageHeader } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
+import { setsToWin } from "../../../worker/lib/tournament";
 import type {
   EventAdmin,
   EventBoardGroup,
@@ -35,36 +36,45 @@ function disciplineLabel(value: string): string {
   return value === "doubles" ? "парный" : value === "mixed_doubles" ? "смешанный парный" : "одиночный";
 }
 
-/** Поле счёта: «11:7 9:11 11:5» → партии. Enter сохраняет. */
+/**
+ * Счёт встречи — только итог по партиям: 3:0, 3:1, 3:2 при игре до 5.
+ * Очки в партиях вводить не нужно, сохранение идёт сразу по выбору.
+ */
 function ScoreCell({
   match,
+  bestOf,
   disabled,
   onSaved,
 }: {
   match: EventMatch;
+  bestOf: number;
   disabled: boolean;
   onSaved: () => void;
 }) {
-  const initial = match.games.map((game) => `${game.a}:${game.b}`).join(" ");
-  const [value, setValue] = useState(initial);
+  const need = setsToWin(bestOf);
+  const current =
+    match.sets_a !== null && match.sets_b !== null ? `${match.sets_a}:${match.sets_b}` : "";
+  const [value, setValue] = useState(current);
   const [busy, setBusy] = useState(false);
+  // После сохранения или снятия счёта поле показывает то, что лежит в базе.
+  useEffect(() => setValue(current), [current]);
 
-  const save = async () => {
-    const games = value
-      .split(/[\s,;]+/)
-      .filter(Boolean)
-      .map((part) => {
-        const [a, b] = part.split(":").map((number) => Number.parseInt(number.trim(), 10));
-        return { a: Number.isFinite(a) ? a : 0, b: Number.isFinite(b) ? b : 0 };
-      });
+  const variants = [
+    ...Array.from({ length: need }, (_, lost) => `${need}:${lost}`),
+    ...Array.from({ length: need }, (_, lost) => `${lost}:${need}`),
+  ];
+
+  const save = async (next: string) => {
+    setValue(next);
+    if (!next) return;
+    const [setsA, setsB] = next.split(":").map((part) => Number(part));
     setBusy(true);
     try {
-      await api.admin.events.score(match.id, games);
-      toast.success("Счёт сохранён");
+      await api.admin.events.scoreSets(match.id, setsA, setsB);
       onSaved();
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Счёт не принят");
-      setValue(initial);
+      setValue(current);
     } finally {
       setBusy(false);
     }
@@ -86,30 +96,21 @@ function ScoreCell({
     return <span className="font-display tabular-nums">{match.sets_a ?? "—"}:{match.sets_b ?? "—"}</span>;
   }
   return (
-    <div className="flex items-center gap-1">
-      <input
-        className="input h-8 w-32 px-2 text-center text-sm tabular-nums"
+    <div className="flex shrink-0 items-center gap-1">
+      <select
+        className="input h-8 w-20 px-1 text-center text-sm tabular-nums"
         value={value}
-        placeholder="11:7 11:9"
-        onChange={(event) => setValue(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            void save();
-          }
-        }}
+        onChange={(event) => void save(event.target.value)}
         disabled={busy}
-        aria-label="Счёт по партиям"
-      />
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm"
-        onClick={save}
-        disabled={busy || value === initial}
-        title="Сохранить счёт"
+        aria-label="Счёт встречи по партиям"
       >
-        <Check size={15} aria-hidden="true" />
-      </button>
+        <option value="">—</option>
+        {variants.map((variant) => (
+          <option key={variant} value={variant}>
+            {variant}
+          </option>
+        ))}
+      </select>
       {match.sets_a !== null && (
         <button type="button" className="btn btn-ghost btn-sm" onClick={reset} disabled={busy} title="Снять счёт">
           <Trash2 size={14} aria-hidden="true" />
@@ -121,25 +122,31 @@ function ScoreCell({
 
 function MatchRow({
   match,
+  bestOf,
   canEdit,
   onSaved,
 }: {
   match: EventMatch;
+  bestOf: number;
   canEdit: boolean;
   onSaved: () => void;
 }) {
   return (
-    <div className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-3 border-b border-navy-100 px-3 py-2 text-sm last:border-0">
-      <span className={cn("truncate text-right", match.winner_id === match.entrant_a && "font-semibold text-navy-900")}>
-        {match.a_seed ? <span className="mr-1 text-[11px] text-graphite-400">{match.a_seed}.</span> : null}
-        {match.a_name}
+    <div className="flex items-center gap-3 border-b border-navy-100 px-3 py-2 text-sm last:border-0">
+      {/* Фамилии слева, ввод счёта справа. Длинные фамилии переносятся, а не обрезаются. */}
+      <span className="min-w-0 flex-1 break-words leading-snug">
+        <span className={cn(match.winner_id === match.entrant_a && "font-semibold text-navy-900")}>
+          {match.a_seed ? <span className="mr-1 text-[11px] text-graphite-400">{match.a_seed}.</span> : null}
+          {match.a_name}
+        </span>
+        <span className="mx-1 text-graphite-400">—</span>
+        <span className={cn(match.winner_id === match.entrant_b && "font-semibold text-navy-900")}>
+          {match.b_seed ? <span className="mr-1 text-[11px] text-graphite-400">{match.b_seed}.</span> : null}
+          {match.b_name}
+        </span>
       </span>
-      <ScoreCell match={match} disabled={!canEdit} onSaved={onSaved} />
-      <span className={cn("truncate", match.winner_id === match.entrant_b && "font-semibold text-navy-900")}>
-        {match.b_seed ? <span className="mr-1 text-[11px] text-graphite-400">{match.b_seed}.</span> : null}
-        {match.b_name}
-      </span>
-      <span className="w-24 text-right text-[11px] text-graphite-500">
+      <ScoreCell match={match} bestOf={bestOf} disabled={!canEdit} onSaved={onSaved} />
+      <span className="w-24 shrink-0 text-right text-[11px] text-graphite-500">
         {match.scheduled_at ? match.scheduled_at.slice(11, 16) : ""}
         {match.table_no ? ` · стол ${match.table_no}` : ""}
       </span>
@@ -147,30 +154,56 @@ function MatchRow({
   );
 }
 
+/** Ширина таблицы в группе: слева таблица, справа ввод счёта. */
+type TableWidth = "narrow" | "wide";
+
+const TABLE_WIDTH_KEY = "admin.results.table-width";
+
+const TABLE_WIDTH_CLASS: Record<TableWidth, string> = {
+  narrow: "lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]",
+  wide: "lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)]",
+};
+
+function readTableWidth(): TableWidth {
+  try {
+    return window.localStorage.getItem(TABLE_WIDTH_KEY) === "wide" ? "wide" : "narrow";
+  } catch {
+    // Приватный режим браузера может запрещать localStorage.
+    return "narrow";
+  }
+}
+
 function GroupCard({
   group,
   kind,
+  tableWidth,
+  bestOf,
   canEdit,
   onSaved,
 }: {
   group: EventBoardGroup;
   kind: "groups" | "bracket";
+  tableWidth: TableWidth;
+  bestOf: number;
   canEdit: boolean;
   onSaved: () => void;
 }) {
+  const hasTable = kind === "groups" && group.standings.length > 0;
   return (
     <div className="border border-navy-100 bg-white">
       <div className="flex items-center justify-between border-b border-navy-100 bg-mist px-3 py-2">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-700">{group.title}</h4>
         <span className="text-[11px] text-graphite-500">{group.matches.length} встреч</span>
       </div>
-      {kind === "groups" && group.standings.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="table-excel text-xs">
+      {/* Таблица и ввод счёта рядом: судья видит места и сразу вписывает результат. */}
+      <div className={cn("grid", hasTable && TABLE_WIDTH_CLASS[tableWidth])}>
+        {hasTable && (
+          <div className="overflow-x-auto border-b border-navy-100 lg:border-b-0 lg:border-r">
+            <table className="table-excel text-xs">
             <thead className="bg-white text-graphite-500">
               <tr className="border-b border-navy-100">
                 <th className="px-2 py-1.5 text-left">#</th>
-                <th className="px-2 py-1.5 text-left">Участник</th>
+                <th className="min-w-[7rem] px-2 py-1.5 text-left">Участник</th>
                 <th className="px-2 py-1.5 text-center">И</th>
                 <th className="px-2 py-1.5 text-center">В</th>
                 <th className="px-2 py-1.5 text-center">П</th>
@@ -183,7 +216,7 @@ function GroupCard({
               {group.standings.map((row) => (
                 <tr key={row.entrant_id} className="border-b border-navy-50 last:border-0">
                   <td className="px-2 py-1.5 text-graphite-500">{row.place}</td>
-                  <td className="px-2 py-1.5 font-medium text-navy-900">{row.name}</td>
+                  <td className="px-2 py-1.5 font-medium break-words text-navy-900">{row.name}</td>
                   <td className="px-2 py-1.5 text-center">{row.played}</td>
                   <td className="px-2 py-1.5 text-center">{row.wins}</td>
                   <td className="px-2 py-1.5 text-center">{row.losses}</td>
@@ -196,20 +229,27 @@ function GroupCard({
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-      <div>
-        {kind === "bracket" && group.matches.length > 0 && (
-          <div className="border-b border-navy-100 bg-mist/60 px-3 py-1 text-[11px] uppercase tracking-wider text-graphite-500">
-            Плей-офф
           </div>
         )}
-        {group.matches.map((match) => (
-          <MatchRow key={match.id} match={match} canEdit={canEdit} onSaved={onSaved} />
-        ))}
-        {group.matches.length === 0 && (
-          <p className="px-3 py-4 text-xs text-graphite-500">Соперники ещё не определены.</p>
-        )}
+        <div>
+          {kind === "bracket" && group.matches.length > 0 && (
+            <div className="border-b border-navy-100 bg-mist/60 px-3 py-1 text-[11px] uppercase tracking-wider text-graphite-500">
+              Плей-офф
+            </div>
+          )}
+          {group.matches.map((match) => (
+            <MatchRow
+              key={match.id}
+              match={match}
+              bestOf={bestOf}
+              canEdit={canEdit}
+              onSaved={onSaved}
+            />
+          ))}
+          {group.matches.length === 0 && (
+            <p className="px-3 py-4 text-xs text-graphite-500">Соперники ещё не определены.</p>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -723,10 +763,12 @@ function SchemeTab({
  */
 function EventResults({
   event,
+  tableWidth,
   canEdit,
   onSaved,
 }: {
   event: EventAdmin;
+  tableWidth: TableWidth;
   canEdit: boolean;
   onSaved: () => void;
 }) {
@@ -774,9 +816,17 @@ function EventResults({
                   сыграно {stage.played_count} из {stage.match_count}
                 </span>
               </div>
-              <div className="grid gap-3 xl:grid-cols-2">
+              <div className="space-y-3">
                 {stage.groups.map((group) => (
-                  <GroupCard key={group.no} group={group} kind={stage.kind} canEdit={canEdit} onSaved={reload} />
+                  <GroupCard
+                    key={group.no}
+                    group={group}
+                    kind={stage.kind}
+                    tableWidth={tableWidth}
+                    bestOf={event.best_of}
+                    canEdit={canEdit}
+                    onSaved={reload}
+                  />
                 ))}
               </div>
             </div>
@@ -802,6 +852,16 @@ function ResultsTab({
   const [tables, setTables] = useState(8);
   const [minutes, setMinutes] = useState(15);
   const [busy, setBusy] = useState(false);
+  const [tableWidth, setTableWidth] = useState<TableWidth>(readTableWidth);
+
+  const chooseTableWidth = (value: TableWidth) => {
+    setTableWidth(value);
+    try {
+      window.localStorage.setItem(TABLE_WIDTH_KEY, value);
+    } catch {
+      /* выбор останется до перезагрузки страницы */
+    }
+  };
 
   const schedule = async () => {
     setBusy(true);
@@ -854,16 +914,47 @@ function ResultsTab({
         </AdminCard>
       )}
       <p className="text-sm leading-relaxed text-graphite-600">
-        Ниже все разряды соревнования: счёт вписывается у любой встречи, Enter сохраняет.
+        Ниже все разряды соревнования: счёт выбирается у любой встречи и сохраняется сразу.
         Переключаться между разрядами не нужно.
       </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">Таблица в группе</span>
+        {(
+          [
+            ["narrow", "Узкая"],
+            ["wide", "Широкая"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={cn("chip", tableWidth === value && "chip-active")}
+            onClick={() => chooseTableWidth(value)}
+            aria-pressed={tableWidth === value}
+            title={
+              value === "narrow"
+                ? "Таблица уже, больше места для ввода счёта"
+                : "Таблица шире, названия видны полностью"
+            }
+          >
+            {label}
+          </button>
+        ))}
+        <span className="text-xs text-graphite-500">Выбор запоминается в этом браузере.</span>
+      </div>
       {events.length === 0 ? (
         <AdminCard>
           <p className="text-sm text-graphite-500">В соревновании пока нет разрядов.</p>
         </AdminCard>
       ) : (
         events.map((item) => (
-          <EventResults key={item.id} event={item} canEdit={canEdit} onSaved={onSaved} />
+          <EventResults
+            key={item.id}
+            event={item}
+            tableWidth={tableWidth}
+            canEdit={canEdit}
+            onSaved={onSaved}
+          />
         ))
       )}
     </div>

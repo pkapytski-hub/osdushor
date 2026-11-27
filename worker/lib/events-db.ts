@@ -20,7 +20,7 @@ import {
   type ExistingBracketMatch,
 } from "./events";
 import { roundLabel } from "./events";
-import { winnerDelta, loserDelta } from "./tournament";
+import { setsToWin, winnerDelta, loserDelta } from "./tournament";
 
 export interface EventTournamentRow {
   id: string;
@@ -1145,12 +1145,7 @@ export async function loadBoard(env: Env, event: EventRow): Promise<{ stages: Bo
 
 // ---------------------------------------------------------------- счёт
 
-export async function saveScore(
-  env: Env,
-  matchId: string,
-  games: Array<{ a: number; b: number }>,
-  user: { id: string; email: string },
-): Promise<void> {
+async function loadMatchForScore(env: Env, matchId: string): Promise<Record<string, unknown>> {
   const row = await env.DB.prepare(
     `SELECT m.*, s.event_id, s.kind, e.best_of
        FROM event_stage_matches m
@@ -1162,16 +1157,20 @@ export async function saveScore(
     .first<Record<string, unknown>>();
   if (!row) throw new Error("Встреча не найдена.");
   if (!row.entrant_a || !row.entrant_b) throw new Error("Соперники ещё не определены.");
-  const bestOf = Number(row.best_of ?? 5);
-  const problem = scoreProblem(games, bestOf);
-  if (problem) throw new Error(problem);
-  const [setsA, setsB] = gameSets(games);
-  const winner = matchWinner(
-    String(row.entrant_a),
-    String(row.entrant_b),
-    setsA,
-    setsB,
-  );
+  return row;
+}
+
+/** Запись счёта в базу: победитель, журнал правок и пересборка сетки. */
+async function writeScore(
+  env: Env,
+  row: Record<string, unknown>,
+  matchId: string,
+  games: Array<{ a: number; b: number }>,
+  setsA: number,
+  setsB: number,
+  user: { id: string; email: string },
+): Promise<void> {
+  const winner = matchWinner(String(row.entrant_a), String(row.entrant_b), setsA, setsB);
   const before = JSON.stringify({
     games: parseGames(row.games),
     sets_a: row.sets_a,
@@ -1199,6 +1198,55 @@ export async function saveScore(
   if (String(row.kind) === "bracket") {
     await rebuildBracketStage(env, String(row.stage_id));
   }
+}
+
+/** Счёт по партиям с очками: «11:7 11:9» → партии и победитель. */
+export async function saveScore(
+  env: Env,
+  matchId: string,
+  games: Array<{ a: number; b: number }>,
+  user: { id: string; email: string },
+): Promise<void> {
+  const row = await loadMatchForScore(env, matchId);
+  const problem = scoreProblem(games, Number(row.best_of ?? 5));
+  if (problem) throw new Error(problem);
+  const [setsA, setsB] = gameSets(games);
+  await writeScore(env, row, matchId, games, setsA, setsB, user);
+}
+
+/**
+ * Счёт сразу по партиям: 3:0, 3:1, 3:2 при встрече до 5. Так судья вводит
+ * только итог встречи, без очков в каждой партии.
+ *
+ * Очки в партиях, уже записанные в базу, сохраняются, если их сумма совпадает
+ * с выбранным итогом: выбор счёта не должен стирать введённые очки.
+ */
+export async function saveSets(
+  env: Env,
+  matchId: string,
+  setsA: number,
+  setsB: number,
+  user: { id: string; email: string },
+): Promise<void> {
+  const row = await loadMatchForScore(env, matchId);
+  const bestOf = Number(row.best_of ?? 5);
+  const need = setsToWin(bestOf);
+  if (!Number.isInteger(setsA) || !Number.isInteger(setsB)) {
+    throw new Error(`Встреча до ${bestOf} партий: счёт — целое число партий.`);
+  }
+  if (setsA < 0 || setsB < 0) {
+    throw new Error(`Встреча до ${bestOf} партий: счёт не может быть отрицательным.`);
+  }
+  if (setsA > need || setsB > need) {
+    throw new Error(`Встреча до ${bestOf} партий: победа — ${need} партии, больше не бывает.`);
+  }
+  if ((setsA === need) === (setsB === need)) {
+    throw new Error(`Встреча до ${bestOf} партий: победа — ${need} партии, у проигравшего меньше.`);
+  }
+  const previous = parseGames(row.games);
+  const [previousA, previousB] = gameSets(previous);
+  const games = previous.length > 0 && previousA === setsA && previousB === setsB ? previous : [];
+  await writeScore(env, row, matchId, games, setsA, setsB, user);
 }
 
 export async function resetScore(env: Env, matchId: string): Promise<void> {

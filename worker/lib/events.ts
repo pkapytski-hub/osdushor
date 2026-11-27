@@ -283,7 +283,9 @@ export function scoreProblem(
   bestOf: number,
 ): string | null {
   if (games.length === 0) return "Введите счёт по партиям.";
-  if (games.length > bestOf) return `Встреча идёт до ${setsToWin(bestOf)} побед из ${bestOf} партий.`;
+  if (games.length > bestOf) {
+    return `Встреча до ${bestOf} партий: партий в счёте больше, чем бывает.`;
+  }
   let left = 0;
   let right = 0;
   for (const game of games) {
@@ -297,7 +299,7 @@ export function scoreProblem(
   const need = setsToWin(bestOf);
   if (left === need && right < need) return null;
   if (right === need && left < need) return null;
-  return `Победитель должен выиграть ровно ${need} партий.`;
+  return `Победа — ${need} партии из ${bestOf}: проверьте счёт по партиям.`;
 }
 
 /** Итоговые места: сетка даёт места 1–N, группы — места по таблицам. */

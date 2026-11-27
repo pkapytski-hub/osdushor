@@ -22,6 +22,7 @@ import {
   removeEntrant,
   resetScore,
   saveScore,
+  saveSets,
   seedEntrants,
   updateEvent,
   updateTournament,
@@ -377,8 +378,14 @@ async function scoreRoute(
     : typeof body.score === "string"
       ? parseGames(body.score)
       : [];
+  // Панель присылает итог встречи по партиям (3:0, 3:1, 3:2), очки в партиях — по желанию.
+  const hasSets = body.sets_a !== undefined && body.sets_b !== undefined;
   try {
-    await saveScore(env, matchId, games, user);
+    if (hasSets) {
+      await saveSets(env, matchId, int(body.sets_a, 0), int(body.sets_b, 0), user);
+    } else {
+      await saveScore(env, matchId, games, user);
+    }
   } catch (error) {
     throw new ApiProblem(400, "score_rejected", error instanceof Error ? error.message : "Счёт не принят.");
   }

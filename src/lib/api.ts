@@ -512,6 +512,12 @@ export const api = {
         get<{ items: SchemeOption[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/options`, signal),
       score: (matchId: string, games: Array<{ a: number; b: number }>) =>
         mutate<{ saved: boolean }>(`/api/admin/events/matches/${encodeURIComponent(matchId)}/score`, "PUT", { games }),
+      /** Итог встречи по партиям: 3:0, 3:1, 3:2 при игре до 5 партий. */
+      scoreSets: (matchId: string, setsA: number, setsB: number) =>
+        mutate<{ saved: boolean }>(`/api/admin/events/matches/${encodeURIComponent(matchId)}/score`, "PUT", {
+          sets_a: setsA,
+          sets_b: setsB,
+        }),
       resetScore: (matchId: string) =>
         mutate<{ reset: boolean }>(`/api/admin/events/matches/${encodeURIComponent(matchId)}/score`, "DELETE"),
       patchMatch: (matchId: string, payload: { table_no?: number | null; scheduled_at?: string | null; called?: boolean }) =>
