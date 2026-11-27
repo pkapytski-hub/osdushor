@@ -567,6 +567,9 @@ function advanceEntries(previous: Stage, next: SchemeStage): StageEntry[] {
  * текущим результатам и создаёт следующий этап, когда предыдущий доигран.
  */
 export function syncDraft(draft: CompetitionDraft): CompetitionDraft {
+  // Турнир без этапов — ещё без жеребьёвки или собранный в другом разделе:
+  // достраивать нечего, а предыдущего этапа, с которого начинается переход, нет.
+  if (draft.stages.length === 0) return draft;
   const scheme = schemeById(draft.scheme_id);
   if (!scheme) return draft;
   const stages = draft.stages.map((stage) =>

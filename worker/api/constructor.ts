@@ -23,6 +23,7 @@ import {
   type DraftParticipant,
 } from "../lib/stages";
 import { applyRatings, revertRatings, type RatingPlace } from "../lib/rating";
+import { tournamentDetail } from "./events";
 import type { MatchInput, ParticipantInput } from "../lib/tournament";
 import {
   listConstructorTournaments,
@@ -621,6 +622,11 @@ async function addParticipant(
   if (record.tournament.is_finished) {
     return fail(409, "tournament_finished", "Итоги турнира уже подведены. Сначала отмените итоги.");
   }
+  // Турнир собран в «Соревнованиях» или в прежнем редакторе: своя жеребьёвка
+  // конструктора создала бы вторую, и состав разошёлся бы с тем разделом.
+  if (record.draft.stages.length === 0) {
+    return fail(409, "not_constructor", "Турнир собран в другом разделе: его состав меняют там.");
+  }
   if (record.draft.stages.length > 1) {
     return fail(
       409,
@@ -752,6 +758,14 @@ async function getTournament(env: Env, id: string): Promise<Response> {
   // сетки достраиваются, а счёт берётся только из сохранённых встреч.
   const record = await loadCompetition(env, id);
   if (!record) return fail(404, "not_found", "Турнир не найден.");
+  // Турнир без этапов конструктора собран в другом разделе: разряды лежат
+  // в tournament_events, встречи прежнего редактора — в tournament_matches.
+  // Такой турнир показываем только на просмотр и отдаём разряды: иначе
+  // конструктор собрал бы для него вторую жеребьёвку.
+  if (record.draft.stages.length === 0) {
+    const { events } = await tournamentDetail(env, id);
+    return ok({ item: record, events });
+  }
   return ok({ item: record });
 }
 

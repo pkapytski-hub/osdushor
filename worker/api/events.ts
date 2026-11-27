@@ -61,8 +61,11 @@ async function eventOrThrow(env: Env, id: string) {
   return event;
 }
 
-/** Турнир целиком: поля, разряды и их счётчики. */
-async function tournamentDetail(env: Env, id: string) {
+/**
+ * Турнир целиком: поля, разряды и их счётчики. Тот же вид нужен конструктору,
+ * когда турнир собран здесь: он показывает разряды и уводит в этот раздел.
+ */
+export async function tournamentDetail(env: Env, id: string) {
   const row = await tournamentRow(env, id);
   const events = await loadTournamentEvents(env, id);
   const counts = await env.DB.prepare(

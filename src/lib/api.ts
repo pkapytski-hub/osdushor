@@ -368,8 +368,12 @@ export const api = {
         athlete_ids: string[];
       }) =>
         mutate<{ item: ConstructorRecord | null }>("/api/admin/constructor/tournaments", "POST", payload),
+      /**
+       * Турнир конструктора. У турнира из «Соревнований» этапов нет: тогда
+       * приходят его разряды, а сам турнир только показывается.
+       */
       item: (id: string, signal?: AbortSignal) =>
-        get<{ item: ConstructorRecord }>(
+        get<{ item: ConstructorRecord; events?: EventAdmin[] }>(
           `/api/admin/constructor/tournaments/${encodeURIComponent(id)}`,
           signal,
         ),

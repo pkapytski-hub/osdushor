@@ -31,7 +31,8 @@ import {
   type ConstructorTournament,
 } from "@/lib/api";
 import { CrossTable } from "@/components/CrossTable";
-import { formatDate } from "@/lib/format";
+import { formatDate, plural } from "@/lib/format";
+import type { EventAdmin } from "@/lib/types";
 import { cn, formatRating, winnersLabel } from "@/lib/utils";
 import { AdminCard, AdminPageHeader } from "@/pages/admin/admin-ui";
 import {
@@ -81,6 +82,8 @@ export default function ConstructorPage() {
   const [athletes, setAthletes] = useState<ConstructorAthlete[]>([]);
   const [list, setList] = useState<ConstructorTournament[]>([]);
   const [record, setRecord] = useState<ConstructorRecord | null>(null);
+  // Разряды турнира, собранного в «Соревнованиях»: конструктор их только показывает.
+  const [eventRows, setEventRows] = useState<EventAdmin[]>([]);
   const [loading, setLoading] = useState(Boolean(openId));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -148,9 +151,11 @@ export default function ConstructorPage() {
   async function openTournament(id: string) {
     setLoading(true);
     setError("");
+    setEventRows([]);
     try {
       const response = await api.admin.constructor.item(id);
       setRecord(response.item);
+      setEventRows(response.events ?? []);
     } catch (cause) {
       setRecord(null);
       setError(messageOf(cause));
@@ -439,7 +444,7 @@ export default function ConstructorPage() {
               <Link to="/admin/tournaments" className="btn btn-outline btn-sm">
                 <ArrowLeft size={14} aria-hidden="true" /> К списку турниров
               </Link>
-              {record && (
+              {record && record.draft.stages.length > 0 && (
                 <>
                   <button
                     type="button"
@@ -734,7 +739,64 @@ export default function ConstructorPage() {
         </div>
       )}
 
-      {openId && !loading && record && draft && scheme && (
+      {openId && !loading && record && draft && draft.stages.length === 0 && (
+        <AdminCard>
+          <p className="section-label">
+            {eventRows.length > 0 ? "Разряды соревнования" : "Прежний редактор"}
+          </p>
+          <h2 className="mt-1 text-xl">{record.tournament.title}</h2>
+          <p className="mt-1 text-sm text-graphite-500">{formatDate(record.tournament.held_on)}</p>
+          {eventRows.length > 0 ? (
+            <>
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-graphite-700">
+                Турнир собран в разделе «Соревнования»: {eventRows.length}{" "}
+                {plural(eventRows.length, "разряд", "разряда", "разрядов")}, участники и встречи
+                ведутся там. В конструкторе он открывается только на просмотр — второй жеребьёвки
+                для него не будет.
+              </p>
+              <ul className="mt-4 divide-y divide-navy-100 border border-navy-100 bg-white">
+                {eventRows.map((event) => (
+                  <li
+                    key={event.id}
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 py-2"
+                  >
+                    <span className="text-sm text-navy-900">{event.title}</span>
+                    <span className="text-xs text-graphite-500">
+                      участников {event.entrants ?? 0} · встреч {event.played ?? 0} из{" "}
+                      {event.matches ?? 0}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-4">
+                <Link
+                  to={`/admin/events/${encodeURIComponent(record.tournament.id)}`}
+                  className="btn btn-primary btn-sm"
+                >
+                  Открыть в «Соревнованиях»
+                </Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-graphite-700">
+                Турнир заведён в прежнем редакторе: встречи и итоги ведутся там. В конструкторе он
+                открывается только на просмотр.
+              </p>
+              <div className="mt-4">
+                <Link
+                  to={`/admin/tournaments/${encodeURIComponent(record.tournament.id)}`}
+                  className="btn btn-primary btn-sm"
+                >
+                  Открыть в прежнем редакторе
+                </Link>
+              </div>
+            </>
+          )}
+        </AdminCard>
+      )}
+
+      {openId && !loading && record && draft && draft.stages.length > 0 && scheme && (
         <div className="space-y-6">
           <AdminCard>
             <div className="flex flex-wrap items-start justify-between gap-4">
