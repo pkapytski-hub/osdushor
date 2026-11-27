@@ -596,6 +596,9 @@ function DrawTab({
   const bracketEntrants = bracketStage ? Number(bracketStage.params.qualifiers ?? fromGroups) : fromGroups;
   const bracketSeats = bracketEntrants >= 2 ? bracketSize(bracketEntrants) : 0;
   const freeSeats = bracketSeats - bracketEntrants;
+  // Олимпийская система: есть сетка и нет группового этапа. Тогда форма групп
+  // на этой вкладке лишняя — она бы заменила сетку группами.
+  const olympic = Boolean(bracketStage) && !groupStage;
 
   const runPreview = async () => {
     setBusy(true);
@@ -637,6 +640,37 @@ function DrawTab({
       setBusy(false);
     }
   };
+
+  if (olympic) {
+    return (
+      <div className="space-y-4">
+        <AdminCard>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-lg normal-case tracking-normal">Олимпийская система</h3>
+            <span className="text-[11px] uppercase tracking-wider text-graphite-500">без групп</span>
+          </div>
+          <p className="mt-2 text-sm leading-relaxed text-graphite-600">
+            Сетка уже разведена: участники расставлены по рейтингу, сильнейшие получили свободные места
+            в первом круге. Групп в этой системе нет, поэтому жеребьёвка по группам не нужна.
+          </p>
+          {bracketSeats > 0 && (
+            <p className="mt-2 text-xs text-graphite-700">
+              Сетка на {bracketSeats}, участников {bracketEntrants}.
+              {freeSeats > 0 ? ` Свободных мест: ${freeSeats}.` : ""}
+            </p>
+          )}
+          {canEdit && (
+            <button type="button" className="btn btn-outline btn-sm mt-3" onClick={bracket} disabled={busy}>
+              <Trophy size={14} aria-hidden="true" /> Перестроить сетку
+            </button>
+          )}
+          <p className="mt-3 text-xs text-graphite-500">
+            Перестроение разведёт участников заново по рейтингу и заменит встречи сетки.
+          </p>
+        </AdminCard>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
