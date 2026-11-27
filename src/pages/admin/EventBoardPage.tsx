@@ -6,9 +6,11 @@ import { api, ApiError, type ConstructorAthlete } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { BracketView } from "@/components/BracketView";
 import { AdminCard, AdminPageHeader } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
-import { setsToWin } from "../../../worker/lib/tournament";
+import { bracketSize, byeSeats, setsToWin } from "../../../worker/lib/tournament";
+import { WALKOVER_WIN_A, WALKOVER_WIN_B, walkoverLabel } from "../../../worker/lib/events";
 import type {
   EventAdmin,
   EventBoardGroup,
@@ -16,14 +18,16 @@ import type {
   EventEntrant,
   EventMatch,
   EventPlaceRow,
+  TournamentMatch,
+  TournamentPlayoffRound,
 } from "@/lib/types";
 
 type Tab = "entries" | "draw" | "scheme" | "results" | "places";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "entries", label: "Состав" },
-  { id: "draw", label: "Жеребьёвка" },
   { id: "scheme", label: "Подбор системы" },
+  { id: "draw", label: "Жеребьёвка" },
   { id: "results", label: "Результаты" },
   { id: "places", label: "Итоги" },
 ];
@@ -39,6 +43,7 @@ function disciplineLabel(value: string): string {
 /**
  * Счёт встречи — только итог по партиям: 3:0, 3:1, 3:2 при игре до 5.
  * Очки в партиях вводить не нужно, сохранение идёт сразу по выбору.
+ * Неявка вписывается как w:0 или 0:w: партии считаются 3:0, неявившийся берёт 0 очков.
  */
 function ScoreCell({
   match,
@@ -53,7 +58,8 @@ function ScoreCell({
 }) {
   const need = setsToWin(bestOf);
   const current =
-    match.sets_a !== null && match.sets_b !== null ? `${match.sets_a}:${match.sets_b}` : "";
+    walkoverLabel(match.walkover_side) ??
+    (match.sets_a !== null && match.sets_b !== null ? `${match.sets_a}:${match.sets_b}` : "");
   const [value, setValue] = useState(current);
   const [busy, setBusy] = useState(false);
   // После сохранения или снятия счёта поле показывает то, что лежит в базе.
@@ -62,14 +68,24 @@ function ScoreCell({
   const variants = [
     ...Array.from({ length: need }, (_, lost) => `${need}:${lost}`),
     ...Array.from({ length: need }, (_, lost) => `${lost}:${need}`),
+    WALKOVER_WIN_A,
+    WALKOVER_WIN_B,
   ];
 
   const save = async (next: string) => {
     setValue(next);
-    const [setsA, setsB] = next.split(":").map((part) => Number(part));
     setBusy(true);
     try {
-      await api.admin.events.scoreSets(match.id, setsA, setsB);
+      if (next === WALKOVER_WIN_A) {
+        // Первый выиграл: второй не явился.
+        await api.admin.events.scoreSets(match.id, need, 0, "b");
+      } else if (next === WALKOVER_WIN_B) {
+        // Второй выиграл: первый не явился.
+        await api.admin.events.scoreSets(match.id, 0, need, "a");
+      } else {
+        const [setsA, setsB] = next.split(":").map((part) => Number(part));
+        await api.admin.events.scoreSets(match.id, setsA, setsB);
+      }
       onSaved();
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Счёт не принят");
@@ -92,7 +108,12 @@ function ScoreCell({
   };
 
   if (disabled) {
-    return <span className="font-display tabular-nums">{match.sets_a ?? "—"}:{match.sets_b ?? "—"}</span>;
+    return (
+      <span className="font-display tabular-nums">
+        {walkoverLabel(match.walkover_side) ??
+          `${match.sets_a ?? "—"}:${match.sets_b ?? "—"}`}
+      </span>
+    );
   }
   return (
     <div className="flex shrink-0 items-center gap-1">
@@ -156,38 +177,74 @@ function MatchRow({
   );
 }
 
-/** Ширина таблицы в группе: слева таблица, справа ввод счёта. */
-type TableWidth = "narrow" | "wide";
+/**
+ * Встречи одного финала по кругам — для схемы сетки. Группа админки — это
+ * отдельный блок плей-офф, поэтому схему рисуем для каждой группы отдельно.
+ */
+function bracketRounds(group: EventBoardGroup, bestOf: number): TournamentPlayoffRound[] {
+  const byRound = new Map<number, EventMatch[]>();
+  for (const match of group.matches) {
+    const list = byRound.get(match.round) ?? [];
+    list.push(match);
+    byRound.set(match.round, list);
+  }
+  return [...byRound.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([round, matches]) => {
+      const ordered = [...matches].sort((a, b) => a.slot - b.slot);
+      const first = ordered[0];
+      return {
+        round,
+        place_from: first?.place_from ?? null,
+        place_to: Math.max(...ordered.map((match) => match.place_to ?? match.place_from ?? 1)),
+        label: first?.round_title ?? `${round}-й круг`,
+        matches: ordered.map(bracketMatch),
+        best_of: bestOf,
+        sets_to_win: setsToWin(bestOf),
+      };
+    });
+}
 
-const TABLE_WIDTH_KEY = "admin.results.table-width";
+/** Встреча админки в виде, который понимает схема сетки. */
+function bracketMatch(match: EventMatch): TournamentMatch {
+  return {
+    id: match.id,
+    stage: "playoff",
+    group_no: match.group_no,
+    round: match.round,
+    slot: match.slot,
+    place_from: match.place_from,
+    place_to: match.place_to,
+    player_a: match.entrant_a ?? "",
+    player_b: match.entrant_b ?? "",
+    player_a_name: match.a_name,
+    player_b_name: match.b_name,
+    score_a: match.sets_a,
+    score_b: match.sets_b,
+    tech_loss_a: match.walkover_side === "a",
+    tech_loss_b: match.walkover_side === "b",
+    winner_id: match.winner_id,
+    delta_a: null,
+    delta_b: null,
+    scheduled_at: match.scheduled_at,
+    table_no: match.table_no,
+    called_at: match.called_at,
+  };
+}
 
 // Две колонки — только с 1280 px: на узком экране таблица занимает почти всё место
 // и фамилиям остаётся полоска в несколько букв. До 1280 таблица стоит сверху.
-const TABLE_WIDTH_CLASS: Record<TableWidth, string> = {
-  narrow: "xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]",
-  wide: "xl:grid-cols-[minmax(0,40rem)_minmax(0,1fr)]",
-};
-
-function readTableWidth(): TableWidth {
-  try {
-    return window.localStorage.getItem(TABLE_WIDTH_KEY) === "wide" ? "wide" : "narrow";
-  } catch {
-    // Приватный режим браузера может запрещать localStorage.
-    return "narrow";
-  }
-}
+const TABLE_WIDTH_CLASS = "xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]";
 
 function GroupCard({
   group,
   kind,
-  tableWidth,
   bestOf,
   canEdit,
   onSaved,
 }: {
   group: EventBoardGroup;
   kind: "groups" | "bracket";
-  tableWidth: TableWidth;
   bestOf: number;
   canEdit: boolean;
   onSaved: () => void;
@@ -200,7 +257,7 @@ function GroupCard({
         <span className="text-[11px] text-graphite-500">{group.matches.length} встреч</span>
       </div>
       {/* Таблица и ввод счёта рядом: судья видит места и сразу вписывает результат. */}
-      <div className={cn("grid", hasTable && TABLE_WIDTH_CLASS[tableWidth])}>
+      <div className={cn("grid", hasTable && TABLE_WIDTH_CLASS)}>
         {hasTable && (
           <div className="overflow-x-auto border-b border-navy-100 xl:border-b-0 xl:border-r">
             <table className="table-excel text-xs">
@@ -531,6 +588,15 @@ function DrawTab({
   const [preview, setPreview] = useState<Array<{ no: number; title: string; entrants: Array<{ id: string; name: string; seed: number }> }> | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Состав сетки: у построенной он уже записан в этапе, иначе считаем по форме —
+  // все участники или вышедшие из групп при текущем числе групп.
+  const bracketStage = stages.find((stage) => stage.kind === "bracket");
+  const groupStage = stages.find((stage) => stage.kind === "groups");
+  const fromGroups = groupStage ? Math.min(active.length, groupStage.groups.length * advance) : active.length;
+  const bracketEntrants = bracketStage ? Number(bracketStage.params.qualifiers ?? fromGroups) : fromGroups;
+  const bracketSeats = bracketEntrants >= 2 ? bracketSize(bracketEntrants) : 0;
+  const freeSeats = bracketSeats - bracketEntrants;
+
   const runPreview = async () => {
     setBusy(true);
     try {
@@ -619,9 +685,22 @@ function DrawTab({
             <Trophy size={14} aria-hidden="true" /> Построить сетку
           </button>
         </div>
+        {stages.length === 0 && (
+          <p className="mt-3 border-l-2 border-accent-600/40 bg-accent-50/60 px-3 py-2 text-xs text-graphite-700">
+            Сначала подберите систему проведения на вкладке «Подбор системы»: от неё зависит, будут группы или сетка.
+          </p>
+        )}
         <p className="mt-3 text-xs text-graphite-500">
           Змейка: сильнейшие расходятся по разным группам. Сетка строится из победителей групп или, если групп нет, из всех участников по посеву.
         </p>
+        {bracketSeats > 0 && (
+          <p className="mt-1 text-xs text-graphite-700">
+            {freeSeats > 0
+              ? `Свободных мест в сетке: ${freeSeats} — места ${byeSeats(bracketSeats, freeSeats).join(", ")}.`
+              : "Свободных мест в сетке нет."}{" "}
+            Сетка на {bracketSeats}, участников {bracketEntrants}.
+          </p>
+        )}
       </AdminCard>
 
       {preview && (
@@ -767,17 +846,19 @@ function SchemeTab({
  */
 function EventResults({
   event,
-  tableWidth,
   canEdit,
   onSaved,
 }: {
   event: EventAdmin;
-  tableWidth: TableWidth;
   canEdit: boolean;
   onSaved: () => void;
 }) {
   const detail = useAsync((signal) => api.admin.events.event(event.id, signal), [event.id]);
   const stages: EventBoardStage[] = detail.data?.item.board.stages ?? [];
+  // Места нужны схеме сетки: она подписывает «N место» во встрече, где место решилось.
+  const placesByEntrant = new Map(
+    (detail.data?.item.places ?? []).map((place) => [place.entrant_id, place.place]),
+  );
   const played = stages.reduce((sum, stage) => sum + stage.played_count, 0);
   const total = stages.reduce((sum, stage) => sum + stage.match_count, 0);
   const reload = () => {
@@ -820,13 +901,30 @@ function EventResults({
                   сыграно {stage.played_count} из {stage.match_count}
                 </span>
               </div>
+              {stage.kind === "bracket" && stage.groups.some((group) => group.matches.length > 0) && (
+                <>
+                  <div className="space-y-3">
+                    {stage.groups.map((group) => {
+                      const rounds = bracketRounds(group, event.best_of);
+                      if (rounds.length === 0) return null;
+                      return (
+                        <BracketView
+                          key={`scheme-${group.no}`}
+                          rounds={rounds}
+                          places={placesByEntrant}
+                        />
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-graphite-500">Ввод счёта</p>
+                </>
+              )}
               <div className="space-y-3">
                 {stage.groups.map((group) => (
                   <GroupCard
                     key={group.no}
                     group={group}
                     kind={stage.kind}
-                    tableWidth={tableWidth}
                     bestOf={event.best_of}
                     canEdit={canEdit}
                     onSaved={reload}
@@ -856,16 +954,6 @@ function ResultsTab({
   const [tables, setTables] = useState(8);
   const [minutes, setMinutes] = useState(15);
   const [busy, setBusy] = useState(false);
-  const [tableWidth, setTableWidth] = useState<TableWidth>(readTableWidth);
-
-  const chooseTableWidth = (value: TableWidth) => {
-    setTableWidth(value);
-    try {
-      window.localStorage.setItem(TABLE_WIDTH_KEY, value);
-    } catch {
-      /* выбор останется до перезагрузки страницы */
-    }
-  };
 
   const schedule = async () => {
     setBusy(true);
@@ -921,31 +1009,6 @@ function ResultsTab({
         Ниже все разряды соревнования: счёт выбирается у любой встречи и сохраняется сразу.
         Переключаться между разрядами не нужно.
       </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">Таблица в группе</span>
-        {(
-          [
-            ["narrow", "Узкая"],
-            ["wide", "Широкая"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className={cn("chip", tableWidth === value && "chip-active")}
-            onClick={() => chooseTableWidth(value)}
-            aria-pressed={tableWidth === value}
-            title={
-              value === "narrow"
-                ? "Таблица уже, больше места для ввода счёта"
-                : "Таблица шире, названия видны полностью"
-            }
-          >
-            {label}
-          </button>
-        ))}
-        <span className="text-xs text-graphite-500">Выбор запоминается в этом браузере.</span>
-      </div>
       {events.length === 0 ? (
         <AdminCard>
           <p className="text-sm text-graphite-500">В соревновании пока нет разрядов.</p>
@@ -955,7 +1018,6 @@ function ResultsTab({
           <EventResults
             key={item.id}
             event={item}
-            tableWidth={tableWidth}
             canEdit={canEdit}
             onSaved={onSaved}
           />
