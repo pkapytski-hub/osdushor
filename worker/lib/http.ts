@@ -38,6 +38,18 @@ export function ok(data: Record<string, unknown> = {}): Response {
   return json({ ok: true, ...data });
 }
 
+/**
+ * Сегмент адреса в обычном виде. Плохо закодированный адрес не должен
+ * ронять обработчик: такой кусок отдаём как есть — дальше его просто не найдут.
+ */
+export function decodeSegment(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 export async function readJson(request: Request): Promise<Record<string, unknown>> {
   const type = request.headers.get("content-type") ?? "";
   if (!type.includes("application/json")) {

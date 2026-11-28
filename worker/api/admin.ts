@@ -2,6 +2,7 @@ import {
   ApiProblem,
   assertMutationAllowed,
   bool,
+  decodeSegment,
   fail,
   int,
   nullableStr,
@@ -19,18 +20,6 @@ import { handleTournamentsAdmin } from "./tournaments";
 import { handleConstructorAdmin } from "./constructor";
 import { handleEventsAdmin } from "./events";
 import { listBackupDumps, listBackupRuns, syncFiles } from "../lib/backup";
-
-/**
- * Сегмент адреса в обычном виде. Плохо закодированный адрес не должен
- * ронять обработчик: такой кусок отдаём как есть — дальше его просто не найдут.
- */
-function decodeSegment(part: string): string {
-  try {
-    return decodeURIComponent(part);
-  } catch {
-    return part;
-  }
-}
 
 type FieldKind = "text" | "longtext" | "bool" | "int" | "float" | "datetime" | "date" | "time" | "url";
 

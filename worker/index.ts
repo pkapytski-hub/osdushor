@@ -1,4 +1,4 @@
-import { ApiProblem, fail, isApiProblem, ok } from "./lib/http";
+import { ApiProblem, decodeSegment, fail, isApiProblem, ok } from "./lib/http";
 import { ensureSchema } from "./lib/bootstrap";
 import {
   getAthlete,
@@ -86,12 +86,12 @@ async function apiRoute(request: Request, env: Env, url: URL): Promise<Response>
   if (head === "settings" && isRead) return publicSettings(env);
   if (head === "news") {
     if (rest.length === 0 && isRead) return listNews(env, url);
-    if (rest.length === 1 && isRead) return getNews(env, decodeURIComponent(rest[0]));
+    if (rest.length === 1 && isRead) return getNews(env, decodeSegment(rest[0]));
     return fail(405, "method_not_allowed", "Метод не поддерживается.");
   }
   if (head === "competitions") {
     if (rest.length === 0 && isRead) return listCompetitions(env, url);
-    if (rest.length === 1 && isRead) return getCompetition(env, decodeURIComponent(rest[0]));
+    if (rest.length === 1 && isRead) return getCompetition(env, decodeSegment(rest[0]));
     return fail(405, "method_not_allowed", "Метод не поддерживается.");
   }
   if (head === "coaches" && isRead) return listCoaches(env);
@@ -105,13 +105,13 @@ async function apiRoute(request: Request, env: Env, url: URL): Promise<Response>
   if (head === "archive" && isRead) return listArchive(env);
   if (head === "birthdays" && isRead) return listBirthdays(env);
   if (head === "athletes") {
-    if (rest.length === 1 && isRead) return getAthlete(env, decodeURIComponent(rest[0]));
+    if (rest.length === 1 && isRead) return getAthlete(env, decodeSegment(rest[0]));
     return fail(404, "not_found", "Спортсмен не найден.");
   }
   if (head === "rating" && isRead) return listRating(env, url);
   if (head === "tournaments") {
     if (rest.length === 0 && isRead) return listTournaments(env, url);
-    if (rest.length === 1 && isRead) return getTournament(env, decodeURIComponent(rest[0]));
+    if (rest.length === 1 && isRead) return getTournament(env, decodeSegment(rest[0]));
     return fail(405, "method_not_allowed", "Метод не поддерживается.");
   }
   if (head === "feedback") {

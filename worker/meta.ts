@@ -1,4 +1,4 @@
-import { escapeHtml } from "./lib/http";
+import { decodeSegment, escapeHtml } from "./lib/http";
 import { plain, TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } from "./lib/seo";
 
 interface SeoData {
@@ -94,7 +94,7 @@ export async function getSeo(env: Env, origin: string, pathname: string): Promis
 
   const newsMatch = path.match(/^\/novosti\/([^/]+)$/);
   if (newsMatch) {
-    const slug = decodeURIComponent(newsMatch[1]);
+    const slug = decodeSegment(newsMatch[1]);
     const row = await env.DB.prepare(
       "SELECT title, summary, body, cover_path, meta_title, meta_description, is_demo, published_at FROM news WHERE slug = ? AND is_published = 1",
     )
@@ -132,7 +132,7 @@ export async function getSeo(env: Env, origin: string, pathname: string): Promis
 
   const compMatch = path.match(/^\/kalendar\/([^/]+)$/);
   if (compMatch) {
-    const slug = decodeURIComponent(compMatch[1]);
+    const slug = decodeSegment(compMatch[1]);
     const row = await env.DB.prepare(
       "SELECT title, description, location, starts_on, ends_on, meta_title, meta_description, is_demo FROM competitions WHERE slug = ? AND is_published = 1",
     )
@@ -165,7 +165,7 @@ export async function getSeo(env: Env, origin: string, pathname: string): Promis
   // Карточка спортсмена: id есть в базе, поэтому страница существует и индексируется.
   const athleteMatch = path.match(/^\/sportsmeny\/([^/]+)$/);
   if (athleteMatch) {
-    const athleteId = decodeURIComponent(athleteMatch[1]);
+    const athleteId = decodeSegment(athleteMatch[1]);
     const row = await env.DB.prepare(
       "SELECT full_name, birth_year, sport_rank FROM athletes WHERE id = ?",
     )
@@ -202,7 +202,7 @@ export async function getSeo(env: Env, origin: string, pathname: string): Promis
     const row = await env.DB.prepare(
       "SELECT title, held_on, notes FROM tournaments WHERE id = ? AND is_published = 1",
     )
-      .bind(decodeURIComponent(tournamentMatch[1]))
+      .bind(decodeSegment(tournamentMatch[1]))
       .first<{ title: string; held_on: string; notes: string | null }>();
     if (!row)
       return { ...fallback, title: TOURNAMENT_NOT_FOUND_TITLE, canonical: `${origin}${path}`, noindex: true, known: false, status: 404, jsonLd: null };

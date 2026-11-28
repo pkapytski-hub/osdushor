@@ -1,4 +1,4 @@
-import { fail, ok } from "../lib/http";
+import { decodeSegment, fail, ok } from "../lib/http";
 import type { SessionUser } from "../lib/auth";
 import { audit } from "../lib/auth";
 
@@ -79,7 +79,7 @@ export async function serveFile(request: Request, env: Env, url: URL): Promise<R
     return fail(405, "method_not_allowed", "Метод не поддерживается.");
   }
   if (!env.FILES) return fail(503, "storage_unavailable", "Хранилище файлов не подключено.");
-  const key = decodeURIComponent(url.pathname.replace(/^\/api\/files\//, ""));
+  const key = decodeSegment(url.pathname.replace(/^\/api\/files\//, ""));
   if (!KEY_RE.test(key)) return fail(404, "not_found", "Файл не найден.");
   const object = await env.FILES.get(key);
   if (!object) return fail(404, "not_found", "Файл не найден.");
