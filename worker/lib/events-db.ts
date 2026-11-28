@@ -1767,6 +1767,10 @@ export interface PublicStageView {
       games: Array<{ a: number; b: number }>;
       walkover_side: string | null;
       winner: "a" | "b" | null;
+      // Для живой страницы: где и когда играют встречу и вызвали ли её.
+      table_no: number | null;
+      scheduled_at: string | null;
+      called_at: string | null;
     }>;
   }>;
 }
@@ -1841,6 +1845,9 @@ export async function publicEventViews(
             sets_b: match.sets_b,
             games: match.games,
             walkover_side: match.walkover_side,
+            table_no: match.table_no,
+            scheduled_at: match.scheduled_at,
+            called_at: match.called_at,
             winner:
               match.winner_id && match.entrant_a && match.winner_id === match.entrant_a
                 ? "a"

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronDown, Trophy } from "lucide-react";
 import { Seo } from "@/components/Seo";
@@ -25,126 +26,132 @@ function eventScore(match: PublicEventView["stages"][number]["groups"][number]["
 function EventsSection({ events }: { events: PublicEventView[] }) {
   return (
     <div className="space-y-12">
-      {events.map((event) => (
-        <section key={event.id} className="space-y-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-navy-100 pb-2">
-            <h2 className="text-2xl">{event.title}</h2>
-            <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
-              {event.entrants.length} участников · до {
-                event.best_of
-              } партий
-              {event.birth_year_from || event.birth_year_to
-                ? ` · ${event.birth_year_from ?? "…"}–${event.birth_year_to ?? "…"} г.р.`
-                : ""}
-            </span>
-          </div>
-
-          {event.places.length > 0 && (
-            <div className="overflow-x-auto border border-navy-100">
-              <table className="table-excel text-sm">
-                <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
-                  <tr>
-                    <th className="w-20 px-4 py-2.5 font-medium">Место</th>
-                    <th className="px-4 py-2.5 font-medium">Участник</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Встречи</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-navy-100">
-                  {event.places.map((row) => (
-                    <tr key={`${row.place}-${row.name}`} className={row.place === 1 ? "bg-accent-50" : undefined}>
-                      <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
-                      <td className="px-4 py-2 font-medium text-navy-900">{row.name}</td>
-                      <td className="px-4 py-2 text-right text-graphite-600">
-                        {row.wins} побед / {row.losses} поражений
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      {events.map((event) => {
+        const live = eventLiveState(event);
+        return (
+          <section key={event.id} className="space-y-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-navy-100 pb-2">
+              <h2 className="text-2xl">{event.title}</h2>
+              <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                {event.entrants.length} участников · до {
+                  event.best_of
+                } партий
+                {event.birth_year_from || event.birth_year_to
+                  ? ` · ${event.birth_year_from ?? "…"}–${event.birth_year_to ?? "…"} г.р.`
+                  : ""}
+                {live.total > 0 ? ` · сыграно ${live.played} из ${live.total} встреч` : ""}
+              </span>
             </div>
-          )}
 
-          {event.places.length === 0 && event.entrants.length > 0 && (
-            <div className="space-y-3">
-              <h3 className="text-lg">Участники</h3>
-              <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
-                {event.entrants.map((entrant) => (
-                  <div key={`${entrant.seed}-${entrant.name}`} className="flex items-baseline justify-between gap-3 border-b border-navy-100 py-1.5 text-sm">
-                    <span className="truncate text-navy-900">
-                      {entrant.seed ? <span className="mr-1.5 text-[11px] text-graphite-400">{entrant.seed}</span> : null}
-                      {entrant.name}
-                    </span>
-                    {entrant.city && <span className="shrink-0 text-xs text-graphite-500">{entrant.city}</span>}
+            <EventLive live={live} />
+
+            {event.places.length > 0 && (
+              <div className="overflow-x-auto border border-navy-100">
+                <table className="table-excel text-sm">
+                  <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
+                    <tr>
+                      <th className="w-20 px-4 py-2.5 font-medium">Место</th>
+                      <th className="px-4 py-2.5 font-medium">Участник</th>
+                      <th className="px-4 py-2.5 text-right font-medium">Встречи</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-navy-100">
+                    {event.places.map((row) => (
+                      <tr key={`${row.place}-${row.name}`} className={row.place === 1 ? "bg-accent-50" : undefined}>
+                        <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
+                        <td className="px-4 py-2 font-medium text-navy-900">{row.name}</td>
+                        <td className="px-4 py-2 text-right text-graphite-600">
+                          {row.wins} побед / {row.losses} поражений
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {event.places.length === 0 && event.entrants.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="text-lg">Участники</h3>
+                <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+                  {event.entrants.map((entrant) => (
+                    <div key={`${entrant.seed}-${entrant.name}`} className="flex items-baseline justify-between gap-3 border-b border-navy-100 py-1.5 text-sm">
+                      <span className="truncate text-navy-900">
+                        {entrant.seed ? <span className="mr-1.5 text-[11px] text-graphite-400">{entrant.seed}</span> : null}
+                        {entrant.name}
+                      </span>
+                      {entrant.city && <span className="shrink-0 text-xs text-graphite-500">{entrant.city}</span>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {event.stages.map((stage) => (
+              <div key={`${event.id}-${stage.ordinal}`} className="space-y-4">
+                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <h3 className="text-xl">{stage.title}</h3>
+                  <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                    {stage.kind === "groups" ? "Групповой этап" : "Сетка"}
+                  </span>
+                </div>
+                {stage.groups.map((group) => (
+                  <div key={group.no} className="space-y-3">
+                    <h4 className="text-base">{group.title}</h4>
+                    {group.standings.length > 0 && (
+                      <div className="overflow-x-auto border border-navy-100">
+                        <table className="table-excel min-w-[520px] text-sm">
+                          <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
+                            <tr>
+                              <th className="w-12 px-3 py-2 font-medium">#</th>
+                              <th className="px-3 py-2 font-medium">Участник</th>
+                              <th className="px-3 py-2 text-center font-medium">И</th>
+                              <th className="px-3 py-2 text-center font-medium">В</th>
+                              <th className="px-3 py-2 text-center font-medium">П</th>
+                              <th className="px-3 py-2 text-center font-medium">Очки</th>
+                              <th className="px-3 py-2 text-center font-medium">Партии</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-navy-100">
+                            {group.standings.map((row) => (
+                              <tr key={row.name + row.place}>
+                                <td className="px-3 py-2 text-graphite-500">{row.place}</td>
+                                <td className="px-3 py-2 font-medium text-navy-900">{row.name}</td>
+                                <td className="px-3 py-2 text-center">{row.played}</td>
+                                <td className="px-3 py-2 text-center">{row.wins}</td>
+                                <td className="px-3 py-2 text-center">{row.losses}</td>
+                                <td className="px-3 py-2 text-center font-semibold">{row.points}</td>
+                                <td className="px-3 py-2 text-center">
+                                  {row.sets_for}:{row.sets_against}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                    {group.matches.length > 0 && (
+                      <div className="divide-y divide-navy-100 border border-navy-100 bg-white">
+                        {group.matches.map((match, index) => (
+                          <div key={`${match.a_name}-${match.b_name}-${index}`} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 py-2 text-sm">
+                            <span className={cn("truncate text-right", match.winner === "a" && "font-semibold text-navy-900")}>
+                              {match.a_name}
+                            </span>
+                            <span className="min-w-14 text-center font-display tabular-nums">{eventScore(match)}</span>
+                            <span className={cn("truncate", match.winner === "b" && "font-semibold text-navy-900")}>
+                              {match.b_name}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
-            </div>
-          )}
-
-          {event.stages.map((stage) => (
-            <div key={`${event.id}-${stage.ordinal}`} className="space-y-4">
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <h3 className="text-xl">{stage.title}</h3>
-                <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
-                  {stage.kind === "groups" ? "Групповой этап" : "Сетка"}
-                </span>
-              </div>
-              {stage.groups.map((group) => (
-                <div key={group.no} className="space-y-3">
-                  <h4 className="text-base">{group.title}</h4>
-                  {group.standings.length > 0 && (
-                    <div className="overflow-x-auto border border-navy-100">
-                      <table className="table-excel min-w-[520px] text-sm">
-                        <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
-                          <tr>
-                            <th className="w-12 px-3 py-2 font-medium">#</th>
-                            <th className="px-3 py-2 font-medium">Участник</th>
-                            <th className="px-3 py-2 text-center font-medium">И</th>
-                            <th className="px-3 py-2 text-center font-medium">В</th>
-                            <th className="px-3 py-2 text-center font-medium">П</th>
-                            <th className="px-3 py-2 text-center font-medium">Очки</th>
-                            <th className="px-3 py-2 text-center font-medium">Партии</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-navy-100">
-                          {group.standings.map((row) => (
-                            <tr key={row.name + row.place}>
-                              <td className="px-3 py-2 text-graphite-500">{row.place}</td>
-                              <td className="px-3 py-2 font-medium text-navy-900">{row.name}</td>
-                              <td className="px-3 py-2 text-center">{row.played}</td>
-                              <td className="px-3 py-2 text-center">{row.wins}</td>
-                              <td className="px-3 py-2 text-center">{row.losses}</td>
-                              <td className="px-3 py-2 text-center font-semibold">{row.points}</td>
-                              <td className="px-3 py-2 text-center">
-                                {row.sets_for}:{row.sets_against}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                  {group.matches.length > 0 && (
-                    <div className="divide-y divide-navy-100 border border-navy-100 bg-white">
-                      {group.matches.map((match, index) => (
-                        <div key={`${match.a_name}-${match.b_name}-${index}`} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 py-2 text-sm">
-                          <span className={cn("truncate text-right", match.winner === "a" && "font-semibold text-navy-900")}>
-                            {match.a_name}
-                          </span>
-                          <span className="min-w-14 text-center font-display tabular-nums">{eventScore(match)}</span>
-                          <span className={cn("truncate", match.winner === "b" && "font-semibold text-navy-900")}>
-                            {match.b_name}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          ))}
-        </section>
-      ))}
+            ))}
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -217,6 +224,84 @@ function ResultsToggle({ title, children }: { title: string; children: React.Rea
   );
 }
 
+/** Время встречи из местной даты «ГГГГ-ММ-ДДTЧЧ:ММ:СС»: «10:15». */
+function matchTime(value: string | null): string {
+  const found = value ? /T(\d{2}:\d{2})/.exec(value) : null;
+  return found ? found[1] : "";
+}
+
+/** Встречи разряда ещё без счёта: называем их «ждут» и сортируем по времени. */
+function eventLiveState(event: PublicEventView) {
+  const matches = event.stages.flatMap((stage) => stage.groups.flatMap((group) => group.matches));
+  const pending = matches
+    .filter((match) => match.sets_a === null && match.a_name && match.b_name)
+    .map((match, index) => ({ match, index }))
+    .sort((a, b) => {
+      const left = a.match.scheduled_at ?? "";
+      const right = b.match.scheduled_at ?? "";
+      if (left === right) return a.index - b.index;
+      if (!left) return 1;
+      if (!right) return -1;
+      return left < right ? -1 : 1;
+    })
+    .map((row) => row.match);
+  const played = matches.filter((match) => match.sets_a !== null).length;
+  return { total: matches.length, played, pending };
+}
+
+/**
+ * Ход разряда: кто уже за столом и кто выходит дальше. Стоит прямо под
+ * заголовком разряда, потому что данные те же: прогресс, вызовы и пары.
+ */
+function EventLive({ live }: { live: ReturnType<typeof eventLiveState> }) {
+  if (live.pending.length === 0) return null;
+  const called = live.pending.filter((match) => match.called_at);
+  const next = live.pending.filter((match) => !match.called_at).slice(0, 4);
+
+  return (
+    <div className="space-y-3 border border-navy-100 bg-white px-4 py-3">
+      {called.length > 0 && (
+        <div className="space-y-3">
+          <p className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">Сейчас на столах</p>
+          <div className="flex flex-wrap gap-2">
+            {called.map((match, index) => (
+              <span
+                key={`${match.a_name}-${match.b_name}-${index}`}
+                className="inline-flex items-center gap-2 border border-accent-600 bg-accent-50 px-2.5 py-1 text-sm"
+              >
+                <span className="font-display text-[11px] uppercase tracking-[0.1em] text-accent-700">
+                  {match.table_no ? `Стол ${match.table_no}` : "Вызвана"}
+                </span>
+                <span className="text-navy-900">
+                  {match.a_name} — {match.b_name}
+                </span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {next.length > 0 && (
+        <div className="space-y-1 text-sm">
+          <p className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+            {called.length > 0 ? "Дальше" : "Ближайшие встречи"}
+          </p>
+          {next.map((match, index) => (
+            <div key={`${match.a_name}-${match.b_name}-${index}`} className="flex flex-wrap items-baseline gap-x-3 text-graphite-700">
+              <span className="w-28 shrink-0 text-xs tabular-nums text-graphite-500">
+                {matchTime(match.scheduled_at) || match.round_title}
+                {match.table_no ? ` · стол ${match.table_no}` : ""}
+              </span>
+              <span className="text-navy-900">
+                {match.a_name} — {match.b_name}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function formatLabel(format: string): string {
   return format === "groups_playoff" ? "Группы + плей-офф" : format === "olympic" ? "Олимпийская система" : "Круговой турнир";
 }
@@ -224,8 +309,25 @@ function formatLabel(format: string): string {
 export default function TournamentDetailPage() {
   const { id = "" } = useParams();
   const tournament = useAsync((signal) => api.public.tournament(id, signal), [id]);
+  const [checkedAt, setCheckedAt] = useState(() => new Date());
+  const running = Boolean(tournament.data && !tournament.data.item.tournament.is_finished);
+  const { reload } = tournament;
 
-  if (tournament.loading) {
+  // Пока итоги не подведены, страницу можно оставить открытой: раз в 30 секунд
+  // подтягиваем счёт. Скрытую вкладку не трогаем, чтобы не тратить трафик.
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") reload();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [running, reload]);
+
+  useEffect(() => {
+    if (tournament.data) setCheckedAt(new Date());
+  }, [tournament.data]);
+
+  if (tournament.loading && !tournament.data) {
     return (
       <div className="container-site py-16">
         <LoadingBlock rows={4} />
@@ -323,6 +425,14 @@ export default function TournamentDetailPage() {
       <section className="section bg-white">
         <div className="container-site space-y-10">
           {t.notes && <p className="max-w-3xl border-l-2 border-accent-600 pl-4 text-sm leading-relaxed text-graphite-600">{t.notes}</p>}
+
+          {eventItems.length > 0 && !t.is_finished && (
+            <p className="flex items-center gap-2 text-xs text-graphite-500">
+              <span className="h-2 w-2 rounded-full bg-accent-600" aria-hidden="true" />
+              Страница обновляется сама раз в 30 секунд · проверено в{" "}
+              {checkedAt.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
+            </p>
+          )}
 
           {eventItems.length > 0 && <EventsSection events={eventItems} />}
 

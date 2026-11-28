@@ -800,6 +800,12 @@ export interface PublicEventView {
         games: Array<{ a: number; b: number }>;
         walkover_side: string | null;
         winner: "a" | "b" | null;
+        /** Номер стола; null — стол ещё не назначен. */
+        table_no: number | null;
+        /** Местные дата и время встречи: ГГГГ-ММ-ДДTЧЧ:ММ:СС. */
+        scheduled_at: string | null;
+        /** Когда встречу вызвали на стол; null — вызова не было. */
+        called_at: string | null;
       }>;
     }>;
   }>;
