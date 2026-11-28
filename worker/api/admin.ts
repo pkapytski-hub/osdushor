@@ -20,6 +20,18 @@ import { handleConstructorAdmin } from "./constructor";
 import { handleEventsAdmin } from "./events";
 import { listBackupDumps, listBackupRuns, syncFiles } from "../lib/backup";
 
+/**
+ * Сегмент адреса в обычном виде. Плохо закодированный адрес не должен
+ * ронять обработчик: такой кусок отдаём как есть — дальше его просто не найдут.
+ */
+function decodeSegment(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 type FieldKind = "text" | "longtext" | "bool" | "int" | "float" | "datetime" | "date" | "time" | "url";
 
 interface FieldSpec {
@@ -507,7 +519,13 @@ export async function handleAdmin(
     return fail(403, "read_only", "Роль наблюдателя: изменения недоступны.");
   }
   if (!isRead) assertMutationAllowed(request, env);
-  const segments = url.pathname.replace(/^\/api\/admin\/?/, "").split("/").filter(Boolean);
+  // Встречи, которые сетка достроила сама, имеют id вида «этап:b1-p3-r1-m1».
+  // В адресе двоеточие приходит как %3A, поэтому сегменты надо раскодировать.
+  const segments = url.pathname
+    .replace(/^\/api\/admin\/?/, "")
+    .split("/")
+    .filter(Boolean)
+    .map(decodeSegment);
   const [resource, id] = segments;
   if (!resource) return fail(404, "not_found", "Раздел не найден.");
 
