@@ -443,6 +443,23 @@ export function stageTables(stage: Stage): { no: number; title: string; rows: St
 }
 
 /**
+ * Встречи этапа: сыгранные и все по схеме. В сетке встречи заводятся только
+ * тогда, когда известны оба соперника, поэтому полное число берём из плана
+ * кругов — иначе счётчик показывает половину турнира.
+ */
+export function stageMatchTotals(stage: Stage): { played: number; planned: number } {
+  const played = stage.matches.filter(scored).length;
+  if (stage.kind !== "bracket") return { played, planned: stage.matches.length };
+  let planned = 0;
+  for (const groupNo of groupNumbers(stage.entries)) {
+    for (const round of bracketRounds(stage, groupNo)) {
+      planned += Math.max(round.planned, round.matches.length);
+    }
+  }
+  return { played, planned: Math.max(planned, stage.matches.length) };
+}
+
+/**
  * Места внутри сетки: финал А — 1–N, финал Б — N+1–M. У сеток по полу
  * смещения нет: каждая сетка считается от первого места.
  */

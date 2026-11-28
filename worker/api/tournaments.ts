@@ -31,6 +31,7 @@ import {
   groupWinnersFromPlaces,
   participantName,
   stageGroupTitle,
+  stageMatchTotals,
   stageTables,
   type CompetitionDraft,
   type StageMatch,
@@ -1368,12 +1369,15 @@ async function constructorTournamentView(env: Env, id: string, row: Record<strin
         sets_to_win: win,
       };
     });
+    const matchTotals = stageMatchTotals(stage);
     return {
       no: stage.no,
       kind: stage.kind,
       title: stage.title,
-      match_count: stage.matches.length,
-      played_count: stage.matches.filter((match) => match.score_a !== null && match.score_b !== null).length,
+      // В сетке заведены только встречи с известными соперниками, а мест
+      // разыгрывается больше: счётчик показывает всю схему, включая будущие.
+      match_count: matchTotals.planned,
+      played_count: matchTotals.played,
       groups,
     };
   });

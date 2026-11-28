@@ -49,6 +49,7 @@ import {
   groupWinnersFromPlaces,
   participantName,
   scoreError,
+  stageMatchTotals,
   stageTables,
   type BracketRoundView,
   type CompetitionDraft,
@@ -423,7 +424,9 @@ export default function ConstructorPage() {
   const played = draft
     ? draft.stages.reduce((sum, stage) => sum + stage.matches.filter(isScored).length, 0)
     : 0;
-  const total = draft ? draft.stages.reduce((sum, stage) => sum + stage.matches.length, 0) : 0;
+  const total = draft
+    ? draft.stages.reduce((sum, stage) => sum + stageMatchTotals(stage).planned, 0)
+    : 0;
 
   return (
     <div className="space-y-6">
@@ -1095,7 +1098,7 @@ export default function ConstructorPage() {
                     </span>
                   </div>
                   <span className="text-xs text-graphite-500">
-                    Встреч: {stagePlayed} из {stage.matches.length}
+                    Встреч: {stagePlayed} из {stageMatchTotals(stage).planned}
                   </span>
                 </header>
 
