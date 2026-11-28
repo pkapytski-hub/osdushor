@@ -50,6 +50,7 @@ import {
   participantName,
   scoreError,
   stageTables,
+  type BracketRoundView,
   type CompetitionDraft,
   type Stage,
   type StageMatch,
@@ -1573,121 +1574,455 @@ function BracketStage({
                 Пары появятся, когда определятся участники.
               </p>
             ) : (
-              <div className="mt-2 space-y-3">
-                {rounds.map((round) => {
-                  const total = Math.max(round.planned, round.matches.length);
-                  return (
-                    <div key={round.key}>
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pb-1">
-                        <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-graphite-600">
-                          {round.label}
-                        </h4>
-                        <span className="text-[10px] uppercase tracking-[0.1em] text-graphite-400">
-                          встречи {round.order}–{round.order + total - 1} · места {round.place_from}–
-                          {round.place_to}
-                        </span>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="table-excel text-[12px]">
-                          <thead>
-                            <tr className="[&_th]:px-2 [&_th]:py-1 [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-[0.08em] [&_th]:text-graphite-500">
-                              <th scope="col" className="w-10 text-center">
-                                №
-                              </th>
-                              <th scope="col">Спортсмен</th>
-                              <th scope="col" className="w-[104px] text-center">
-                                Счёт
-                              </th>
-                              <th scope="col">Спортсмен</th>
-                              <th scope="col" className="w-14 text-center">
-                                Вызов
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {Array.from({ length: total }, (_, index) => {
-                              const match = round.matches[index];
-                              const number = match?.number ?? round.order + index;
-                              if (!match) {
-                                return (
-                                  <tr
-                                    key={`planned-${round.key}-${index}`}
-                                    className="text-graphite-400"
-                                    title="Соперники определятся после предыдущих встреч"
-                                  >
-                                    <td className="px-2 py-1 text-center text-[11px] tabular-nums">
-                                      {number}
-                                    </td>
-                                    <td className="px-2 py-1">—</td>
-                                    <td className="px-2 py-1 text-center">—</td>
-                                    <td className="px-2 py-1">—</td>
-                                    <td className="px-2 py-1 text-center">—</td>
-                                  </tr>
-                                );
-                              }
-                              return (
-                                <tr key={match.id}>
-                                  <td className="px-2 py-1 text-center text-[11px] tabular-nums text-graphite-400">
-                                    {number}
-                                  </td>
-                                  <td
-                                    className={cn(
-                                      "px-2 py-1 text-navy-900",
-                                      winner(match) === "a" && "font-semibold",
-                                    )}
-                                  >
-                                    {participantName(draft, match.player_a)}
-                                  </td>
-                                  <td className="px-2 py-1">
-                                    <div className="flex justify-center">
-                                      <ScorePick
-                                        draft={draft}
-                                        match={match}
-                                        saving={savingMatch === match.id}
-                                        locked={locked}
-                                        onScore={onScore}
-                                        compact
-                                      />
-                                    </div>
-                                  </td>
-                                  <td
-                                    className={cn(
-                                      "px-2 py-1 text-navy-900",
-                                      winner(match) === "b" && "font-semibold",
-                                    )}
-                                  >
-                                    {participantName(draft, match.player_b)}
-                                  </td>
-                                  <td className="px-2 py-1">
-                                    <div className="flex justify-center">
-                                      {isScored(match) ? (
-                                        <span className="text-[10px] uppercase tracking-[0.08em] text-graphite-400">
-                                          <Check size={13} className="text-emerald-600" aria-label="Встреча сыграна" />
-                                        </span>
-                                      ) : (
-                                        <CallButton
-                                          calledAt={match.called_at}
-                                          disabled={savingMatch === match.id || locked}
-                                          onCall={(called) => void onCall(match.id, called)}
-                                        />
-                                      )}
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="mt-2 overflow-x-auto pb-1">
+                <BracketLadder
+                  draft={draft}
+                  rounds={rounds}
+                  savingMatch={savingMatch}
+                  locked={locked}
+                  onScore={onScore}
+                  onCall={onCall}
+                />
               </div>
             )}
           </div>
         );
       })}
     </div>
+  );
+}
+
+/** Шаг сетки по вертикали: одна строка мест. */
+const LADDER_ROW = 26;
+/** Шаг между кругами по горизонтали. */
+const LADDER_COL = 288;
+const LADDER_BOX_W = 264;
+const LADDER_BOX_H = 40;
+/** Полоса подписей кругов над сеткой. */
+const LADDER_HEADER = 26;
+
+type LadderNode = {
+  key: string;
+  round: number;
+  place_from: number;
+  place_to: number;
+  /** Сколько встреч в круге: остальные клетки рисуются пустыми. */
+  planned: number;
+  order: number;
+  label: string;
+  matches: StageMatch[];
+  column: number;
+  /** Вертикальные координаты клеток в строках мест. */
+  centers: number[];
+  winnerKey: string | null;
+  loserKey: string | null;
+};
+
+type LadderLink = {
+  id: string;
+  fromKey: string;
+  fromSlot: number;
+  toKey: string;
+  toSlot: number;
+};
+
+/**
+ * Раскладка сетки как в книге: круги идут слева направо, клетка встречи
+ * стоит по центру двух своих кормильцев, а блоки за нижние места уходят
+ * вниз отдельными полосами. Возвращает клетки с координатами и связи.
+ */
+/**
+ * Раскладка сетки как в книге: круги идут слева направо, клетка встречи
+ * стоит по центру двух своих кормильцев, а блоки за нижние места уходят
+ * вниз полосами — от лучших мест к худшим.
+ */
+function ladderLayout(rounds: BracketRoundView[]): { nodes: LadderNode[]; links: LadderLink[] } {
+  const nodes: LadderNode[] = rounds.map((round) => {
+    const slots = round.matches.reduce((max, match) => Math.max(max, match.slot), round.planned);
+    return {
+      key: `${round.place_from}:${round.round}`,
+      round: round.round,
+      place_from: round.place_from,
+      place_to: round.place_to,
+      planned: Math.max(1, slots),
+      order: round.order,
+      label: round.label,
+      matches: round.matches,
+      column: 0,
+      centers: [],
+      winnerKey: null,
+      loserKey: null,
+    };
+  });
+  const byKey = new Map(nodes.map((node) => [node.key, node]));
+  const losers = new Set<string>();
+  for (const node of nodes) {
+    const winners = byKey.get(`${node.place_from}:${node.round + 1}`);
+    if (!winners) continue;
+    node.winnerKey = winners.key;
+    // Проигравшие круга играют за места сразу после победителей: блок
+    // начинается с места ниже последнего места круга победителей.
+    const block = byKey.get(`${winners.place_to + 1}:1`);
+    if (block) {
+      node.loserKey = block.key;
+      losers.add(block.key);
+    }
+  }
+  const root = nodes.find((node) => !losers.has(node.key));
+  if (!root) return { nodes, links: [] };
+
+  // Колонка — это круг игры: победители и проигравшие уходят на одну вправо.
+  const queue: LadderNode[] = [root];
+  const seen = new Set([root.key]);
+  while (queue.length > 0) {
+    const node = queue.shift() as LadderNode;
+    for (const childKey of [node.winnerKey, node.loserKey]) {
+      if (!childKey) continue;
+      const child = byKey.get(childKey);
+      if (!child || seen.has(childKey)) continue;
+      seen.add(childKey);
+      child.column = node.column + 1;
+      queue.push(child);
+    }
+  }
+
+  // Клетки стоят равномерно в своей полосе мест: у первого круга это пары
+  // подряд, у следующих — середина между двумя кормильцами.
+  const band = (from: number, to: number, count: number) =>
+    Array.from({ length: count }, (_, index) => from - 1 + ((index + 0.5) * (to - from + 1)) / count);
+
+  const midpoints = (centers: number[], count: number) =>
+    Array.from({ length: count }, (_, index) => {
+      const first = centers[index * 2];
+      const second = centers[index * 2 + 1];
+      if (first === undefined) return centers[centers.length - 1] ?? 0;
+      if (second === undefined) return first;
+      return (first + second) / 2;
+    });
+
+  /** Цепочка победителей растягивается по тем же строкам, что и первый круг блока. */
+  const placeChain = (start: LadderNode) => {
+    const stack: LadderNode[] = [start];
+    while (stack.length > 0) {
+      const node = stack.pop() as LadderNode;
+      if (!node.winnerKey) continue;
+      const winners = byKey.get(node.winnerKey);
+      if (!winners || winners.centers.length > 0) continue;
+      winners.centers = midpoints(node.centers, winners.planned);
+      stack.push(winners);
+    }
+  };
+
+  root.column = 0;
+  root.centers = band(root.place_from, root.place_to, root.planned);
+  placeChain(root);
+  let cursor = Math.max(...root.centers) + 2;
+
+  // Блоки нижних мест ставим по порядку мест: 3–4, 5–8, 9–16 и так далее.
+  // Так таблица читается сверху вниз, как в книге.
+  const blocks = nodes
+    .filter((node) => losers.has(node.key))
+    .sort((a, b) => a.place_from - b.place_from || a.round - b.round);
+  for (const block of blocks) {
+    if (block.centers.length > 0) continue;
+    const shift = cursor - (block.place_from - 1);
+    block.centers = band(block.place_from, block.place_to, block.planned).map((value) => value + shift);
+    cursor = Math.max(cursor, ...block.centers.map((value) => value + 2));
+    placeChain(block);
+  }
+
+  // Победитель пары идёт в следующую встречу своего круга, проигравший —
+  // в первую встречу блока нижних мест.
+  const links: LadderLink[] = [];
+  for (const node of nodes) {
+    for (const childKey of [node.winnerKey, node.loserKey]) {
+      if (!childKey) continue;
+      const child = byKey.get(childKey);
+      if (!child) continue;
+      node.centers.forEach((_, index) => {
+        const toSlot = Math.floor(index / 2);
+        if (child.centers[toSlot] === undefined) return;
+        links.push({
+          id: `${node.key}:${index + 1}-${childKey}:${toSlot + 1}`,
+          fromKey: node.key,
+          fromSlot: index,
+          toKey: childKey,
+          toSlot,
+        });
+      });
+    }
+  }
+  return { nodes, links };
+}
+
+/**
+ * Сетка олимпийской системы клетками с линиями: как в книге школы и на
+ * сайтах соревнований. Счёт и вызов встречи правятся прямо в клетке.
+ */
+function BracketLadder({
+  draft,
+  rounds,
+  savingMatch,
+  locked,
+  onScore,
+  onCall,
+}: {
+  draft: CompetitionDraft;
+  rounds: BracketRoundView[];
+  savingMatch: string;
+  locked: boolean;
+  onScore: ScoreHandler;
+  onCall: (matchId: string, called: boolean) => Promise<void> | void;
+}) {
+  const layout = useMemo(() => ladderLayout(rounds), [rounds]);
+  const byKey = useMemo(() => new Map(layout.nodes.map((node) => [node.key, node])), [layout.nodes]);
+  const columns = useMemo(() => {
+    const map = new Map<number, LadderNode>();
+    for (const node of layout.nodes) {
+      const current = map.get(node.column);
+      if (!current || node.place_from < current.place_from) map.set(node.column, node);
+    }
+    return [...map.entries()];
+  }, [layout.nodes]);
+  const right = Math.max(0, ...layout.nodes.map((node) => node.column));
+  const bottom = Math.max(0, ...layout.nodes.flatMap((node) => node.centers));
+  const width = right * LADDER_COL + LADDER_BOX_W + 92;
+  const height = LADDER_HEADER + bottom * LADDER_ROW + LADDER_BOX_H / 2 + 8;
+
+  return (
+    <div className="relative" style={{ width, height }}>
+      <svg className="pointer-events-none absolute inset-0" width={width} height={height} aria-hidden="true">
+        {layout.links.map((link) => {
+          const from = byKey.get(link.fromKey);
+          const to = byKey.get(link.toKey);
+          if (!from || !to) return null;
+          const x1 = from.column * LADDER_COL + LADDER_BOX_W;
+          const y1 = LADDER_HEADER + (from.centers[link.fromSlot] ?? 0) * LADDER_ROW;
+          const x2 = to.column * LADDER_COL;
+          const y2 = LADDER_HEADER + (to.centers[link.toSlot] ?? 0) * LADDER_ROW;
+          const mid = x1 + (x2 - x1) / 2;
+          return (
+            <path
+              key={link.id}
+              d={`M ${x1} ${y1} H ${mid} V ${y2} H ${x2}`}
+              fill="none"
+              stroke="#c9d2e0"
+              strokeWidth="1"
+            />
+          );
+        })}
+      </svg>
+      {columns.map(([column, node]) => (
+        <span
+          key={`head-${column}`}
+          className="absolute top-0 whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.12em] text-graphite-600"
+          style={{ left: column * LADDER_COL }}
+        >
+          {node.label}
+        </span>
+      ))}
+      {layout.nodes.flatMap((node) =>
+        node.centers.map((center, index) => {
+          const match = node.matches.find((item) => item.slot === index + 1) ?? null;
+          const number = match?.number ?? node.order + index;
+          const place = node.winnerKey
+            ? null
+            : node.place_from === node.place_to
+              ? `${node.place_from} место`
+              : `${node.place_from}–${node.place_to} места`;
+          return (
+            <div
+              key={`${node.key}:${index}`}
+              className="absolute"
+              style={{
+                left: node.column * LADDER_COL,
+                top: LADDER_HEADER + center * LADDER_ROW - LADDER_BOX_H / 2,
+                width: LADDER_BOX_W,
+                height: LADDER_BOX_H,
+              }}
+              title={`${node.label} · встреча ${number}`}
+            >
+              <div
+                className={cn(
+                  "flex h-full items-stretch",
+                  match ? "border border-navy-200 bg-white" : "border border-dashed border-navy-200 bg-mist/40",
+                )}
+              >
+                <div className="flex min-w-0 flex-1 flex-col justify-center px-1.5">
+                  <span
+                    className={cn(
+                      "truncate text-[11px] leading-[17px] text-navy-900",
+                      match && winner(match) === "a" && "font-semibold",
+                    )}
+                  >
+                    {match ? participantName(draft, match.player_a) : "—"}
+                  </span>
+                  <span
+                    className={cn(
+                      "truncate text-[11px] leading-[17px] text-navy-900",
+                      match && winner(match) === "b" && "font-semibold",
+                    )}
+                  >
+                    {match ? participantName(draft, match.player_b) : "—"}
+                  </span>
+                </div>
+                {match ? (
+                  <>
+                    <LadderScore
+                      draft={draft}
+                      match={match}
+                      saving={savingMatch === match.id}
+                      locked={locked}
+                      onScore={onScore}
+                    />
+                    <CallMark
+                      calledAt={match.called_at}
+                      disabled={savingMatch === match.id || locked}
+                      onCall={(called) => void onCall(match.id, called)}
+                    />
+                  </>
+                ) : (
+                  <span className="flex w-14 shrink-0 items-center justify-center text-[11px] text-graphite-400">
+                    —
+                  </span>
+                )}
+              </div>
+              <span className="absolute -top-2 -left-1 bg-white px-1 text-[9px] font-medium tabular-nums text-graphite-500">
+                {number}
+              </span>
+              {place && (
+                <span className="absolute left-full top-1/2 ml-2 -translate-y-1/2 whitespace-nowrap text-[10px] uppercase tracking-[0.08em] text-graphite-500">
+                  {place}
+                </span>
+              )}
+            </div>
+          );
+        }),
+      )}
+    </div>
+  );
+}
+
+/**
+ * Счёт прямо в клетке сетки: две колонки партий, по одной на участника.
+ * Как только выбраны обе цифры, счёт сохраняется сам — кнопка не нужна.
+ */
+function LadderScore({
+  draft,
+  match,
+  saving,
+  locked,
+  onScore,
+}: {
+  draft: CompetitionDraft;
+  match: StageMatch;
+  saving: boolean;
+  locked: boolean;
+  onScore: ScoreHandler;
+}) {
+  const win = setsToWin(draft.best_of);
+  const [a, setA] = useState(match.score_a === null ? "" : String(match.score_a));
+  const [b, setB] = useState(match.score_b === null ? "" : String(match.score_b));
+
+  useEffect(() => {
+    setA(match.score_a === null ? "" : String(match.score_a));
+    setB(match.score_b === null ? "" : String(match.score_b));
+  }, [match.id, match.score_a, match.score_b]);
+
+  const values = Array.from({ length: win + 1 }, (_, index) => index);
+  const error = a !== "" && b !== "" ? scoreError(draft, Number(a), Number(b)) : null;
+  const disabled = saving || locked;
+
+  const pick = (nextA: string, nextB: string) => {
+    setA(nextA);
+    setB(nextB);
+    if (disabled) return;
+    // Обе цифры стёрли — счёт снимаем, встречу можно переиграть заново.
+    if (nextA === "" && nextB === "") {
+      if (match.score_a !== null || match.score_b !== null) void onScore(match.id, null, null);
+      return;
+    }
+    if (nextA === "" || nextB === "") return;
+    const scoreA = Number(nextA);
+    const scoreB = Number(nextB);
+    if (scoreError(draft, scoreA, scoreB)) return;
+    if (scoreA === match.score_a && scoreB === match.score_b) return;
+    void onScore(match.id, scoreA, scoreB);
+  };
+
+  const select = "h-[17px] w-9 border bg-white px-0 text-center text-[10px] tabular-nums text-navy-900 disabled:opacity-60";
+
+  return (
+    <div className="flex shrink-0 flex-col justify-center gap-0.5" title={error ?? "Счёт по партиям"}>
+      <select
+        aria-label="Партии первого участника"
+        className={cn(select, error ? "border-accent-500" : "border-navy-200")}
+        value={a}
+        disabled={disabled}
+        onChange={(event) => pick(event.target.value, b)}
+      >
+        <option value="">—</option>
+        {values.map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Партии второго участника"
+        className={cn(select, error ? "border-accent-500" : "border-navy-200")}
+        value={b}
+        disabled={disabled}
+        onChange={(event) => pick(a, event.target.value)}
+      >
+        <option value="">—</option>
+        {values.map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** Вызов встречи в клетке сетки: в узкой полосе помещается только время. */
+function CallMark({
+  calledAt,
+  disabled,
+  onCall,
+}: {
+  calledAt: string | null;
+  disabled: boolean;
+  onCall: (called: boolean) => void;
+}) {
+  const time = calledAt
+    ? new Date(calledAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+    : "";
+  return (
+    <button
+      type="button"
+      className={cn(
+        "flex w-7 shrink-0 items-center justify-center border-l",
+        calledAt
+          ? "border-amber-200 bg-amber-100 text-amber-900 hover:bg-amber-200"
+          : "border-navy-100 text-graphite-500 hover:bg-mist hover:text-navy-900",
+      )}
+      disabled={disabled}
+      onClick={() => onCall(!calledAt)}
+      title={
+        calledAt
+          ? `Встреча вызвана в ${time}. Нажмите, чтобы снять вызов.`
+          : "Вызвать встречу на стол"
+      }
+      aria-label={calledAt ? `Снять вызов (встреча вызвана в ${time})` : "Вызвать встречу на стол"}
+    >
+      {calledAt ? (
+        <span className="text-[9px] font-semibold tabular-nums">{time}</span>
+      ) : (
+        <Megaphone size={12} aria-hidden="true" />
+      )}
+    </button>
   );
 }
 
