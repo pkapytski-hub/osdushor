@@ -469,6 +469,8 @@ export const api = {
       }) => mutate<{ item: { tournament: Record<string, unknown> } }>("/api/admin/events/tournaments", "POST", payload),
       updateTournament: (id: string, payload: Record<string, unknown>) =>
         mutate<{ item: unknown }>(`/api/admin/events/tournaments/${encodeURIComponent(id)}`, "PATCH", payload),
+      removeTournament: (id: string) =>
+        mutate<{ deleted: boolean }>(`/api/admin/events/tournaments/${encodeURIComponent(id)}`, "DELETE"),
       addEvent: (id: string, payload: Record<string, unknown>) =>
         mutate<{ id: string }>(`/api/admin/events/tournaments/${encodeURIComponent(id)}/events`, "POST", payload),
       schedule: (id: string, payload: { start: string; tables: number; minutes: number }) =>

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Trophy, X } from "lucide-react";
+import { Plus, Trash2, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
-import { AdminCard, AdminPageHeader } from "./admin-ui";
+import { AdminCard, AdminPageHeader, ConfirmDialog } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
 import { cn } from "@/lib/utils";
 import type { EventTournamentSummary } from "@/lib/types";
@@ -44,6 +44,8 @@ export default function EventTournamentsPage() {
   const list = useAsync((signal) => api.admin.events.tournaments(signal), []);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [toDelete, setToDelete] = useState<EventTournamentSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [form, setForm] = useState({
     title: "",
@@ -115,6 +117,21 @@ export default function EventTournamentsPage() {
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
+    try {
+      await api.admin.events.removeTournament(toDelete.id);
+      toast.success("Турнир удалён");
+      setToDelete(null);
+      list.reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось удалить турнир");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -368,10 +385,24 @@ export default function EventTournamentsPage() {
                       </span>
                       <span className="ml-2 text-xs text-graphite-500">{statusLabel(item)}</span>
                     </td>
-                    <td className="text-right">
-                      <Link to={`/admin/events/${item.id}`} className="btn btn-outline btn-sm">
-                        Открыть
-                      </Link>
+                    <td>
+                      <div className="flex justify-end gap-2">
+                        <Link to={`/admin/events/${item.id}`} className="btn btn-outline btn-sm">
+                          Открыть
+                        </Link>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="flex h-8 w-8 items-center justify-center text-graphite-500 hover:bg-accent-50 hover:text-accent-700 disabled:cursor-not-allowed disabled:text-graphite-300 disabled:hover:bg-transparent disabled:hover:text-graphite-300"
+                            onClick={() => setToDelete(item)}
+                            disabled={Boolean(item.is_finished)}
+                            aria-label={`Удалить турнир: ${item.title}`}
+                            title={item.is_finished ? "Сначала отмените итоги" : "Удалить"}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -380,6 +411,15 @@ export default function EventTournamentsPage() {
           </div>
         )}
       </AdminCard>
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title="Удалить турнир?"
+        text={`Турнир «${toDelete?.title ?? ""}» будет удалён вместе с разрядами, составом, встречами и местами. Восстановить его не получится.`}
+        busy={deleting}
+        onCancel={() => setToDelete(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }
