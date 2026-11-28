@@ -154,7 +154,7 @@ export function parseCookies(request: Request): Record<string, string> {
     if (index < 0) continue;
     const key = part.slice(0, index).trim();
     if (!key) continue;
-    result[key] = decodeURIComponent(part.slice(index + 1).trim());
+    result[key] = decodeSegment(part.slice(index + 1).trim());
   }
   return result;
 }
