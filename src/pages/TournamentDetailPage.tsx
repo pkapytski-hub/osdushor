@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronDown, Trophy } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { Breadcrumbs } from "@/components/site/PageHero";
@@ -302,6 +302,256 @@ function EventLive({ live }: { live: ReturnType<typeof eventLiveState> }) {
   );
 }
 
+/** Якорь карточки: «Ковалёв Пётр» → «uchastnik-kovalev-petr». */
+function anchorKey(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[^a-zа-я0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `uchastnik-${slug}`;
+}
+
+/** Для поиска: нижний регистр, ё как е, без лишних пробелов. */
+function searchText(value: string): string {
+  return value.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
+}
+
+function surnameOf(name: string): string {
+  return name.split(/\s+/)[0] ?? name;
+}
+
+interface ParticipantLiveMatch {
+  opponent: string;
+  score: string;
+  table: number | null;
+  time: string;
+  played: boolean;
+  called: boolean;
+}
+
+interface ParticipantLive {
+  key: string;
+  name: string;
+  events: Array<{ id: string; title: string; place: number | null; matches: ParticipantLiveMatch[] }>;
+}
+
+/** Собирает людей турнира в карточки: разряды, встречи, счёт, стол и время. */
+function participantsLive(events: PublicEventView[]): ParticipantLive[] {
+  const cards = new Map<string, { name: string; events: Map<string, ParticipantLive["events"][number]> }>();
+
+  const cardOf = (name: string) => {
+    const key = anchorKey(name);
+    let card = cards.get(key);
+    if (!card) {
+      card = { name, events: new Map() };
+      cards.set(key, card);
+    }
+    return card;
+  };
+  const bucketOf = (name: string, event: PublicEventView) => {
+    const card = cardOf(name);
+    let bucket = card.events.get(event.id);
+    if (!bucket) {
+      bucket = { id: event.id, title: event.title, place: null, matches: [] };
+      card.events.set(event.id, bucket);
+    }
+    return bucket;
+  };
+
+  for (const event of events) {
+    for (const entrant of event.entrants) cardOf(entrant.name);
+    for (const place of event.places) bucketOf(place.name, event).place = place.place;
+    for (const stage of event.stages) {
+      for (const group of stage.groups) {
+        for (const match of group.matches) {
+          const sides = [
+            [match.a_name, match.b_name],
+            [match.b_name, match.a_name],
+          ] as const;
+          for (const [self, opponent] of sides) {
+            if (!self) continue;
+            bucketOf(self, event).matches.push({
+              opponent,
+              score: eventScore(match),
+              table: match.table_no,
+              time: matchTime(match.scheduled_at),
+              played: match.sets_a !== null || Boolean(match.walkover_side),
+              called: Boolean(match.called_at),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return [...cards.values()]
+    .map((card) => ({
+      key: anchorKey(card.name),
+      name: card.name,
+      events: [...card.events.values()].map((bucket) => ({
+        ...bucket,
+        // Сначала то, что ещё предстоит: родитель ищет ближайшую встречу.
+        matches: bucket.matches.sort(
+          (a, b) => Number(a.played) - Number(b.played) || a.time.localeCompare(b.time),
+        ),
+      })),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+}
+
+/** Поиск по фамилии и карточка участника со ссылкой-якорем для родительского чата. */
+function ParticipantSearch({ events }: { events: PublicEventView[] }) {
+  const cards = useMemo(() => participantsLive(events), [events]);
+  const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState<string | null>(null);
+  const location = useLocation();
+  const hashHandled = useRef(false);
+
+  // Пришли по ссылке из чата: открываем карточку сразу, без поиска.
+  useEffect(() => {
+    if (hashHandled.current) return;
+    const hash = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+    const card = hash ? cards.find((item) => item.key === hash) : undefined;
+    if (!card) return;
+    hashHandled.current = true;
+    setQuery(surnameOf(card.name));
+    window.setTimeout(() => document.getElementById(card.key)?.scrollIntoView({ block: "start" }), 150);
+  }, [cards]);
+
+  const words = searchText(query).split(" ").filter(Boolean);
+  const found = query.trim().length < 2 ? [] : cards.filter((card) => {
+    const text = searchText(card.name);
+    return words.every((word) => text.includes(word));
+  });
+
+  const copyLink = async (key: string) => {
+    const url = `${window.location.origin}${location.pathname}#${key}`;
+    let done = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      done = true;
+    } catch {
+      // Браузер может запретить буфер обмена: тогда копируем старым способом.
+      const field = document.createElement("textarea");
+      field.value = url;
+      field.setAttribute("readonly", "");
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      done = document.execCommand("copy");
+      field.remove();
+    }
+    if (!done) {
+      setCopyFailed(key);
+      return;
+    }
+    setCopyFailed(null);
+    setCopied(key);
+    window.setTimeout(() => setCopied((value) => (value === key ? null : value)), 2000);
+  };
+
+  return (
+    <div className="border border-navy-100 bg-white">
+      <div className="space-y-2 border-b border-navy-100 bg-mist px-4 py-3">
+        <label
+          htmlFor="participant-search"
+          className="block text-[11px] uppercase tracking-[0.12em] text-graphite-500"
+        >
+          Найти участника
+        </label>
+        <input
+          id="participant-search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Фамилия, например Ковалёв"
+          autoComplete="off"
+          className="w-full border border-navy-200 bg-white px-3 py-2 text-sm text-navy-900 outline-none focus:border-accent-600"
+        />
+        <p className="text-xs text-graphite-500">
+          {query.trim().length < 2
+            ? "Введите хотя бы две буквы фамилии."
+            : found.length === 0
+              ? "Никого не нашли. Проверьте написание фамилии."
+              : `Подходящих участников: ${found.length}.`}
+        </p>
+      </div>
+
+      {found.length > 0 && (
+        <div className="space-y-3 px-4 py-3">
+          {found.map((card) => (
+            <article key={card.key} id={card.key} className="scroll-mt-24 border border-navy-100">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-navy-100 bg-mist/60 px-3 py-2">
+                <h3 className="text-lg text-navy-900">{card.name}</h3>
+                <div className="flex items-center gap-3">
+                  <a
+                    href={`#${card.key}`}
+                    className="text-xs text-graphite-500 underline decoration-navy-200 underline-offset-2 hover:text-navy-900"
+                  >
+                    ссылка на карточку
+                  </a>
+                  <button type="button" onClick={() => copyLink(card.key)} className="btn btn-outline btn-sm">
+                    {copied === card.key ? "Скопировано" : "Скопировать"}
+                  </button>
+                </div>
+              </div>
+              {copyFailed === card.key && (
+                <p className="border-b border-navy-100 bg-accent-50 px-3 py-2 text-xs text-graphite-700">
+                  Скопировать не получилось. Вот ссылка:{" "}
+                  <a href={`#${card.key}`} className="break-all underline underline-offset-2">
+                    {`${window.location.origin}${location.pathname}#${card.key}`}
+                  </a>
+                </p>
+              )}
+              <div className="divide-y divide-navy-100">
+                {card.events.map((event) => (
+                  <div key={event.id} className="space-y-2 px-3 py-2.5">
+                    <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                      <span className="font-medium text-navy-900">{event.title}</span>
+                      {event.place !== null && (
+                        <span className="text-graphite-500">{event.place} место</span>
+                      )}
+                    </p>
+                    {event.matches.length === 0 ? (
+                      <p className="text-xs text-graphite-500">Встречи ещё не назначены.</p>
+                    ) : (
+                      <ul className="space-y-1 text-sm">
+                        {event.matches.map((match, index) => (
+                          <li
+                            key={`${match.opponent}-${index}`}
+                            className={cn(
+                              "flex flex-wrap items-baseline gap-x-3",
+                              match.called ? "text-navy-900" : "text-graphite-700",
+                            )}
+                          >
+                            <span className="w-12 shrink-0 text-xs tabular-nums text-graphite-500">
+                              {match.time || "—"}
+                            </span>
+                            <span className="w-20 shrink-0 text-xs text-graphite-500">
+                              {match.table ? `Стол ${match.table}` : match.called ? "Вызвана" : "стол —"}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate">
+                              {match.opponent || "соперник не определён"}
+                            </span>
+                            <span className="font-display tabular-nums text-navy-900">{match.score}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function formatLabel(format: string): string {
   return format === "groups_playoff" ? "Группы + плей-офф" : format === "olympic" ? "Олимпийская система" : "Круговой турнир";
 }
@@ -425,6 +675,8 @@ export default function TournamentDetailPage() {
       <section className="section bg-white">
         <div className="container-site space-y-10">
           {t.notes && <p className="max-w-3xl border-l-2 border-accent-600 pl-4 text-sm leading-relaxed text-graphite-600">{t.notes}</p>}
+
+          {eventItems.length > 0 && <ParticipantSearch events={eventItems} />}
 
           {eventItems.length > 0 && !t.is_finished && (
             <p className="flex items-center gap-2 text-xs text-graphite-500">
