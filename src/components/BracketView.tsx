@@ -124,6 +124,30 @@ function MatchCard({
   );
 }
 
+/** Пустая карточка будущей встречи: соперники ещё не определились. */
+function plannedMatch(round: TournamentPlayoffRound, slot: number): TournamentMatch {
+  return {
+    id: `planned-${round.place_from ?? 0}-${round.round}-${slot}`,
+    stage: "playoff",
+    group_no: null,
+    round: round.round,
+    slot,
+    place_from: round.place_from,
+    place_to: round.place_to,
+    player_a: "",
+    player_b: "",
+    player_a_name: "",
+    player_b_name: "",
+    score_a: null,
+    score_b: null,
+    tech_loss_a: false,
+    tech_loss_b: false,
+    winner_id: null,
+    delta_a: null,
+    delta_b: null,
+  };
+}
+
 function BlockBracket({
   block,
   places,
@@ -133,7 +157,7 @@ function BlockBracket({
   places?: Map<string, number>;
   lastMatch?: Map<string, string>;
 }) {
-  const firstRoundMatches = block[0]?.matches.length ?? 0;
+  const firstRoundMatches = block[0]?.planned ?? block[0]?.matches.length ?? 0;
   const rowsCount = Math.max(firstRoundMatches, 1) * 4;
   const allMatches = block.flatMap((round) => round.matches);
   const played = allMatches.filter((match) => match.score_a !== null && match.score_b !== null).length;
@@ -143,8 +167,14 @@ function BlockBracket({
   const blockTo = block.every((round) => round.place_to !== null)
     ? Math.max(...block.map((round) => Number(round.place_to)))
     : null;
+  const plannedAll = block.reduce(
+    (sum, round) => sum + Math.max(round.planned ?? round.matches.length, round.matches.length),
+    0,
+  );
   const planned =
-    blockFrom !== null && blockTo !== null ? Math.max(allMatches.length, blockTo - blockFrom) : allMatches.length;
+    blockFrom !== null && blockTo !== null
+      ? Math.max(allMatches.length, plannedAll, blockTo - blockFrom)
+      : Math.max(allMatches.length, plannedAll);
 
   return (
     <div className="border border-navy-100 bg-white">
@@ -173,22 +203,26 @@ function BlockBracket({
               {round.label}
             </div>
           ))}
-          {block.flatMap((round, roundIndex) =>
-            round.matches.map((match, matchIndex) => {
+          {block.flatMap((round, roundIndex) => {
+            const total = Math.max(round.planned ?? round.matches.length, round.matches.length);
+            const bySlot = new Map(round.matches.map((match) => [match.slot ?? 0, match]));
+            return Array.from({ length: total }, (_, matchIndex) => {
+              const match = bySlot.get(matchIndex + 1) ?? round.matches[matchIndex];
+              const shown = match ?? plannedMatch(round, matchIndex + 1);
               // Каждая пара стоит напротив своей пары в предыдущем круге:
               // встреча круга r сдвигается на 2^(r+1) дорожек и занимает три.
               const start = 2 ** (roundIndex + 2) * matchIndex + 2 ** (roundIndex + 1) - 1;
               return (
                 <MatchCard
-                  key={match.id}
-                  match={match}
+                  key={shown.id}
+                  match={shown}
                   places={places}
                   lastMatch={lastMatch}
                   style={{ gridColumn: roundIndex + 1, gridRow: `${start + 1} / span 3` }}
                 />
               );
-            }),
-          )}
+            });
+          })}
         </div>
       </div>
     </div>

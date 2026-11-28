@@ -214,38 +214,30 @@ async function tournamentView(env: Env, data: FullTournament) {
   // Номера встреч идут по книге школы: 1, 2, 3 … в порядке игры.
   const numberById = new Map((bracketPlan?.matches ?? []).map((match) => [match.id ?? "", match.number]));
   const playoff =
-    tournament.format === "olympic"
-      ? [...new Set(playoffMatches.map((match) => `${match.place_from ?? 1}:${match.round}`))]
-          .map((key) => {
-            const [placeFrom, round] = key.split(":").map(Number);
-            const list = playoffMatches.filter(
-              (match) => (match.place_from ?? 1) === placeFrom && match.round === round,
-            );
-            // Размер круга берём из плана: по уже заведённым встречам четверть
-            // финала называлась бы «1/2 финала», пока пары не определены.
-            const meta = bracketPlan?.rounds.get(`${placeFrom}:${round}`);
-            const placeTo = meta?.place_to ?? Math.max(...list.map((match) => match.place_to ?? placeFrom + 1));
+    tournament.format === "olympic" && bracketPlan
+      ? [...bracketPlan.rounds.values()]
+          .sort((a, b) => a.order - b.order)
+          .map((meta) => {
+            // Круги берём из полного плана, а встречи — из базы: будущие круги
+            // видны сразу, а не только после появления первой пары.
+            const list = playoffMatches
+              .filter((match) => (match.place_from ?? 1) === meta.place_from && match.round === meta.round)
+              .sort(
+                (a, b) =>
+                  (numberById.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+                    (numberById.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.slot - b.slot,
+              );
             return {
-              place_from: placeFrom,
-              place_to: placeTo,
-              round,
-              list,
-              planned: meta?.matches ?? list.length,
-              // Порядок игры: утешительные круги идут раньше следующего круга
-              // основной сетки, поэтому блоки сортируются не по местам.
-              order: meta?.order ?? Number.MAX_SAFE_INTEGER,
+              round: meta.round,
+              place_from: meta.place_from,
+              place_to: meta.place_to,
+              label: bracketRoundLabel(meta.place_from, meta.place_to, meta.matches),
+              matches: list.map((match) => ({ ...match, number: numberById.get(match.id) ?? null })),
+              planned: meta.matches,
+              best_of: tournament.best_of,
+              sets_to_win: setsToWin(tournament.best_of),
             };
           })
-          .sort((a, b) => a.order - b.order)
-          .map((block) => ({
-            round: block.round,
-            place_from: block.place_from,
-            place_to: block.place_to,
-            label: bracketRoundLabel(block.place_from, block.place_to, block.planned),
-            matches: block.list.map((match) => ({ ...match, number: numberById.get(match.id) ?? null })),
-            best_of: tournament.best_of,
-            sets_to_win: setsToWin(tournament.best_of),
-          }))
       : (() => {
           const maxRound = playoffMatches.length ? Math.max(...playoffMatches.map((match) => match.round)) : 0;
           return [...new Set(playoffMatches.map((match) => match.round))]
@@ -1362,7 +1354,11 @@ async function constructorTournamentView(env: Env, id: string, row: Record<strin
                 place_from: round.place_from,
                 place_to: round.place_to,
                 label: round.label,
-                matches: round.matches.map((match) => stageMatchView(draft, "bracket", match)),
+                matches: round.matches.map((match) => ({
+                  ...stageMatchView(draft, "bracket", match),
+                  number: match.number ?? null,
+                })),
+                planned: round.planned,
                 best_of: bestOf,
                 sets_to_win: win,
               }))

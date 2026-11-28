@@ -11,6 +11,7 @@ import { test } from "node:test";
 import {
   bracketMatchPlan,
   bracketPlaces,
+  bracketScheme,
   groupMatchPlan,
   placesComplete,
   blockGroups,
@@ -28,6 +29,7 @@ import {
   type MatchInput,
   type ParticipantInput,
 } from "../worker/lib/tournament.ts";
+import { bracketRounds, createDraft } from "../worker/lib/stages.ts";
 
 function entrant(id: string, rating: number): DrawEntrant {
   return { id, name: id, rating };
@@ -184,6 +186,89 @@ test("посев по рейтингу при неровном делении: �
 
   assert.equal(groups.size, 10, "каждый участник получает группу");
   assert.deepEqual(sizes, [4, 3, 3]);
+});
+
+test("полная схема сетки на 16: все круги, а не только первый", () => {
+  const entries = Array.from({ length: 16 }, (_, index) => drawn(`p${index + 1}`, 1600 - index * 100, index + 1));
+
+  const scheme = bracketScheme(entries, []);
+
+  // Блоки: основная сетка 1–16, затем 9–16, 5–8, 13–16, 1–8 и остальные.
+  // Всего в сетке на 16 мест 15 встреч и 15 кругов по блокам.
+  assert.equal(scheme.rounds.length, 15);
+  const main = scheme.rounds
+    .filter((round) => round.place_from === 1)
+    .sort((a, b) => a.round - b.round);
+  assert.deepEqual(
+    main.map((round) => [round.round, round.place_to, round.matches, round.label]),
+    [
+      [1, 16, 8, "1/8 финала"],
+      [2, 8, 4, "1/4 финала"],
+      [3, 4, 2, "1/2 финала"],
+      [4, 2, 1, "Финал"],
+    ],
+  );
+  // Пока встреч нет, номеров тоже нет: пары появятся после первых результатов.
+  assert.equal(scheme.numbers.size, 0);
+
+  // Первая встреча получает номер 1 — по нему список идёт в порядке игры.
+  const opening = bracketMatchPlan(entries, [])[0];
+  const withResult = bracketScheme(entries, [
+    {
+      id: "m1",
+      group_no: opening.group_no,
+      round: opening.round,
+      slot: opening.slot,
+      place_from: opening.place_from,
+      place_to: opening.place_to,
+      a: opening.a,
+      b: opening.b,
+      sets_a: 3,
+      sets_b: 0,
+    },
+  ]);
+  assert.equal(withResult.numbers.get("m1"), opening.number);
+  assert.equal(opening.number, 1);
+});
+
+test("сетка конструктора: все круги и порядок встреч по номеру", () => {
+  const participants = Array.from({ length: 16 }, (_, index) => ({
+    athlete_id: `p${index + 1}`,
+    full_name: `p${index + 1}`,
+    rating: 1600 - index * 100,
+  }));
+  const draft = createDraft("bracket", participants);
+  const rounds = bracketRounds(draft.stages[0], 1);
+
+  // Схема отдаёт все 15 кругов блоков, а не только те, где уже есть встречи.
+  assert.equal(rounds.length, 15);
+  // Круги идут в порядке игры: первый круг основной сетки — раньше утешительных.
+  const orders = rounds.map((round) => round.order);
+  assert.deepEqual([...orders].sort((a, b) => a - b), orders);
+  assert.equal(rounds[0].key, "1:1");
+
+  const main = rounds
+    .filter((round) => round.place_from === 1)
+    .sort((a, b) => a.round - b.round);
+  assert.deepEqual(
+    main.map((round) => [round.round, round.planned, round.label]),
+    [
+      [1, 8, "1/8 финала"],
+      [2, 4, "1/4 финала"],
+      [3, 2, "1/2 финала"],
+      [4, 1, "Финал"],
+    ],
+  );
+
+  // Заведены пока только встречи первого круга: 8 пар на 16 человек.
+  // Номера идут подряд в порядке игры, а будущие круги остаются пустыми.
+  assert.equal(rounds[0].matches.length, 8);
+  assert.deepEqual(
+    rounds[0].matches.map((match) => match.number),
+    [1, 2, 3, 4, 5, 6, 7, 8],
+  );
+  assert.ok(rounds.slice(1).every((round) => round.matches.length === 0));
+  assert.ok(rounds.slice(1).every((round) => round.planned > 0));
 });
 
 test("группа с нечётным составом: каждый играет с каждым ровно раз", () => {

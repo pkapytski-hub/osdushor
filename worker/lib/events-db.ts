@@ -5,6 +5,7 @@ import { uuid } from "./http";
 import {
   bracketMatchPlan,
   bracketPlaces,
+  bracketScheme,
   gameSets,
   groupMatchPlan,
   groupStandings,
@@ -16,6 +17,7 @@ import {
   blockGroups,
   snakeGroups,
   sequentialGroups,
+  type BracketSchemeRound,
   type DrawEntrant,
   type DrawnEntrant,
   type ExistingBracketMatch,
@@ -1053,6 +1055,8 @@ export interface BoardMatch extends MatchRow {
   a_seed: number | null;
   b_seed: number | null;
   round_title: string;
+  /** Номер встречи в порядке игры; у групп и старых сеток null. */
+  number: number | null;
 }
 
 export interface BoardGroup {
@@ -1072,6 +1076,8 @@ export interface BoardGroup {
     place: number;
   }>;
   matches: BoardMatch[];
+  /** Полная схема сетки: все круги, даже где пары ещё не известны. */
+  rounds?: BracketSchemeRound[];
 }
 
 export interface BoardStage {
@@ -1098,6 +1104,36 @@ export async function loadBoard(env: Env, event: EventRow): Promise<{ stages: Bo
     const groups: BoardGroup[] = [];
     for (const no of numbers) {
       const groupMatches = matches.filter((match) => (match.group_no ?? 1) === no);
+      const scheme =
+        stage.kind === "bracket"
+          ? bracketScheme(
+              entries.filter((entry) => (entry.group_no ?? 1) === no),
+              groupMatches.map((match) => ({
+                id: match.id,
+                group_no: match.group_no,
+                round: match.round,
+                slot: match.slot,
+                place_from: match.place_from,
+                place_to: match.place_to,
+                a: match.entrant_a,
+                b: match.entrant_b,
+                sets_a: match.sets_a,
+                sets_b: match.sets_b,
+              })),
+              legacySeats(stage.params),
+            )
+          : null;
+      // Порядок игры берём из номера встречи, а не из round: у олимпийской
+      // системы в одном круге несколько блоков мест, и round их путает.
+      const orderedMatches = scheme
+        ? [...groupMatches].sort(
+            (a, b) =>
+              (scheme.numbers.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+                (scheme.numbers.get(b.id) ?? Number.MAX_SAFE_INTEGER) ||
+              a.round - b.round ||
+              a.slot - b.slot,
+          )
+        : groupMatches;
       const rows = stage.kind === "groups" ? groupStandings(
         entries,
         matches.map((match) => ({
@@ -1126,15 +1162,17 @@ export async function loadBoard(env: Env, event: EventRow): Promise<{ stages: Bo
           diff: row.diff,
           place: row.place,
         })),
-        matches: groupMatches.map((match) => ({
+        matches: orderedMatches.map((match) => ({
           ...match,
           a_name: match.entrant_a ? names.get(match.entrant_a) ?? "—" : "—",
           b_name: match.entrant_b ? names.get(match.entrant_b) ?? "—" : "—",
           a_seed: match.entrant_a ? seeds.get(match.entrant_a) ?? null : null,
           b_seed: match.entrant_b ? seeds.get(match.entrant_b) ?? null : null,
+          number: scheme?.numbers.get(match.id) ?? null,
           round_title:
             stage.kind === "bracket" ? roundLabel(match) : `${match.round}-й круг`,
         })),
+        rounds: scheme?.rounds,
       });
     }
     result.push({

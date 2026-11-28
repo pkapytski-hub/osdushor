@@ -182,17 +182,39 @@ function MatchRow({
  * отдельный блок плей-офф, поэтому схему рисуем для каждой группы отдельно.
  */
 function bracketRounds(group: EventBoardGroup, bestOf: number): TournamentPlayoffRound[] {
-  const byRound = new Map<number, EventMatch[]>();
+  // Сервер отдаёт полную схему: все блоки и круги, даже без известных пар.
+  if (group.rounds?.length) {
+    return [...group.rounds]
+      .sort((a, b) => a.place_from - b.place_from || a.round - b.round)
+      .map((meta) => ({
+        round: meta.round,
+        place_from: meta.place_from,
+        place_to: meta.place_to,
+        label: meta.label,
+        planned: meta.matches,
+        matches: group.matches
+          .filter((match) => (match.place_from ?? 1) === meta.place_from && match.round === meta.round)
+          .sort((a, b) => a.slot - b.slot)
+          .map(bracketMatch),
+        best_of: bestOf,
+        sets_to_win: setsToWin(bestOf),
+      }));
+  }
+  // В олимпийской системе у одного номера круга несколько блоков мест:
+  // группируем по паре «блок + круг», иначе схема склеивается в один круг.
+  const keyOf = (match: EventMatch): string => `${match.place_from ?? 1}:${match.round}`;
+  const byRound = new Map<string, EventMatch[]>();
   for (const match of group.matches) {
-    const list = byRound.get(match.round) ?? [];
+    const key = keyOf(match);
+    const list = byRound.get(key) ?? [];
     list.push(match);
-    byRound.set(match.round, list);
+    byRound.set(key, list);
   }
   return [...byRound.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([round, matches]) => {
+    .map(([, matches]) => {
       const ordered = [...matches].sort((a, b) => a.slot - b.slot);
       const first = ordered[0];
+      const round = first?.round ?? 1;
       return {
         round,
         place_from: first?.place_from ?? null,
@@ -202,7 +224,8 @@ function bracketRounds(group: EventBoardGroup, bestOf: number): TournamentPlayof
         best_of: bestOf,
         sets_to_win: setsToWin(bestOf),
       };
-    });
+    })
+    .sort((a, b) => (a.place_from ?? 0) - (b.place_from ?? 0) || a.round - b.round);
 }
 
 /** Встреча админки в виде, который понимает схема сетки. */
@@ -250,11 +273,21 @@ function GroupCard({
   onSaved: () => void;
 }) {
   const hasTable = kind === "groups" && group.standings.length > 0;
+  // Ввод счёта идёт в порядке игры; если номера ещё нет — по кругам и слотам.
+  const matches =
+    kind === "bracket"
+      ? [...group.matches].sort(
+          (a, b) =>
+            (a.number ?? Number.MAX_SAFE_INTEGER) - (b.number ?? Number.MAX_SAFE_INTEGER) ||
+            a.round - b.round ||
+            a.slot - b.slot,
+        )
+      : group.matches;
   return (
     <div className="border border-navy-100 bg-white">
       <div className="flex items-center justify-between border-b border-navy-100 bg-mist px-3 py-2">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-700">{group.title}</h4>
-        <span className="text-[11px] text-graphite-500">{group.matches.length} встреч</span>
+        <span className="text-[11px] text-graphite-500">{matches.length} встреч</span>
       </div>
       {/* Таблица и ввод счёта рядом: судья видит места и сразу вписывает результат. */}
       <div className={cn("grid", hasTable && TABLE_WIDTH_CLASS)}>
@@ -293,12 +326,12 @@ function GroupCard({
           </div>
         )}
         <div>
-          {kind === "bracket" && group.matches.length > 0 && (
+          {kind === "bracket" && matches.length > 0 && (
             <div className="border-b border-navy-100 bg-mist/60 px-3 py-1 text-[11px] uppercase tracking-wider text-graphite-500">
               Плей-офф
             </div>
           )}
-          {group.matches.map((match) => (
+          {matches.map((match) => (
             <MatchRow
               key={match.id}
               match={match}
@@ -307,7 +340,7 @@ function GroupCard({
               onSaved={onSaved}
             />
           ))}
-          {group.matches.length === 0 && (
+          {matches.length === 0 && (
             <p className="px-3 py-4 text-xs text-graphite-500">Соперники ещё не определены.</p>
           )}
         </div>
@@ -936,7 +969,8 @@ function EventResults({
                   сыграно {stage.played_count} из {stage.match_count}
                 </span>
               </div>
-              {stage.kind === "bracket" && stage.groups.some((group) => group.matches.length > 0) && (
+              {stage.kind === "bracket" &&
+                stage.groups.some((group) => group.matches.length > 0 || (group.rounds?.length ?? 0) > 0) && (
                 <>
                   <div className="space-y-3">
                     {stage.groups.map((group) => {

@@ -440,6 +440,8 @@ export interface TournamentPlayoffRound {
   /** Подпись круга: «1/2 финала», «1/2 финала (9–16)», «5–6». */
   label: string;
   matches: TournamentMatch[];
+  /** Сколько встреч должно быть в круге: остальные рисуются пустыми. */
+  planned?: number;
   best_of: number;
   sets_to_win: number;
 }
@@ -691,6 +693,8 @@ export interface EventMatch {
   sets_a: number | null;
   sets_b: number | null;
   games: Array<{ a: number; b: number }>;
+  /** Номер встречи в порядке игры; у групп и старых сеток null. */
+  number?: number | null;
   /** Кто не явился: «a» или «b»; null — встреча сыграна. */
   walkover_side: string | null;
   winner_id: string | null;
@@ -726,6 +730,15 @@ export interface EventBoardGroup {
   title: string;
   standings: EventStandingRow[];
   matches: EventMatch[];
+  /** Полная схема сетки: все блоки и круги, даже где пары ещё не известны. */
+  rounds?: Array<{
+    place_from: number;
+    place_to: number;
+    round: number;
+    matches: number;
+    order: number;
+    label: string;
+  }>;
 }
 
 /** Этап разряда: групповой круг или сетка. */

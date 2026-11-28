@@ -1577,10 +1577,27 @@ function BracketStage({
                       {round.label}
                     </div>
                     <div className="space-y-2 p-2">
-                      {round.matches.map((match) => (
+                      {Array.from({ length: Math.max(round.planned, round.matches.length) }, (_, index) => {
+                        const match = round.matches[index];
+                        if (!match) {
+                          return (
+                            <div key={`planned-${index}`} className="border border-dashed border-navy-100 bg-white p-2">
+                              <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.12em] text-graphite-400">
+                                <span>Встреча {round.order + index}</span>
+                                <span>
+                                  {round.place_from}–{round.place_to}
+                                </span>
+                              </div>
+                              <p className="mt-1.5 text-[12px] text-graphite-500">
+                                Соперники определятся после предыдущих встреч.
+                              </p>
+                            </div>
+                          );
+                        }
+                        return (
                         <div key={match.id} className="border border-navy-100 bg-white p-2">
                           <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.12em] text-graphite-400">
-                            <span>Встреча {match.slot}</span>
+                            <span>Встреча {match.number ?? round.order + index}</span>
                             <span>
                               {match.place_from}–{match.place_to}
                             </span>
@@ -1613,7 +1630,8 @@ function BracketStage({
                             />
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 ))}

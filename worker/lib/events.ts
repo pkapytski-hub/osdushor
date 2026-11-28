@@ -158,6 +158,8 @@ export interface PlannedMatch {
   place_to: number | null;
   a: string;
   b: string;
+  /** Номер встречи в порядке игры; у групп не нужен. */
+  number?: number;
 }
 
 export function groupMatchPlan(entries: DrawnEntrant[]): PlannedMatch[] {
@@ -254,7 +256,84 @@ export function bracketMatchPlan(
         place_to: match.place_to,
         a: match.player_a,
         b: match.player_b,
+        number: match.number,
       });
+    }
+  }
+  return result;
+}
+
+/** Круг полной схемы сетки: даже если пары ещё не определены. */
+export interface BracketSchemeRound {
+  bracket_no: number;
+  place_from: number;
+  place_to: number;
+  round: number;
+  matches: number;
+  order: number;
+  label: string;
+}
+
+export interface BracketScheme {
+  rounds: BracketSchemeRound[];
+  /** Номера уже заведённых встреч: по ним список идёт в порядке игры. */
+  numbers: Map<string, number>;
+}
+
+/**
+ * Полная схема сетки: все блоки мест и все круги, включая те, где участники
+ * ещё не определились. Без этого на экране был виден только первый круг.
+ */
+export function bracketScheme(
+  entries: DrawnEntrant[],
+  existing: ExistingBracketMatch[],
+  legacySeats = false,
+): BracketScheme {
+  const result: BracketScheme = { rounds: [], numbers: new Map() };
+  const brackets = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
+  for (const bracketNo of brackets) {
+    const list = entries
+      .filter((entry) => (entry.group_no ?? 1) === bracketNo)
+      .sort((a, b) => a.seed - b.seed);
+    if (list.length < 2) continue;
+    const participants: ParticipantInput[] = list.map((entry, index) => ({
+      athlete_id: entry.id,
+      full_name: entry.name,
+      birth_year: entry.birth_year ?? null,
+      league: null,
+      group_no: bracketNo,
+      seed: index + 1,
+      rating_before: entry.rating,
+    }));
+    const stored = existing
+      .filter((match) => (match.group_no ?? 1) === bracketNo)
+      .map((match) => ({
+        id: match.id,
+        stage: "playoff" as const,
+        group_no: bracketNo,
+        round: match.round,
+        slot: match.slot,
+        place_from: match.place_from,
+        place_to: match.place_to,
+        player_a: match.a ?? "",
+        player_b: match.b ?? "",
+        score_a: match.sets_a,
+        score_b: match.sets_b,
+      }));
+    const plan = planBracket(participants, stored, legacySeats ? bracketOrder : bracketSeatOrder);
+    for (const round of plan.rounds.values()) {
+      result.rounds.push({
+        bracket_no: bracketNo,
+        place_from: round.place_from,
+        place_to: round.place_to,
+        round: round.round,
+        matches: round.matches,
+        order: round.order,
+        label: roundLabel({ place_from: round.place_from, place_to: round.place_to }),
+      });
+    }
+    for (const match of plan.matches) {
+      if (match.id) result.numbers.set(match.id, match.number);
     }
   }
   return result;

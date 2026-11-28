@@ -1036,7 +1036,9 @@ export default function TournamentEditorPage() {
             </section>
           )}
 
-          {data.playoff.map((round) => (
+          {data.playoff
+            .filter((round) => round.matches.length > 0)
+            .map((round) => (
             <Fragment key={`${round.place_from ?? 0}:${round.round}`}>
               <section className="border border-navy-100 bg-white p-5 sm:p-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">

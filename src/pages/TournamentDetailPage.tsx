@@ -366,7 +366,9 @@ export default function TournamentDetailPage() {
                         <GroupMatchesList matches={group.matches} />
                       ) : (
                         <div className="space-y-5">
-                          {group.rounds.map((round) => (
+                          {group.rounds
+                            .filter((round) => round.matches.length > 0)
+                            .map((round) => (
                             <div key={`${round.place_from ?? 0}:${round.round}`} className="space-y-2">
                               <h4 className="font-display text-[12px] uppercase tracking-[0.16em] text-graphite-500">
                                 {round.label}
@@ -454,7 +456,9 @@ export default function TournamentDetailPage() {
               <BracketView rounds={item.playoff} places={placeByAthlete} />
               <ResultsToggle title="Результаты встреч списком">
                 <div className="space-y-5">
-                  {item.playoff.map((round) => (
+                  {item.playoff
+                    .filter((round) => round.matches.length > 0)
+                    .map((round) => (
                     <div key={`${round.place_from ?? 0}:${round.round}`} className="space-y-2">
                       <h3 className="font-display text-[12px] uppercase tracking-[0.16em] text-graphite-500">{round.label}</h3>
                       <MatchesTable matches={round.matches} />

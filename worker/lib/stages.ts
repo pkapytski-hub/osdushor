@@ -64,6 +64,8 @@ export interface StageMatch {
   player_b: string;
   score_a: number | null;
   score_b: number | null;
+  /** Номер встречи в порядке игры: 1, 2, 3 … Есть только у схемы сетки. */
+  number?: number | null;
   /** Когда встречу вызвали на стол; null — вызова нет. */
   called_at: string | null;
 }
@@ -122,6 +124,10 @@ export interface BracketRoundView {
   place_to: number;
   label: string;
   matches: StageMatch[];
+  /** Сколько встреч должно быть в круге: остальные рисуются пустыми. */
+  planned: number;
+  /** Номер первой встречи круга: по нему круги идут в порядке игры. */
+  order: number;
 }
 
 function orderByRating(participants: DraftParticipant[]): DraftParticipant[] {
@@ -728,27 +734,54 @@ export function computePlaces(draft: CompetitionDraft): CompetitionPlace[] {
     );
 }
 
-/** Круги одного финала для показа сетки: подпись, диапазон мест и встречи. */
+/**
+ * Круги одного финала для показа сетки. Полную схему даёт planBracket:
+ * круги берутся из плана, а не из уже заведённых встреч, поэтому видны и
+ * будущие встречи, где соперники ещё не определились. Порядок кругов —
+ * по времени игры (order), а не по номеру круга: у олимпийской системы
+ * утешительные блоки играются между кругами основной сетки.
+ */
 export function bracketRounds(stage: Stage, bracketNo: number): BracketRoundView[] {
-  const list = stage.matches.filter((match) => match.group_no === bracketNo);
-  const keys = [...new Set(list.map((match) => `${match.place_from ?? 1}:${match.round}`))];
-  return keys
-    .map((key) => {
-      const [placeFrom, round] = key.split(":").map(Number);
-      const matches = list.filter(
-        (match) => (match.place_from ?? 1) === placeFrom && match.round === round,
-      );
-      const placeTo = Math.max(...matches.map((match) => match.place_to ?? placeFrom + 1));
+  const entries = stage.entries.filter((entry) => entry.group_no === bracketNo);
+  if (entries.length < 2) return [];
+  // Места в базе хранятся со смещением финала: у финала Б это N+1…M.
+  // planBracket считает места внутри своего финала, поэтому смещение снимаем.
+  const offset = bracketOffsets(stage.entries, Boolean(stage.recipe.splitByGender)).get(bracketNo) ?? 0;
+  const list = [...entries].sort((a, b) => a.seed - b.seed);
+  const stored = stage.matches.filter((match) => match.group_no === bracketNo);
+  const plan = planBracket(
+    list.map((entry, index) => toParticipant(entry, bracketNo, index + 1)),
+    stored.map((match) => ({
+      ...toMatchInput(match, "bracket"),
+      place_from: (match.place_from ?? 1) - offset,
+      place_to: (match.place_to ?? 1) - offset,
+    })),
+  );
+  const numbers = new Map<string, number>();
+  for (const match of plan.matches) {
+    if (match.id) numbers.set(match.id, match.number);
+  }
+  return [...plan.rounds.values()]
+    .sort((a, b) => a.order - b.order)
+    .map((round) => {
+      const matches = stored
+        .filter(
+          (match) =>
+            (match.place_from ?? 1) - offset === round.place_from && match.round === round.round,
+        )
+        .sort((a, b) => a.slot - b.slot)
+        .map((match) => ({ ...match, number: numbers.get(match.id) ?? null }));
       return {
-        key,
-        round,
-        place_from: placeFrom,
-        place_to: placeTo,
-        label: bracketRoundLabel(placeFrom, placeTo, matches.length),
+        key: `${round.place_from}:${round.round}`,
+        round: round.round,
+        place_from: round.place_from + offset,
+        place_to: round.place_to + offset,
+        label: bracketRoundLabel(round.place_from + offset, round.place_to + offset, round.matches),
         matches,
+        planned: round.matches,
+        order: round.order,
       };
-    })
-    .sort((a, b) => a.round - b.round || a.place_from - b.place_from);
+    });
 }
 
 /** Соревнование доиграно: есть все этапы схемы и все встречи заполнены. */
