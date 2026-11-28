@@ -395,9 +395,8 @@ export default function EventTournamentsPage() {
                             type="button"
                             className="flex h-8 w-8 items-center justify-center text-graphite-500 hover:bg-accent-50 hover:text-accent-700 disabled:cursor-not-allowed disabled:text-graphite-300 disabled:hover:bg-transparent disabled:hover:text-graphite-300"
                             onClick={() => setToDelete(item)}
-                            disabled={Boolean(item.is_finished)}
                             aria-label={`Удалить турнир: ${item.title}`}
-                            title={item.is_finished ? "Сначала отмените итоги" : "Удалить"}
+                            title="Удалить"
                           >
                             <Trash2 size={16} aria-hidden="true" />
                           </button>
@@ -415,7 +414,9 @@ export default function EventTournamentsPage() {
       <ConfirmDialog
         open={Boolean(toDelete)}
         title="Удалить турнир?"
-        text={`Турнир «${toDelete?.title ?? ""}» будет удалён вместе с разрядами, составом, встречами и местами. Восстановить его не получится.`}
+        text={`Турнир «${toDelete?.title ?? ""}» будет удалён вместе с разрядами, составом, встречами и местами.${
+          toDelete?.is_finished ? " Рейтинги, начисленные за итоги, вернутся к значениям до турнира." : ""
+        } Восстановить его не получится.`}
         busy={deleting}
         onCancel={() => setToDelete(null)}
         onConfirm={confirmDelete}

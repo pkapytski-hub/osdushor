@@ -21,6 +21,7 @@ import {
   patchMatch,
   removeEntrant,
   resetScore,
+  revertEventRatings,
   saveScore,
   saveSets,
   seedEntrants,
@@ -483,23 +484,13 @@ async function entriesPatchRoute(
 }
 
 /**
- * Удаление черновика. Турнир с подведёнными итогами не удаляем: рейтинг уже
- * изменён, и вернуть его к прежним значениям отсюда нечем. Разряды, состав,
- * этапы, встречи и места уходят каскадом от tournaments.
+ * Удаление турнира. Итоги не мешают: начисленный за встречи рейтинг
+ * возвращается к значениям до турнира, затем разряды, состав, этапы, встречи
+ * и места уходят каскадом от tournaments.
  */
 async function deleteTournamentRoute(env: Env, user: SessionUser, id: string): Promise<Response> {
   const row = await tournamentRow(env, id);
-  if (Number(row.is_finished)) {
-    throw new ApiProblem(409, "tournament_finished", "Сначала отмените итоги турнира: рейтинг уже пересчитан.");
-  }
-  const finished = await env.DB.prepare(
-    "SELECT COUNT(*) AS count FROM tournament_events WHERE tournament_id = ? AND status = 'finished'",
-  )
-    .bind(id)
-    .first<{ count: number }>();
-  if (Number(finished?.count ?? 0) > 0) {
-    throw new ApiProblem(409, "tournament_finished", "В турнире уже подведены итоги разрядов: удалить его нельзя.");
-  }
+  await revertEventRatings(env, id);
   await env.DB.prepare("DELETE FROM tournaments WHERE id = ?").bind(id).run();
   await audit(env, user, "delete", "event_tournament", id, str(row.title, 120));
   return ok({ deleted: true });

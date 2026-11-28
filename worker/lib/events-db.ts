@@ -1698,6 +1698,36 @@ export async function finishEvent(
   };
 }
 
+/**
+ * Откат итогов разрядов: вычитает из рейтинга изменения, записанные
+ * finishEvent, и убирает их из истории. Нужен перед удалением турнира,
+ * иначе у спортсменов остались бы очки за несуществующие встречи.
+ */
+export async function revertEventRatings(env: Env, tournamentId: string): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `SELECT c.athlete_id, SUM(c.delta) AS delta
+       FROM rating_changes c
+       JOIN tournament_events e ON e.id = c.event_id
+      WHERE e.tournament_id = ? AND c.source = 'tournament'
+      GROUP BY c.athlete_id`,
+  )
+    .bind(tournamentId)
+    .all<{ athlete_id: string; delta: number }>();
+  const statements = (results ?? []).map((row) =>
+    env.DB.prepare(
+      "UPDATE athletes SET rating = MAX(0, ROUND(rating - ?, 2)), updated_at = datetime('now') WHERE id = ?",
+    ).bind(Number(row.delta ?? 0), row.athlete_id),
+  );
+  statements.push(
+    env.DB.prepare(
+      `DELETE FROM rating_changes
+        WHERE source = 'tournament'
+          AND event_id IN (SELECT id FROM tournament_events WHERE tournament_id = ?)`,
+    ).bind(tournamentId),
+  );
+  await run(env, statements);
+}
+
 export async function loadPlaces(env: Env, eventId: string): Promise<PlaceRow[]> {
   const { results } = await env.DB.prepare(
     "SELECT entrant_id, place, COALESCE(place_note, '') AS note, wins, losses FROM event_places WHERE event_id = ? ORDER BY place",
