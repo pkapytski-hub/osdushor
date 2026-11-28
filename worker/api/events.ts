@@ -35,6 +35,16 @@ const BEST_OF = [3, 5, 7];
 const DISCIPLINES = new Set(["singles", "doubles", "mixed_doubles"]);
 const GENDERS = new Set(["m", "f", "mixed"]);
 
+type DrawMode = "snake" | "random" | "uniform" | "blocks";
+
+/** Режим посева из запроса. Старые «rating» и «sequential» тоже понимаем. */
+function drawMode(value: string): DrawMode {
+  if (value === "random") return "random";
+  if (value === "uniform" || value === "sequential") return "uniform";
+  if (value === "blocks") return "blocks";
+  return "snake";
+}
+
 function requireDate(value: unknown, field: string): string {
   const text = str(value, 10);
   if (!DATE.test(text)) throw new ApiProblem(400, "validation_failed", "Проверьте даты.", { [field]: "Дата в формате ГГГГ-ММ-ДД." });
@@ -281,10 +291,9 @@ async function drawPreviewRoute(env: Env, eventId: string, request: Request): Pr
   const body = await readJson(request);
   const event = await eventOrThrow(env, eventId);
   const groupCount = Math.min(32, Math.max(1, int(body.groups, 4)));
-  const mode = str(body.mode, 20);
-  const ordered = mode === "sequential" ? "sequential" : mode === "random" ? "random" : "rating";
+  const mode = drawMode(str(body.mode, 20));
   try {
-    const result = await drawGroups(env, event, groupCount, ordered, false);
+    const result = await drawGroups(env, event, groupCount, mode, false);
     return ok({ groups: result.groups });
   } catch (error) {
     throw new ApiProblem(400, "draw_failed", error instanceof Error ? error.message : "Не удалось построить жеребьёвку.");
@@ -300,10 +309,9 @@ async function drawApplyRoute(
   const body = await readJson(request);
   const event = await eventOrThrow(env, eventId);
   const groupCount = Math.min(32, Math.max(1, int(body.groups, 4)));
-  const mode = str(body.mode, 20);
-  const ordered = mode === "sequential" ? "sequential" : mode === "random" ? "random" : "rating";
+  const mode = drawMode(str(body.mode, 20));
   try {
-    await drawGroups(env, event, groupCount, ordered, true);
+    await drawGroups(env, event, groupCount, mode, true);
   } catch (error) {
     throw new ApiProblem(400, "draw_failed", error instanceof Error ? error.message : "Не удалось сохранить жеребьёвку.");
   }

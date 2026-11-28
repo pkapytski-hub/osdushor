@@ -87,7 +87,10 @@ export function snakeGroups(
   return result;
 }
 
-/** Группы подряд по силе — режим «по порядку», без змейки. */
+/**
+ * Равномерный посев: сильнейшие распределяются по группам по кругу.
+ * Первая группа получает первого, пятого, девятого и так далее.
+ */
 export function sequentialGroups(entrants: DrawEntrant[], groupCount: number): Map<string, number> {
   const ordered = seedOrder(entrants);
   const groups = Math.max(1, Math.floor(groupCount));
@@ -95,6 +98,28 @@ export function sequentialGroups(entrants: DrawEntrant[], groupCount: number): M
   ordered.forEach((entrant, index) => {
     result.set(entrant.id, (index % groups) + 1);
   });
+  return result;
+}
+
+/**
+ * Посев «по рейтингу»: группы идут блоками от сильнейших к слабейшим.
+ * Первая группа — самые сильные, последняя — самые слабые. Размеры групп
+ * отличаются не больше чем на одного человека.
+ */
+export function blockGroups(entrants: DrawEntrant[], groupCount: number): Map<string, number> {
+  const ordered = seedOrder(entrants);
+  const groups = Math.max(1, Math.floor(groupCount));
+  const result = new Map<string, number>();
+  const base = Math.floor(ordered.length / groups);
+  const extra = ordered.length % groups;
+  let index = 0;
+  for (let group = 1; group <= groups; group += 1) {
+    const size = base + (group <= extra ? 1 : 0);
+    for (let position = 0; position < size && index < ordered.length; position += 1) {
+      result.set(ordered[index].id, group);
+      index += 1;
+    }
+  }
   return result;
 }
 

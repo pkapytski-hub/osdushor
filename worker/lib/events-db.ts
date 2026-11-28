@@ -13,6 +13,7 @@ import {
   previewGroups,
   scoreProblem,
   seedOrder,
+  blockGroups,
   snakeGroups,
   sequentialGroups,
   type DrawEntrant,
@@ -888,7 +889,7 @@ export async function drawGroups(
   env: Env,
   event: EventRow,
   groupCount: number,
-  mode: "rating" | "random" | "sequential",
+  mode: "snake" | "random" | "uniform" | "blocks",
   save: boolean,
 ): Promise<{ groups: ReturnType<typeof previewGroups>; applied: boolean }> {
   const entrants = (await listEntrants(env, event.id)).filter(
@@ -908,9 +909,11 @@ export async function drawGroups(
     kind: entrant.kind,
   }));
   const assignment =
-    mode === "sequential"
+    mode === "uniform"
       ? sequentialGroups(list, groupCount)
-      : snakeGroups(list, groupCount, { random: mode === "random" });
+      : mode === "blocks"
+        ? blockGroups(list, groupCount)
+        : snakeGroups(list, groupCount, { random: mode === "random" });
   const groups = previewGroups(list, assignment);
   if (!save) return { groups, applied: false };
 

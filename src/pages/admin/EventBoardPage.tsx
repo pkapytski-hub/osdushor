@@ -583,7 +583,7 @@ function DrawTab({
   const active = entrants.filter((entrant) => entrant.status !== "withdrawn");
   const suggested = Math.max(1, Math.min(8, Math.ceil(active.length / 4)));
   const [groups, setGroups] = useState(suggested);
-  const [mode, setMode] = useState<"rating" | "random" | "sequential">("rating");
+  const [mode, setMode] = useState<"snake" | "random" | "uniform" | "blocks">("snake");
   const [advance, setAdvance] = useState(2);
   const [preview, setPreview] = useState<Array<{ no: number; title: string; entrants: Array<{ id: string; name: string; seed: number }> }> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -691,9 +691,10 @@ function DrawTab({
           <label className="field">
             <span className="field-label">Порядок</span>
             <select className="input" value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} disabled={!canEdit}>
-              <option value="rating">Змейка по рейтингу</option>
+              <option value="snake">Змейкой — группы равны по силе</option>
+              <option value="uniform">Равномерно — сильнейшие по кругу</option>
+              <option value="blocks">По рейтингу — сильнейшие в первой группе</option>
               <option value="random">Случайно внутри корзины</option>
-              <option value="sequential">Подряд по силе</option>
             </select>
           </label>
           <button type="button" className="btn btn-outline btn-sm" onClick={runPreview} disabled={busy || !canEdit}>
@@ -725,7 +726,7 @@ function DrawTab({
           </p>
         )}
         <p className="mt-3 text-xs text-graphite-500">
-          Змейка: сильнейшие расходятся по разным группам. Сетка строится из победителей групп или, если групп нет, из всех участников по посеву.
+          Змейкой группы получаются равными по силе. Равномерно — сильнейшие расходятся по кругу. По рейтингу — группы идут блоками: сильнейшие в первой, слабейшие в последней. Сетка строится из победителей групп или, если групп нет, из всех участников по посеву.
         </p>
         {bracketSeats > 0 && (
           <p className="mt-1 text-xs text-graphite-700">
@@ -785,12 +786,12 @@ function SchemeTab({
       if (option.id === "bracket" || option.id === "bracket_all") {
         await api.admin.events.bracket(event.id, { advance: 2 });
       } else if (option.id === "groups_bracket") {
-        await api.admin.events.drawApply(event.id, { groups: Math.max(1, option.group_count), mode: "rating" });
+        await api.admin.events.drawApply(event.id, { groups: Math.max(1, option.group_count), mode: "snake" });
         await api.admin.events.bracket(event.id, { advance: 2 });
       } else {
         await api.admin.events.drawApply(event.id, {
           groups: option.id === "round_robin" ? 1 : Math.max(1, option.group_count),
-          mode: "rating",
+          mode: "snake",
         });
       }
       toast.success("Система применена");

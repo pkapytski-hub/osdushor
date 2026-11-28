@@ -13,6 +13,7 @@ import {
   bracketPlaces,
   groupMatchPlan,
   placesComplete,
+  blockGroups,
   seedOrder,
   sequentialGroups,
   snakeGroups,
@@ -157,6 +158,32 @@ test("режим «по порядку» ставит участников по�
     ["p1", "p2", "p3", "p4", "p5", "p6"].map((id) => groups.get(id)),
     [1, 2, 1, 2, 1, 2],
   );
+});
+
+test("посев по рейтингу: группы идут блоками от сильных к слабым", () => {
+  const ratings = [1600, 1500, 1400, 1300, 1200, 1100, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100];
+  const entrants = ratings.map((rating, index) => entrant(`p${index + 1}`, rating));
+
+  const groups = blockGroups(entrants, 4);
+
+  assert.deepEqual(
+    ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16"].map(
+      (id) => groups.get(id),
+    ),
+    [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4],
+  );
+});
+
+test("посев по рейтингу при неровном делении: группы отличаются на одного", () => {
+  const entrants = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10].map((rating, index) =>
+    entrant(`p${index + 1}`, rating),
+  );
+
+  const groups = blockGroups(entrants, 3);
+  const sizes = [1, 2, 3].map((group) => [...groups.values()].filter((no) => no === group).length);
+
+  assert.equal(groups.size, 10, "каждый участник получает группу");
+  assert.deepEqual(sizes, [4, 3, 3]);
 });
 
 test("группа с нечётным составом: каждый играет с каждым ровно раз", () => {
