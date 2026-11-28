@@ -1114,6 +1114,7 @@ export default function ConstructorPage() {
                     savingMatch={savingMatch}
                     locked={finalized}
                     onScore={saveScore}
+                    onCall={saveCall}
                   />
                 )}
 
@@ -1543,16 +1544,18 @@ function BracketStage({
   savingMatch,
   locked,
   onScore,
+  onCall,
 }: {
   draft: CompetitionDraft;
   stage: Stage;
   savingMatch: string;
-  /** Итоги подведены: счёт заморожен до отмены итогов. */
+  /** Итоги подведены: счёт и вызовы заморожены до отмены итогов. */
   locked: boolean;
   onScore: ScoreHandler;
+  onCall: (matchId: string, called: boolean) => Promise<void> | void;
 }) {
   return (
-    <div className="space-y-6 p-4 sm:p-5">
+    <div className="space-y-5 p-3 sm:p-4">
       {stage.groups.map((group) => {
         const entries = stage.entries.filter((entry) => entry.group_no === group.no);
         const offset = stage.entries.filter((entry) => (entry.group_no ?? 1) < group.no).length;
@@ -1566,75 +1569,119 @@ function BracketStage({
               </span>
             </div>
             {rounds.length === 0 ? (
-              <p className="mt-3 border border-dashed border-navy-200 bg-mist px-3 py-4 text-sm text-graphite-500">
+              <p className="mt-2 border border-dashed border-navy-200 bg-mist px-3 py-3 text-sm text-graphite-500">
                 Пары появятся, когда определятся участники.
               </p>
             ) : (
-              <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                {rounds.map((round) => (
-                  <div key={round.key} className="border border-navy-100 bg-mist/40">
-                    <div className="border-b border-navy-100 px-3 py-2 text-[10px] uppercase tracking-[0.14em] text-graphite-500">
-                      {round.label}
+              <div className="mt-2 space-y-3">
+                {rounds.map((round) => {
+                  const total = Math.max(round.planned, round.matches.length);
+                  return (
+                    <div key={round.key}>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pb-1">
+                        <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-graphite-600">
+                          {round.label}
+                        </h4>
+                        <span className="text-[10px] uppercase tracking-[0.1em] text-graphite-400">
+                          встречи {round.order}–{round.order + total - 1} · места {round.place_from}–
+                          {round.place_to}
+                        </span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="table-excel text-[12px]">
+                          <thead>
+                            <tr className="[&_th]:px-2 [&_th]:py-1 [&_th]:text-[10px] [&_th]:uppercase [&_th]:tracking-[0.08em] [&_th]:text-graphite-500">
+                              <th scope="col" className="w-10 text-center">
+                                №
+                              </th>
+                              <th scope="col">Спортсмен</th>
+                              <th scope="col" className="w-[104px] text-center">
+                                Счёт
+                              </th>
+                              <th scope="col">Спортсмен</th>
+                              <th scope="col" className="w-14 text-center">
+                                Вызов
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {Array.from({ length: total }, (_, index) => {
+                              const match = round.matches[index];
+                              const number = match?.number ?? round.order + index;
+                              if (!match) {
+                                return (
+                                  <tr
+                                    key={`planned-${round.key}-${index}`}
+                                    className="text-graphite-400"
+                                    title="Соперники определятся после предыдущих встреч"
+                                  >
+                                    <td className="px-2 py-1 text-center text-[11px] tabular-nums">
+                                      {number}
+                                    </td>
+                                    <td className="px-2 py-1">—</td>
+                                    <td className="px-2 py-1 text-center">—</td>
+                                    <td className="px-2 py-1">—</td>
+                                    <td className="px-2 py-1 text-center">—</td>
+                                  </tr>
+                                );
+                              }
+                              return (
+                                <tr key={match.id}>
+                                  <td className="px-2 py-1 text-center text-[11px] tabular-nums text-graphite-400">
+                                    {number}
+                                  </td>
+                                  <td
+                                    className={cn(
+                                      "px-2 py-1 text-navy-900",
+                                      winner(match) === "a" && "font-semibold",
+                                    )}
+                                  >
+                                    {participantName(draft, match.player_a)}
+                                  </td>
+                                  <td className="px-2 py-1">
+                                    <div className="flex justify-center">
+                                      <ScorePick
+                                        draft={draft}
+                                        match={match}
+                                        saving={savingMatch === match.id}
+                                        locked={locked}
+                                        onScore={onScore}
+                                        compact
+                                      />
+                                    </div>
+                                  </td>
+                                  <td
+                                    className={cn(
+                                      "px-2 py-1 text-navy-900",
+                                      winner(match) === "b" && "font-semibold",
+                                    )}
+                                  >
+                                    {participantName(draft, match.player_b)}
+                                  </td>
+                                  <td className="px-2 py-1">
+                                    <div className="flex justify-center">
+                                      {isScored(match) ? (
+                                        <span className="text-[10px] uppercase tracking-[0.08em] text-graphite-400">
+                                          <Check size={13} className="text-emerald-600" aria-label="Встреча сыграна" />
+                                        </span>
+                                      ) : (
+                                        <CallButton
+                                          calledAt={match.called_at}
+                                          disabled={savingMatch === match.id || locked}
+                                          onCall={(called) => void onCall(match.id, called)}
+                                        />
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
-                    <div className="space-y-2 p-2">
-                      {Array.from({ length: Math.max(round.planned, round.matches.length) }, (_, index) => {
-                        const match = round.matches[index];
-                        if (!match) {
-                          return (
-                            <div key={`planned-${index}`} className="border border-dashed border-navy-100 bg-white p-2">
-                              <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.12em] text-graphite-400">
-                                <span>Встреча {round.order + index}</span>
-                                <span>
-                                  {round.place_from}–{round.place_to}
-                                </span>
-                              </div>
-                              <p className="mt-1.5 text-[12px] text-graphite-500">
-                                Соперники определятся после предыдущих встреч.
-                              </p>
-                            </div>
-                          );
-                        }
-                        return (
-                        <div key={match.id} className="border border-navy-100 bg-white p-2">
-                          <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.12em] text-graphite-400">
-                            <span>Встреча {match.number ?? round.order + index}</span>
-                            <span>
-                              {match.place_from}–{match.place_to}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 space-y-0.5 text-[13px]">
-                            <div
-                              className={cn(
-                                "truncate text-navy-900",
-                                winner(match) === "a" && "font-semibold",
-                              )}
-                            >
-                              {participantName(draft, match.player_a)}
-                            </div>
-                            <div
-                              className={cn(
-                                "truncate text-navy-900",
-                                winner(match) === "b" && "font-semibold",
-                              )}
-                            >
-                              {participantName(draft, match.player_b)}
-                            </div>
-                          </div>
-                          <div className="mt-2 flex justify-end">
-                            <ScorePick
-                              draft={draft}
-                              match={match}
-                              saving={savingMatch === match.id}
-                              locked={locked}
-                              onScore={onScore}
-                            />
-                          </div>
-                        </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1655,13 +1702,18 @@ function ScorePick({
   saving,
   locked,
   onScore,
+  compact = false,
 }: {
   draft: CompetitionDraft;
   match: StageMatch;
   saving: boolean;
   locked: boolean;
   onScore: ScoreHandler;
+  /** Внутри клетки Excel-таблицы поля и кнопки ниже на строку. */
+  compact?: boolean;
 }) {
+  const select = compact ? "h-7 w-9 text-[11px]" : "h-8 w-11 text-xs";
+  const icon = compact ? "h-7 w-7" : "h-8 w-8";
   const win = setsToWin(draft.best_of);
   const [a, setA] = useState(match.score_a === null ? "" : String(match.score_a));
   const [b, setB] = useState(match.score_b === null ? "" : String(match.score_b));
@@ -1678,10 +1730,13 @@ function ScorePick({
   const canApply = parsedA !== null && parsedB !== null && error === null && !saving && !locked;
 
   return (
-    <div className="flex items-center gap-1" title={error ?? "Счёт по партиям"}>
+    <div className={cn("flex items-center", compact ? "gap-0.5" : "gap-1")} title={error ?? "Счёт по партиям"}>
       <select
         aria-label="Партии первого участника"
-        className="h-8 w-11 border border-navy-200 bg-white text-center text-xs text-navy-900 disabled:opacity-60"
+        className={cn(
+          "border border-navy-200 bg-white text-center text-navy-900 disabled:opacity-60",
+          select,
+        )}
         value={a}
         disabled={saving || locked}
         onChange={(event) => setA(event.target.value)}
@@ -1696,7 +1751,10 @@ function ScorePick({
       <span className="text-graphite-400">:</span>
       <select
         aria-label="Партии второго участника"
-        className="h-8 w-11 border border-navy-200 bg-white text-center text-xs text-navy-900 disabled:opacity-60"
+        className={cn(
+          "border border-navy-200 bg-white text-center text-navy-900 disabled:opacity-60",
+          select,
+        )}
         value={b}
         disabled={saving || locked}
         onChange={(event) => setB(event.target.value)}
@@ -1711,7 +1769,10 @@ function ScorePick({
       <button
         type="button"
         aria-label="Сохранить счёт"
-        className="inline-flex h-8 w-8 items-center justify-center border border-navy-200 text-navy-700 transition-colors hover:border-navy-900 hover:bg-navy-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+        className={cn(
+          "inline-flex items-center justify-center border border-navy-200 text-navy-700 transition-colors hover:border-navy-900 hover:bg-navy-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-40",
+          icon,
+        )}
         disabled={!canApply}
         onClick={() => {
           if (parsedA !== null && parsedB !== null) void onScore(match.id, parsedA, parsedB);
@@ -1727,7 +1788,10 @@ function ScorePick({
         <button
           type="button"
           aria-label="Сбросить счёт"
-          className="inline-flex h-8 w-7 items-center justify-center text-graphite-400 transition-colors hover:text-accent-600 disabled:opacity-40"
+          className={cn(
+            "inline-flex items-center justify-center text-graphite-400 transition-colors hover:text-accent-600 disabled:opacity-40",
+            compact ? "h-7 w-6" : "h-8 w-7",
+          )}
           disabled={saving || locked}
           onClick={() => void onScore(match.id, null, null)}
         >
