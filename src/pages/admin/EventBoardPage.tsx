@@ -969,37 +969,52 @@ function EventResults({
                   сыграно {stage.played_count} из {stage.match_count}
                 </span>
               </div>
-              {stage.kind === "bracket" &&
-                stage.groups.some((group) => group.matches.length > 0 || (group.rounds?.length ?? 0) > 0) && (
-                <>
-                  <div className="space-y-3">
-                    {stage.groups.map((group) => {
-                      const rounds = bracketRounds(group, event.best_of);
-                      if (rounds.length === 0) return null;
-                      return (
-                        <BracketView
-                          key={`scheme-${group.no}`}
-                          rounds={rounds}
-                          places={placesByEntrant}
-                        />
-                      );
-                    })}
+              {(() => {
+                const scoreCards = (
+                  <div className="min-w-0 space-y-3">
+                    {stage.groups.map((group) => (
+                      <GroupCard
+                        key={group.no}
+                        group={group}
+                        kind={stage.kind}
+                        bestOf={event.best_of}
+                        canEdit={canEdit}
+                        onSaved={reload}
+                      />
+                    ))}
                   </div>
-                  <p className="text-[11px] uppercase tracking-[0.14em] text-graphite-500">Ввод счёта</p>
-                </>
-              )}
-              <div className="space-y-3">
-                {stage.groups.map((group) => (
-                  <GroupCard
-                    key={group.no}
-                    group={group}
-                    kind={stage.kind}
-                    bestOf={event.best_of}
-                    canEdit={canEdit}
-                    onSaved={reload}
-                  />
-                ))}
-              </div>
+                );
+                const hasBracket =
+                  stage.kind === "bracket" &&
+                  stage.groups.some(
+                    (group) => group.matches.length > 0 || (group.rounds?.length ?? 0) > 0,
+                  );
+                // В сетке участник уходит в следующую встречу по линиям, поэтому
+                // запись счёта стоит справа: судья видит путь победителя и сразу
+                // вписывает результат в списке встреч.
+                if (!hasBracket) return scoreCards;
+                return (
+                  <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+                    <div className="min-w-0 space-y-3">
+                      {stage.groups.map((group) => {
+                        const rounds = bracketRounds(group, event.best_of);
+                        if (rounds.length === 0) return null;
+                        return (
+                          <BracketView
+                            key={`scheme-${group.no}`}
+                            rounds={rounds}
+                            places={placesByEntrant}
+                          />
+                        );
+                      })}
+                    </div>
+                    <div className="min-w-0 space-y-3">
+                      <p className="text-[11px] uppercase tracking-[0.14em] text-graphite-500">Ввод счёта</p>
+                      {scoreCards}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           ))
         )}
