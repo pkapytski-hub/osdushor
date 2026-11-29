@@ -6,6 +6,7 @@ import { ApiProblem, bool, fail, int, json, ok, readJson, str, uuid } from "../l
 import { audit, type SessionUser } from "../lib/auth";
 import {
   GROUP_SIZE_OPTIONS,
+  hasFinalGroups,
   hasGroupSize,
   legacyFormatForScheme,
   schemeById,
@@ -15,6 +16,7 @@ import {
   applyScore,
   computePlaces,
   createDraft,
+  draftDrawSettings,
   draftFinished,
   participantName,
   scoreError,
@@ -60,6 +62,10 @@ interface TournamentPayload {
   schemeId: SchemeId;
   /** Размер группы: 5 или 6 у схем с группами, иначе 0. */
   groupSize: number;
+  /** Сколько выходит из группы — у схемы с финальными группами, иначе 0. */
+  advance: number;
+  /** Сколько будет финальных групп — там же, иначе 0. */
+  finals: number;
   bestOf: number;
   athleteIds: string[];
   errors: Record<string, string>;
@@ -91,7 +97,27 @@ function tournamentPayload(body: Record<string, unknown>): TournamentPayload {
   if (plannedGroupSize > 0 && !GROUP_SIZE_OPTIONS.includes(groupSize)) {
     errors.group_size = "В группе 5 или 6 человек.";
   }
-  return { title, heldOn, schemeId: schemeId as SchemeId, groupSize, bestOf, athleteIds, errors };
+  // «Группы + финальные группы»: сколько выходит из группы и сколько финалов.
+  const finalGroups = hasFinalGroups(scheme);
+  const advance = finalGroups ? int(body.advance, 2) : 0;
+  const finals = finalGroups ? int(body.finals, 2) : 0;
+  if (finalGroups) {
+    if (advance < 1 || advance > groupSize - 1) {
+      errors.advance = `Из группы выходят от 1 до ${groupSize - 1}.`;
+    }
+    if (finals < 1 || finals > 4) errors.finals = "Финальных групп — от 1 до 4.";
+  }
+  return {
+    title,
+    heldOn,
+    schemeId: schemeId as SchemeId,
+    groupSize,
+    advance,
+    finals,
+    bestOf,
+    athleteIds,
+    errors,
+  };
 }
 
 async function createTournament(env: Env, user: SessionUser, request: Request): Promise<Response> {
@@ -168,7 +194,10 @@ async function createTournament(env: Env, user: SessionUser, request: Request): 
     ),
   ]);
 
-  const draft = createDraft(payload.schemeId, participants, payload.bestOf, payload.groupSize);
+  const draft = createDraft(payload.schemeId, participants, payload.bestOf, payload.groupSize, {
+    advance: payload.advance,
+    finals: payload.finals,
+  });
   await saveCompetition(env, tournamentId, draft);
   await audit(env, user, "create", "tournament_constructor", tournamentId, payload.title);
 
@@ -418,6 +447,16 @@ async function updateTournament(
         ? 0
         : int(body.group_size, plannedGroupSize);
 
+  // Сколько выходит из группы и сколько финальных групп: меняются до первого счёта.
+  const finalGroups = hasFinalGroups(scheme);
+  const current = draftDrawSettings(record.draft);
+  const currentAdvance = finalGroups ? current.advance || 2 : 0;
+  const currentFinals = finalGroups ? current.finals || 2 : 0;
+  const advance =
+    body.advance === undefined || !finalGroups ? currentAdvance : int(body.advance, currentAdvance);
+  const finals =
+    body.finals === undefined || !finalGroups ? currentFinals : int(body.finals, currentFinals);
+
   const errors: Record<string, string> = {};
   if (title.length < 2) errors.title = "Укажите название турнира.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(heldOn)) errors.held_on = "Укажите дату в формате ГГГГ-ММ-ДД.";
@@ -425,13 +464,25 @@ async function updateTournament(
   if (plannedGroupSize > 0 && groupSize !== 0 && !GROUP_SIZE_OPTIONS.includes(groupSize)) {
     errors.group_size = "В группе 5 или 6 человек.";
   }
+  if (finalGroups && advance !== currentAdvance) {
+    if (advance < 1 || advance > groupSize - 1) {
+      errors.advance = `Из группы выходят от 1 до ${groupSize - 1}.`;
+    }
+  }
+  if (finalGroups && finals !== currentFinals && (finals < 1 || finals > 4)) {
+    errors.finals = "Финальных групп — от 1 до 4.";
+  }
   if (Object.keys(errors).length > 0) {
     throw new ApiProblem(400, "validation_failed", "Проверьте данные турнира.", errors);
   }
 
   const matches = record.draft.stages.flatMap((stage) => stage.matches);
   const hasScores = matches.some((match) => match.score_a !== null && match.score_b !== null);
-  const changesFormat = bestOf !== record.draft.best_of || groupSize !== record.tournament.group_size;
+  const changesFormat =
+    bestOf !== record.draft.best_of ||
+    groupSize !== record.tournament.group_size ||
+    advance !== currentAdvance ||
+    finals !== currentFinals;
   if (changesFormat && hasScores) {
     return fail(
       409,
@@ -449,7 +500,10 @@ async function updateTournament(
 
   if (changesFormat) {
     const participants = await loadDraftParticipants(env, id);
-    const draft = createDraft(record.draft.scheme_id, participants, bestOf, groupSize);
+    const draft = createDraft(record.draft.scheme_id, participants, bestOf, groupSize, {
+      advance,
+      finals,
+    });
     await saveCompetition(env, id, draft);
   }
 
@@ -700,6 +754,7 @@ async function addParticipant(
     prospect,
     record.draft.best_of,
     record.tournament.group_size,
+    draftDrawSettings(record.draft),
   );
   const plan = redrawPlan(record.draft, proposed);
   if (!confirmed && plan.kept.length + plan.lost.length > 0) {

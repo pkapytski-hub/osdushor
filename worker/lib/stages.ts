@@ -149,7 +149,10 @@ function groupLetter(no: number): string {
 export function stageGroupTitle(stage: Stage, no: number): string {
   const group = stage.groups.find((item) => item.no === no);
   if (group) return group.title;
-  return stage.kind === "groups" ? `Группа ${groupLetter(no)}` : `Финал ${no}`;
+  if (stage.kind === "groups") {
+    return stage.recipe.finalGroups ? `Финал ${groupLetter(no)}` : `Группа ${groupLetter(no)}`;
+  }
+  return `Финал ${no}`;
 }
 
 function toParticipant(entry: StageEntry, groupNo: number | null = entry.group_no, seed = entry.seed): ParticipantInput {
@@ -360,7 +363,7 @@ function makeStage(no: number, recipe: SchemeStage, entries: StageEntry[]): Stag
   if (recipe.kind === "groups") {
     const groups = groupNumbers(entries).map((groupNo) => ({
       no: groupNo,
-      title: `Группа ${groupLetter(groupNo)}`,
+      title: recipe.finalGroups ? `Финал ${groupLetter(groupNo)}` : `Группа ${groupLetter(groupNo)}`,
     }));
     return {
       no,
@@ -405,16 +408,52 @@ function withGroupSize(recipe: SchemeStage, groupSize: number): SchemeStage {
   return { ...recipe, groupSize };
 }
 
+/** Настройки жеребьёвки схемы «Группы + финальные группы». */
+export interface DrawSettings {
+  /** Сколько человек выходит из каждой группы. */
+  advance?: number;
+  /** Сколько будет финальных групп. */
+  finals?: number;
+}
+
+/**
+ * Сколько выходит из группы и сколько финальных групп выбрано у турнира.
+ * Обе настройки живут в строке первого этапа, поэтому читаются из его рецепта.
+ */
+export function draftDrawSettings(draft: CompetitionDraft): { advance: number; finals: number } {
+  const first = draft.stages.find((stage) => stage.kind === "groups" && stage.recipe.advance > 0);
+  return { advance: first?.recipe.advance ?? 0, finals: first?.recipe.finals ?? 0 };
+}
+
+/** Подставляет выбранные «сколько выходит» и «сколько финальных групп». */
+function withDrawSettings(recipe: SchemeStage, settings: DrawSettings): SchemeStage {
+  if (recipe.kind !== "groups") return recipe;
+  const next = { ...recipe };
+  if (next.advance > 0 && settings.advance) next.advance = Math.max(1, Math.floor(settings.advance));
+  if (next.finals > 0 && settings.finals) next.finals = Math.max(1, Math.floor(settings.finals));
+  return next;
+}
+
+/**
+ * Финальные группы берут своё число у первого этапа: настройка выбрана при
+ * заведении турнира, а второго этапа до конца группового ещё нет.
+ */
+function inheritDrawSettings(previous: Stage, next: SchemeStage): SchemeStage {
+  if (!next.finalGroups || previous.kind !== "groups") return next;
+  return { ...next, finals: Math.max(1, previous.recipe.finals) };
+}
+
 /** Создаёт черновик соревнования: первый этап по схеме, жеребьёвка, встречи. */
 export function createDraft(
   schemeId: SchemeId,
   participants: DraftParticipant[],
   bestOf = 5,
   groupSize = 0,
+  settings: DrawSettings = {},
 ): CompetitionDraft {
   const scheme = schemeById(schemeId);
   if (!scheme) throw new Error(`Неизвестная схема: ${schemeId}`);
-  const first = withGroupSize(scheme.stages[0], groupSize);
+  const first = withGroupSize(withDrawSettings(scheme.stages[0], settings), groupSize);
   const entries =
     first.kind === "groups" ? drawGroupEntries(participants, first) : bracketEntries(participants, first);
   return syncDraft({
@@ -570,6 +609,18 @@ function bracketEntry(item: Qualifier, index: number, bracketNo: number, stageNo
 function advanceEntries(previous: Stage, next: SchemeStage): StageEntry[] {
   const qualified = qualifiedRows(previous);
   if (qualified.length < 2) return [];
+  // Финальные группы: первые места групп играют в финале А, вторые — в финале Б
+  // и так далее. Кто не прошёл, получает место по таблице своей группы.
+  if (next.kind === "groups") {
+    const finals = Math.max(1, Math.min(next.finals, qualified.length));
+    const seeds = new Map<number, number>();
+    return qualified.map((item) => {
+      const bracketNo = Math.min(Math.max(1, item.row.place), finals);
+      const index = seeds.get(bracketNo) ?? 0;
+      seeds.set(bracketNo, index + 1);
+      return bracketEntry(item, index, bracketNo, previous.no);
+    });
+  }
   const taken = new Set(qualified.map((item) => item.row.athlete_id));
   if (next.finals > 1) {
     const rest = remainingRows(previous, taken);
@@ -608,10 +659,11 @@ export function syncDraft(draft: CompetitionDraft): CompetitionDraft {
         }
       : stage,
   );
-  const next = scheme.stages[stages.length];
-  if (!next) return { ...draft, stages };
+  const planned = scheme.stages[stages.length];
+  if (!planned) return { ...draft, stages };
   const previous = stages[stages.length - 1];
   if (!stageComplete(previous)) return { ...draft, stages };
+  const next = inheritDrawSettings(previous, planned);
   const entries = advanceEntries(previous, next);
   if (entries.length < 2) return { ...draft, stages };
   stages.push(makeStage(stages.length + 1, next, entries));
@@ -674,6 +726,18 @@ export function computePlaces(draft: CompetitionDraft): CompetitionPlace[] {
         places.set(row.athlete_id, next);
         notes.set(row.athlete_id, table.title);
         names.set(row.athlete_id, row.full_name);
+        next += 1;
+      }
+    }
+    // Финальные группы: кто в них не вышел, получает место по таблице своего
+    // группового этапа — сразу после финальных групп.
+    const groupStage = draft.stages.find((stage) => stage.kind === "groups" && stage.no < last.no);
+    if (groupStage && last.entries.length < groupStage.entries.length) {
+      const taken = new Set(last.entries.map((entry) => entry.athlete_id));
+      for (const item of remainingRows(groupStage, taken)) {
+        places.set(item.row.athlete_id, next);
+        notes.set(item.row.athlete_id, `Группа ${groupLetter(item.groupNo)}`);
+        names.set(item.row.athlete_id, item.row.full_name);
         next += 1;
       }
     }

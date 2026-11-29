@@ -14,7 +14,8 @@ export type SchemeId =
   | "bracket_split_gender"
   | "groups"
   | "groups_bracket"
-  | "groups_two_finals";
+  | "groups_two_finals"
+  | "groups_final_groups";
 
 export type StageKind = "groups" | "bracket";
 
@@ -28,12 +29,14 @@ export interface SchemeStage {
   groupSize: number;
   /** Группы: сколько человек выходит из каждой группы на следующий этап. */
   advance: number;
-  /** Сетка: 1 — одна сетка, 2 — финал А и финал Б. */
-  finals: 1 | 2;
+  /** Сетка: 1 — одна сетка, 2 — финал А и финал Б. У финальных групп — сколько их. */
+  finals: number;
   /** Сетка: доигрываются ли все места (олимпийская система). */
   allPlaces: boolean;
   /** Сетка: участники делятся на отдельные сетки по полу. */
   splitByGender?: boolean;
+  /** Групповой этап, который играют вышедшие: заголовок «Финал А», «Финал Б». */
+  finalGroups?: boolean;
 }
 
 export interface Scheme {
@@ -54,14 +57,18 @@ const groups = (options: {
   rounds?: 1 | 2;
   groupSize?: number;
   advance?: number;
+  /** У финальных групп — их число; у первого этапа — сколько их будет. */
+  finals?: number;
+  finalGroups?: boolean;
 }): SchemeStage => ({
   kind: "groups",
   title: options.title,
   rounds: options.rounds ?? 1,
   groupSize: options.groupSize ?? 6,
   advance: options.advance ?? 0,
-  finals: 1,
+  finals: options.finals ?? 1,
   allPlaces: false,
+  finalGroups: options.finalGroups,
 });
 
 const bracket = (options: {
@@ -140,6 +147,20 @@ export const SCHEMES: Scheme[] = [
     ],
   },
   {
+    id: "groups_final_groups",
+    title: "Группы + финальные группы",
+    short: "Финальные группы",
+    description:
+      "Группы по 5–6 человек: из каждой выходят сильнейшие и играют финальные группы. Первые места — финал А, вторые — финал Б. Остальные места — по таблицам групп. Сколько выходит и сколько финалов — выбираете при заведении.",
+    flow: "Группы → финальные группы",
+    stages: [
+      // Число финальных групп хранится у первого этапа: второго этапа до
+      // конца группового ещё нет, а настройка нужна сразу.
+      groups({ title: "Групповой этап", groupSize: 6, advance: 2, finals: 2 }),
+      groups({ title: "Финальные группы", groupSize: 0, finals: 2, finalGroups: true }),
+    ],
+  },
+  {
     id: "groups_two_finals",
     title: "Группы + два финала",
     short: "Два финала",
@@ -158,12 +179,20 @@ export const DEFAULT_SCHEME: SchemeId = "groups_bracket";
 /** Размер группы выбирается у схем с групповым этапом: 5 или 6 человек. */
 export const GROUP_SIZE_OPTIONS = [5, 6];
 
+/** Сколько финальных групп можно выбрать у схемы «Группы + финальные группы». */
+export const FINAL_GROUPS_OPTIONS = [1, 2, 3, 4];
+
 /**
  * Есть ли в схеме групповой этап с настраиваемым размером группы. У круговой
  * схемы и у сетки размер группы не нужен.
  */
 export function hasGroupSize(scheme: Scheme | null | undefined): boolean {
   return Boolean(scheme?.stages.some((stage) => stage.kind === "groups" && stage.groupSize > 0));
+}
+
+/** Есть ли в схеме второй этап группами — тогда выбирают выход и число финалов. */
+export function hasFinalGroups(scheme: Scheme | null | undefined): boolean {
+  return Boolean(scheme?.stages.some((stage) => stage.kind === "groups" && stage.finalGroups));
 }
 
 export function schemeById(id: string): Scheme | null {
@@ -184,7 +213,9 @@ export function schemeForLegacyFormat(format: string): SchemeId {
  */
 export function legacyFormatForScheme(id: SchemeId): "round_robin" | "groups_playoff" | "olympic" {
   if (id === "bracket" || id === "bracket_split_gender") return "olympic";
-  if (id === "groups_bracket" || id === "groups_two_finals") return "groups_playoff";
+  if (id === "groups_bracket" || id === "groups_two_finals" || id === "groups_final_groups") {
+    return "groups_playoff";
+  }
   // «Группы 5–6» — тот же круговой подсчёт, только в нескольких группах:
   // старый формат round_robin остаётся для публичных страниц и запасного вида.
   return "round_robin";

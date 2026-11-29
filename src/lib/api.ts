@@ -364,6 +364,10 @@ export const api = {
         scheme_id: string;
         /** Размер группы для схем «Группы + сетка» и «Группы + два финала». */
         group_size?: number;
+        /** Сколько выходит из группы — у схемы «Группы + финальные группы». */
+        advance?: number;
+        /** Сколько будет финальных групп — там же. */
+        finals?: number;
         best_of: number;
         athlete_ids: string[];
       }) =>
@@ -401,7 +405,14 @@ export const api = {
       /** Название, дата, длина встречи и размер группы: формат меняется до первого счёта. */
       update: (
         id: string,
-        payload: { title: string; held_on: string; best_of: number; group_size: number },
+        payload: {
+          title: string;
+          held_on: string;
+          best_of: number;
+          group_size: number;
+          advance?: number;
+          finals?: number;
+        },
       ) =>
         mutate<{ item: ConstructorRecord | null }>(
           `/api/admin/constructor/tournaments/${encodeURIComponent(id)}`,

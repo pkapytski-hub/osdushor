@@ -105,9 +105,19 @@ function recipeFor(
 ): SchemeStage {
   const planned = schemeById(scheme)?.stages[ordinal - 1];
   if (planned) {
+    if (planned.kind !== "groups") return planned;
     // Размер группы хранится у турнира, а не у этапа: возвращаем выбранный
     // при заведении, иначе после перезагрузки черновик показывал бы схему по умолчанию.
-    return planned.kind === "groups" && planned.groupSize > 0 ? { ...planned, groupSize } : planned;
+    // Сколько выходит из группы и сколько финальных групп — в строке первого
+    // этапа: эти настройки выбирают при заведении турнира.
+    const advance = Number(row.advance ?? planned.advance);
+    const finals = Number(row.finals ?? planned.finals);
+    return {
+      ...planned,
+      groupSize: planned.groupSize > 0 ? groupSize : planned.groupSize,
+      advance: Number.isFinite(advance) && advance > 0 ? advance : planned.advance,
+      finals: Number.isFinite(finals) && finals > 0 ? finals : planned.finals,
+    };
   }
   // Этап сохранён, а в справочнике схемы его уже нет: собираем параметры из базы,
   // чтобы турнир всё равно открывался.
@@ -117,7 +127,7 @@ function recipeFor(
     rounds: Number(row.rounds ?? 1) === 2 ? 2 : 1,
     groupSize: 0,
     advance: Number(row.advance ?? 0),
-    finals: Number(row.finals ?? 1) === 2 ? 2 : 1,
+    finals: Math.max(1, Number(row.finals ?? 1)),
     allPlaces: Number(row.all_places ?? 1) === 1,
   };
 }

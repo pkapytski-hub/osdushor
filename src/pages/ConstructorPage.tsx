@@ -36,7 +36,9 @@ import type { EventAdmin } from "@/lib/types";
 import { cn, formatRating, winnersLabel } from "@/lib/utils";
 import { AdminCard, AdminPageHeader } from "@/pages/admin/admin-ui";
 import {
+  FINAL_GROUPS_OPTIONS,
   GROUP_SIZE_OPTIONS,
+  hasFinalGroups,
   hasGroupSize,
   SCHEMES,
   schemeById,
@@ -45,6 +47,7 @@ import {
 import {
   bracketRounds,
   computePlaces,
+  draftDrawSettings,
   draftFinished,
   groupWinnersFromPlaces,
   participantName,
@@ -97,6 +100,9 @@ export default function ConstructorPage() {
   const [heldOn, setHeldOn] = useState(today);
   const [schemeId, setSchemeId] = useState<SchemeId>("groups_bracket");
   const [groupSize, setGroupSize] = useState(6);
+  // Схема «Группы + финальные группы»: сколько выходит и сколько будет финалов.
+  const [advance, setAdvance] = useState(2);
+  const [finals, setFinals] = useState(2);
   const [bestOf, setBestOf] = useState(5);
   const [selected, setSelected] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -108,6 +114,8 @@ export default function ConstructorPage() {
   const [editHeldOn, setEditHeldOn] = useState(today);
   const [editBestOf, setEditBestOf] = useState(5);
   const [editGroupSize, setEditGroupSize] = useState(6);
+  const [editAdvance, setEditAdvance] = useState(2);
+  const [editFinals, setEditFinals] = useState(2);
   const [savingEdit, setSavingEdit] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
@@ -201,6 +209,8 @@ export default function ConstructorPage() {
         held_on: heldOn,
         scheme_id: schemeId,
         group_size: groupSize,
+        advance,
+        finals,
         best_of: bestOf,
         athlete_ids: selected,
       });
@@ -311,6 +321,9 @@ export default function ConstructorPage() {
     setEditHeldOn(record.tournament.held_on);
     setEditBestOf(record.draft.best_of);
     setEditGroupSize(record.tournament.group_size || 6);
+    const draw = draftDrawSettings(record.draft);
+    setEditAdvance(draw.advance || 2);
+    setEditFinals(draw.finals || 2);
     setAdding(false);
     setEditing(true);
   }
@@ -325,6 +338,8 @@ export default function ConstructorPage() {
         held_on: editHeldOn,
         best_of: editBestOf,
         group_size: editGroupSize,
+        advance: editAdvance,
+        finals: editFinals,
       });
       if (response.item) setRecord(response.item);
       setEditing(false);
@@ -440,6 +455,7 @@ export default function ConstructorPage() {
       : Math.min(...groupSizes) === Math.max(...groupSizes)
         ? `${Math.max(...groupSizes)}`
         : `${Math.min(...groupSizes)}–${Math.max(...groupSizes)}`;
+  const drawSettings = draft ? draftDrawSettings(draft) : { advance: 0, finals: 0 };
 
   return (
     <div className="space-y-6">
@@ -664,7 +680,10 @@ export default function ConstructorPage() {
                           key={value}
                           type="button"
                           className={cn("chip", value === groupSize && "chip-active")}
-                          onClick={() => setGroupSize(value)}
+                          onClick={() => {
+                            setGroupSize(value);
+                            setAdvance((current) => Math.min(current, value - 1));
+                          }}
                           aria-pressed={value === groupSize}
                         >
                           {value} человек
@@ -673,6 +692,48 @@ export default function ConstructorPage() {
                     </div>
                     <p className="mt-2 text-xs leading-relaxed text-graphite-500">
                       Участники делятся подряд по рейтингу: первая группа — сильнейшие.
+                    </p>
+                  </div>
+                )}
+                {hasFinalGroups(schemeById(schemeId)) && (
+                  <div className="mb-5 space-y-4">
+                    <div>
+                      <p className={LABEL}>Выходит из группы</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {Array.from({ length: Math.max(1, groupSize - 1) }, (_, index) => index + 1).map(
+                          (value) => (
+                            <button
+                              key={value}
+                              type="button"
+                              className={cn("chip", value === advance && "chip-active")}
+                              onClick={() => setAdvance(value)}
+                              aria-pressed={value === advance}
+                            >
+                              {value}
+                            </button>
+                          ),
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <p className={LABEL}>Финальных групп</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {FINAL_GROUPS_OPTIONS.map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            className={cn("chip", value === finals && "chip-active")}
+                            onClick={() => setFinals(value)}
+                            aria-pressed={value === finals}
+                          >
+                            {value}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-xs leading-relaxed text-graphite-500">
+                      Первые места групп играют в финале А, вторые — в финале Б и так далее.
+                      Кто не вышел, получает место по таблице своей группы.
                     </p>
                   </div>
                 )}
@@ -931,6 +992,12 @@ export default function ConstructorPage() {
                   <Users size={15} aria-hidden="true" /> группы по {groupSizeLabel}
                 </span>
               )}
+              {hasFinalGroups(scheme) && (
+                <span className="inline-flex items-center gap-2">
+                  <Trophy size={15} aria-hidden="true" /> выходят {drawSettings.advance} · финальных
+                  групп {drawSettings.finals}
+                </span>
+              )}
               <span className="inline-flex items-center gap-2">
                 <ListOrdered size={15} aria-hidden="true" /> встреч: {played} из {total}
               </span>
@@ -991,10 +1058,52 @@ export default function ConstructorPage() {
                             key={value}
                             type="button"
                             className={cn("chip", value === editGroupSize && "chip-active")}
-                            onClick={() => setEditGroupSize(value)}
+                            onClick={() => {
+                              setEditGroupSize(value);
+                              setEditAdvance((current) => Math.min(current, value - 1));
+                            }}
                             disabled={played > 0}
                           >
                             {value} человек
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {hasFinalGroups(scheme) && (
+                    <div>
+                      <span className={LABEL}>Выходит из группы</span>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {Array.from(
+                          { length: Math.max(1, editGroupSize - 1) },
+                          (_, index) => index + 1,
+                        ).map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            className={cn("chip", value === editAdvance && "chip-active")}
+                            onClick={() => setEditAdvance(value)}
+                            disabled={played > 0}
+                          >
+                            {value}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {hasFinalGroups(scheme) && (
+                    <div>
+                      <span className={LABEL}>Финальных групп</span>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {FINAL_GROUPS_OPTIONS.map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            className={cn("chip", value === editFinals && "chip-active")}
+                            onClick={() => setEditFinals(value)}
+                            disabled={played > 0}
+                          >
+                            {value}
                           </button>
                         ))}
                       </div>
