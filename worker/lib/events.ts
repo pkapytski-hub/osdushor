@@ -528,6 +528,10 @@ export interface SchemeOption {
   /** Сколько групп создаст вариант и по сколько человек. */
   group_count: number;
   group_size: number;
+  /** У схемы с финальными группами: сколько выходит из группы. */
+  advance?: number;
+  /** У схемы с финальными группами: сколько их будет по факту. */
+  finals?: number;
   pros: string[];
   cons: string[];
 }
@@ -618,7 +622,12 @@ export function schemeOptions(input: {
     allPlaces: boolean,
     pros: string[],
     cons: string[],
-    options: { groupCount: number; groupSize: number } = { groupCount: 0, groupSize: 0 },
+    options: {
+      groupCount: number;
+      groupSize: number;
+      advance?: number;
+      finals?: number;
+    } = { groupCount: 0, groupSize: 0 },
   ): SchemeOption => {
     const needed = Math.max(1, Math.ceil(matches / Math.max(1, Math.floor(window / minutes))));
     return {
@@ -635,6 +644,8 @@ export function schemeOptions(input: {
       all_places: allPlaces,
       group_count: options.groupCount,
       group_size: options.groupSize,
+      advance: options.advance,
+      finals: options.finals,
       pros,
       cons,
     };
@@ -685,6 +696,23 @@ export function schemeOptions(input: {
   const allBracketMatches = bracketMatches(n);
   const allBracketDepth = bracketDepth(n);
   const [allBracketPlayerMin, allBracketPlayerMax] = bracketPlayerRange(n);
+  // «Группы + финальные группы»: расклад как в конструкторе — первые места
+  // групп играют финал А, вторые — финал Б. Размеры финалов считаем по тем же
+  // размерам групп, что даст жеребьёвка.
+  const finalSizes = Array.from({ length: advance }, () => 0);
+  for (let place = 1; place <= advance; place += 1) {
+    const bucket = groupSizes.filter((size) => size >= place).length;
+    if (bucket === 0) continue;
+    finalSizes[Math.min(place, advance) - 1] += bucket;
+  }
+  const playedFinalSizes = finalSizes.filter((size) => size > 0);
+  const finalGroupCount = playedFinalSizes.length;
+  const finalMatches =
+    playedFinalSizes.length > 0 ? groupMatchPlan(planEntries(playedFinalSizes)).length : 0;
+  const finalSizeMin = playedFinalSizes.length > 0 ? Math.min(...playedFinalSizes) : 0;
+  const finalSizeMax = playedFinalSizes.length > 0 ? Math.max(...playedFinalSizes) : 0;
+  const finalRounds =
+    playedFinalSizes.length > 0 ? Math.max(...playedFinalSizes.map(scheduleRounds)) : 0;
 
   return [
     make(
@@ -722,6 +750,18 @@ export function schemeOptions(input: {
       ["Быстро и привычно", "Сильнейшие встречаются в финале"],
       ["Места ниже призовых делятся по группам", ...groupsGap],
       { groupCount, groupSize: groupSizeMax },
+    ),
+    make(
+      "groups_final_groups",
+      "Группы + финальные группы",
+      `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)}, из каждой выходят ${advance}; финальных групп ${finalGroupCount} ${groupSizePhrase(finalSizeMin, finalSizeMax)}.`,
+      groupsPlanMatches + finalMatches,
+      [groupSizeMin - 1 + Math.max(0, finalSizeMin - 1), groupSizeMax - 1 + Math.max(0, finalSizeMax - 1)],
+      groupRounds + finalRounds,
+      true,
+      ["Второй этап — тоже группы", "Все места разыграны"],
+      ["Финальные группы дольше сетки", ...groupsGap],
+      { groupCount, groupSize: groupSizeMax, advance, finals: finalGroupCount },
     ),
     make(
       "bracket_all",

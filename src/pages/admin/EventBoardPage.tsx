@@ -918,6 +918,22 @@ function SchemeTab({
                     <dt className="text-[11px] uppercase tracking-wider text-graphite-400">Все места</dt>
                     <dd>{option.all_places ? "да" : "нет"}</dd>
                   </div>
+                  {option.advance ? (
+                    <div>
+                      <dt className="text-[11px] uppercase tracking-wider text-graphite-400">
+                        Выход из группы
+                      </dt>
+                      <dd>{option.advance}</dd>
+                    </div>
+                  ) : null}
+                  {option.advance ? (
+                    <div>
+                      <dt className="text-[11px] uppercase tracking-wider text-graphite-400">
+                        Финальных групп
+                      </dt>
+                      <dd>{option.finals ?? 0}</dd>
+                    </div>
+                  ) : null}
                 </dl>
                 <ul className="mt-3 space-y-1 text-xs">
                   {option.pros.map((pro) => (
@@ -928,16 +944,26 @@ function SchemeTab({
                   ))}
                 </ul>
               </div>
-              {canEdit && (
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm mt-4"
-                  onClick={() => apply(option)}
-                  disabled={Boolean(busy)}
-                >
-                  {busy === option.id ? "Применяем…" : "Применить и развести"}
-                </button>
-              )}
+              {canEdit &&
+                (option.id === "groups_final_groups" ? (
+                  <p className="mt-4 border-l-2 border-navy-100 pl-3 text-xs leading-relaxed text-graphite-500">
+                    Эта схема собирается в{" "}
+                    <Link to="/admin/konstruktor" className="underline hover:text-accent-600">
+                      конструкторе турнира
+                    </Link>
+                    : там выбирают выход из группы и число финалов, а финальные группы строятся
+                    сами после группового этапа.
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm mt-4"
+                    onClick={() => apply(option)}
+                    disabled={Boolean(busy)}
+                  >
+                    {busy === option.id ? "Применяем…" : "Применить и развести"}
+                  </button>
+                ))}
             </AdminCard>
           ))}
         </div>
