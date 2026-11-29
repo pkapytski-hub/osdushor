@@ -491,6 +491,25 @@ export function roundLabel(match: { place_from: number | null; place_to: number 
   return bracketRoundLabel(from, to, matchCount);
 }
 
+/** «1 группа», «3 группы», «6 групп». */
+function groupsWord(count: number): string {
+  const rest100 = count % 100;
+  const rest10 = count % 10;
+  const word =
+    rest100 >= 11 && rest100 <= 14 ? "групп" : rest10 === 1 ? "группа" : rest10 >= 2 && rest10 <= 4 ? "группы" : "групп";
+  return `${count} ${word}`;
+}
+
+/** «по 6 человек», «по 3–4 человека» — как люди реально поделятся. */
+function groupSizePhrase(min: number, max: number): string {
+  const label = min === max ? `${max}` : `${min}–${max}`;
+  const rest100 = max % 100;
+  const rest10 = max % 10;
+  const few = rest10 >= 2 && rest10 <= 4 && !(rest100 >= 12 && rest100 <= 14);
+  const word = few ? "человека" : "человек";
+  return `по ${label} ${word}`;
+}
+
 /** Вариант системы проведения для подбора. */
 export interface SchemeOption {
   id: string;
@@ -577,8 +596,7 @@ export function schemeOptions(input: {
   const groupsMatches = groupSizes.reduce((sum, size) => sum + (size * (size - 1)) / 2, 0);
   // Название схемы — правило школы, а не расчёт по текущему составу: даже на
   // пустом разряде в подборе должна быть схема «Группы 5–6».
-  const groupShort = "Нужно от 5 участников в разряде";
-  const groupsGap = n < 5 ? [groupShort] : [];
+  const groupsGap = n < 5 ? ["Нужно от 5 участников в разряде"] : [];
   const advance = 2;
   const qualifiers = Math.min(n, groupCount * advance);
   const bracketSize = 2 ** Math.ceil(Math.log2(Math.max(2, qualifiers)));
@@ -601,7 +619,7 @@ export function schemeOptions(input: {
     make(
       "groups",
       "Группы 5–6",
-      `${groupCount} групп(ы), каждый с каждым внутри группы.`,
+      `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)} — каждый с каждым внутри группы.`,
       groupsMatches,
       [groupSizeMin - 1, groupSizeMax - 1],
       groupSizeMax - 1,
@@ -613,7 +631,7 @@ export function schemeOptions(input: {
     make(
       "groups_bracket",
       "Группы + сетка",
-      `Группы 5–6, из каждой выходят ${advance}.`,
+      `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)}, из каждой выходят ${advance}.`,
       groupsMatches + bracketMatches,
       [groupSizeMin - 1, groupSizeMax - 1 + Math.ceil(Math.log2(qualifiers))],
       groupSizeMax - 1 + Math.ceil(Math.log2(Math.max(2, qualifiers))),
