@@ -650,7 +650,8 @@ function DrawTab({
   reload: () => void;
 }) {
   const active = entrants.filter((entrant) => entrant.status !== "withdrawn");
-  const suggested = Math.max(1, Math.min(8, Math.ceil(active.length / 4)));
+  // По правилам школы в группе 5–6 человек: столько групп и подставляем.
+  const suggested = Math.max(1, Math.ceil(active.length / 6));
   const [groups, setGroups] = useState(suggested);
   const [mode, setMode] = useState<"snake" | "random" | "uniform" | "blocks">("snake");
   const [advance, setAdvance] = useState(2);

@@ -593,15 +593,36 @@ export function schemeOptions(input: {
   const groupSizes = Array.from({ length: groupCount }, (_, index) => groupBase + (index < groupExtra ? 1 : 0));
   const groupSizeMin = Math.min(...groupSizes);
   const groupSizeMax = Math.max(...groupSizes);
-  const groupsMatches = groupSizes.reduce((sum, size) => sum + (size * (size - 1)) / 2, 0);
   // Название схемы — правило школы, а не расчёт по текущему составу: даже на
   // пустом разряде в подборе должна быть схема «Группы 5–6».
   const groupsGap = n < 5 ? ["Нужно от 5 участников в разряде"] : [];
   const advance = 2;
   const qualifiers = Math.min(n, groupCount * advance);
-  const bracketSize = 2 ** Math.ceil(Math.log2(Math.max(2, qualifiers)));
-  const bracketMatches = bracketSize - 1;
-  const allPlacesMatches = Math.max(0, 2 * qualifiers - 2);
+  // Встречи считаем теми же функциями, что и движок: у групп — план пар
+  // внутри групп, у сетки — полная схема со всеми блоками мест. Иначе
+  // карточка обещает одну цифру, а после «Применить» выходит другая.
+  const planEntries = (sizes: number[]): DrawnEntrant[] => {
+    const list: DrawnEntrant[] = [];
+    sizes.forEach((size, groupIndex) => {
+      for (let index = 0; index < size; index += 1) {
+        list.push({
+          id: `plan-${groupIndex + 1}-${index + 1}`,
+          name: `Участник ${index + 1}`,
+          rating: 0,
+          group_no: groupIndex + 1,
+          seed: index + 1,
+        });
+      }
+    });
+    return list;
+  };
+  const bracketMatches = (count: number) =>
+    bracketScheme(planEntries([count]), []).rounds.reduce((sum, round) => sum + round.matches, 0);
+  const bracketDepth = (count: number) => Math.ceil(Math.log2(Math.max(2, count)));
+  const groupsPlanMatches = groupMatchPlan(planEntries(groupSizes)).length;
+  const playoffMatches = bracketMatches(qualifiers);
+  const allBracketMatches = bracketMatches(n);
+  const allBracketDepth = bracketDepth(n);
 
   return [
     make(
@@ -614,13 +635,13 @@ export function schemeOptions(input: {
       true,
       ["Каждое место честно разыграно", "Не нужна жеребьёвка по силе"],
       ["Больше всего встреч", "Долго при большом составе"],
-      { groupCount: n <= 16 ? 1 : groupCount, groupSize: n <= 16 ? n : groupSizeMax },
+      { groupCount: 1, groupSize: n },
     ),
     make(
       "groups",
       "Группы 5–6",
       `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)} — каждый с каждым внутри группы.`,
-      groupsMatches,
+      groupsPlanMatches,
       [groupSizeMin - 1, groupSizeMax - 1],
       groupSizeMax - 1,
       true,
@@ -632,36 +653,24 @@ export function schemeOptions(input: {
       "groups_bracket",
       "Группы + сетка",
       `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)}, из каждой выходят ${advance}.`,
-      groupsMatches + bracketMatches,
-      [groupSizeMin - 1, groupSizeMax - 1 + Math.ceil(Math.log2(qualifiers))],
-      groupSizeMax - 1 + Math.ceil(Math.log2(Math.max(2, qualifiers))),
+      groupsPlanMatches + playoffMatches,
+      [groupSizeMin - 1, groupSizeMax - 1 + bracketDepth(qualifiers)],
+      groupSizeMax - 1 + bracketDepth(qualifiers),
       false,
       ["Быстро и привычно", "Сильнейшие встречаются в финале"],
       ["Места ниже призовых делятся по группам", ...groupsGap],
       { groupCount, groupSize: groupSizeMax },
     ),
     make(
-      "bracket",
-      "Олимпийская",
-      "Сетка на вылет с матчем за 3-е место.",
-      bracketSize - 1,
-      [1, Math.ceil(Math.log2(bracketSize))],
-      Math.ceil(Math.log2(bracketSize)),
-      false,
-      ["Самое быстрое", "Понятная сетка"],
-      ["Разыграны только 1–3 места"],
-      { groupCount: 0, groupSize: 0 },
-    ),
-    make(
       "bracket_all",
-      "Олимпийская со всеми местами",
-      "Проигравший не выбывает: доигрывает свой блок мест.",
-      allPlacesMatches,
-      [1, 2 * Math.ceil(Math.log2(bracketSize))],
-      2 * Math.ceil(Math.log2(bracketSize)),
+      "Олимпийская",
+      "Сетка на вылет: проигравший не выбывает, а доигрывает свой блок мест.",
+      allBracketMatches,
+      [1, allBracketDepth],
+      allBracketDepth,
       true,
       ["Каждое место разыграно", "Не нужны группы"],
-      ["Больше встреч, чем в простой сетке"],
+      ["Больше встреч, чем у групп при том же составе"],
       { groupCount: 0, groupSize: 0 },
     ),
   ].sort((a, b) => Number(b.fits) - Number(a.fits) || a.minutes - b.minutes);
