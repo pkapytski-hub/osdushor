@@ -224,6 +224,7 @@ function bracketRounds(group: EventBoardGroup, bestOf: number): TournamentPlayof
         place_from: first.place_from ?? null,
         place_to: Math.max(...ordered.map((match) => match.place_to ?? match.place_from ?? 1)),
         label: first.round_title ?? `${first.round}-й круг`,
+        extra: true,
         matches: ordered.map(bracketMatch),
         best_of: bestOf,
         sets_to_win: setsToWin(bestOf),

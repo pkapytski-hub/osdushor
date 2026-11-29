@@ -442,6 +442,8 @@ export interface TournamentPlayoffRound {
   matches: TournamentMatch[];
   /** Сколько встреч должно быть в круге: остальные рисуются пустыми. */
   planned?: number;
+  /** Круг добран из встреч вне схемы: жеребьёвку переделывали. */
+  extra?: boolean;
   best_of: number;
   sets_to_win: number;
 }

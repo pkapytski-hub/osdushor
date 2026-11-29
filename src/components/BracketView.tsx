@@ -179,8 +179,13 @@ function BlockBracket({
   places?: Map<string, number>;
   lastMatch?: Map<string, string>;
 }) {
-  const firstRoundMatches = block[0]?.planned ?? block[0]?.matches.length ?? 0;
-  const rowsCount = Math.max(firstRoundMatches, 1) * 4;
+  // Есть встречи вне схемы: жеребьёвку переделывали, и пустые места схемы
+  // могут быть их же следами. Тогда рисуем только заведённые встречи, и счёт
+  // в шапке совпадает с числом карточек.
+  const stale = block.some((round) => round.extra);
+  const cardsOf = (round: TournamentPlayoffRound): number =>
+    stale ? round.matches.length : Math.max(round.planned ?? round.matches.length, round.matches.length);
+  const rowsCount = Math.max(block[0] ? cardsOf(block[0]) : 0, 1) * 4;
   const allMatches = block.flatMap((round) => round.matches);
   const played = allMatches.filter((match) => match.score_a !== null && match.score_b !== null).length;
   // Встречи заводятся по мере определения участников, поэтому полное число
@@ -189,14 +194,11 @@ function BlockBracket({
   const blockTo = block.every((round) => round.place_to !== null)
     ? Math.max(...block.map((round) => Number(round.place_to)))
     : null;
-  const plannedAll = block.reduce(
-    (sum, round) => sum + Math.max(round.planned ?? round.matches.length, round.matches.length),
-    0,
-  );
+  const cards = block.reduce((sum, round) => sum + cardsOf(round), 0);
   const planned =
-    blockFrom !== null && blockTo !== null
-      ? Math.max(allMatches.length, plannedAll, blockTo - blockFrom)
-      : Math.max(allMatches.length, plannedAll);
+    !stale && blockFrom !== null && blockTo !== null
+      ? Math.max(cards, blockTo - blockFrom)
+      : cards;
 
   return (
     <div className="border border-navy-100 bg-white">
@@ -226,7 +228,7 @@ function BlockBracket({
             </div>
           ))}
           {block.flatMap((round, roundIndex) => {
-            const total = Math.max(round.planned ?? round.matches.length, round.matches.length);
+            const total = cardsOf(round);
             const bySlot = new Map(round.matches.map((match) => [match.slot ?? 0, match]));
             return Array.from({ length: total }, (_, matchIndex) => {
               const match = bySlot.get(matchIndex + 1) ?? round.matches[matchIndex];

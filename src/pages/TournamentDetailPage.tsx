@@ -71,12 +71,14 @@ function eventBracketRounds(group: EventGroup, bestOf: number): TournamentPlayof
     label: string,
     planned: number,
     matches: EventMatch[],
+    extra = false,
   ): TournamentPlayoffRound => ({
     round,
     place_from: placeFrom,
     place_to: placeTo,
     label,
     planned,
+    extra,
     best_of: bestOf,
     sets_to_win: sets,
     matches: matches.map(bracketMatch),
@@ -121,6 +123,7 @@ function eventBracketRounds(group: EventGroup, bestOf: number): TournamentPlayof
         first.round_title ?? `${first.round}-й круг`,
         ordered.length,
         ordered,
+        true,
       );
     });
     return [...rounds, ...extraRounds].sort(
