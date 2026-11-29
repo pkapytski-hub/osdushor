@@ -297,6 +297,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                         matches={eventCrossMatches(group)}
                         look="paper"
                         title={`${group.title}: встречи по парам`}
+                        className="-mx-4 px-4 pb-3 sm:mx-0 sm:px-3"
                       />
                     )}
                     {group.standings.length > 0 && group.matches.length > 0 && (
@@ -1076,6 +1077,7 @@ export default function TournamentDetailPage() {
                       matches={group.matches}
                       ratings={rated ? ratingByAthlete : undefined}
                       look="paper"
+                      className="px-4 pb-3 sm:px-3"
                     />
                   )}
                   <div className="space-y-3 px-4 py-3">
@@ -1248,6 +1250,7 @@ export default function TournamentDetailPage() {
                 matches={group.matches}
                 ratings={rated ? ratingByAthlete : undefined}
                 look="paper"
+                className="px-4 pb-3 sm:px-3"
               />
               <div className="px-4 py-3">
                 <ResultsToggle title="Результаты встреч списком">
