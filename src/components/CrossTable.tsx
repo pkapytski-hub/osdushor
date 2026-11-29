@@ -206,7 +206,6 @@ export function CrossTable({
               const before = rating?.rating_before ?? row.rating_before;
               const after = rating?.rating_after ?? null;
               const delta = after === null ? null : after - before;
-              const setsDiff = row.sets_for - row.sets_against;
 
               return (
                 <tr key={row.athlete_id} className="border-b border-paper-line last:border-b-0">
@@ -227,10 +226,6 @@ export function CrossTable({
                       <div className="min-w-0">
                         <div className="break-words text-[12px] font-semibold leading-tight text-ink-900 sm:truncate sm:text-[13.5px]">
                           {row.full_name}
-                        </div>
-                        <div className="mt-0.5 text-[10.5px] leading-tight text-ink-400 tabular-nums sm:text-[11px]">
-                          {row.wins}-{row.losses} · {setsDiff > 0 ? "+" : ""}
-                          {setsDiff}
                         </div>
                       </div>
                     </div>
