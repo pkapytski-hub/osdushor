@@ -793,6 +793,11 @@ export interface PublicEventView {
       matches: Array<{
         round: number;
         round_title: string;
+        /** Блок сетки: с какого по какое место разыгрывает встреча. */
+        place_from: number | null;
+        place_to: number | null;
+        /** Номер встречи в порядке игры: 1, 2, 3 … */
+        number: number | null;
         a_name: string;
         b_name: string;
         sets_a: number | null;
@@ -806,6 +811,14 @@ export interface PublicEventView {
         scheduled_at: string | null;
         /** Когда встречу вызвали на стол; null — вызова не было. */
         called_at: string | null;
+      }>;
+      /** Полная схема сетки: все круги и блоки мест, даже без известных пар. */
+      rounds: Array<{
+        round: number;
+        place_from: number;
+        place_to: number;
+        label: string;
+        matches: number;
       }>;
     }>;
   }>;

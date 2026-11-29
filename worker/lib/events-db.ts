@@ -1760,6 +1760,11 @@ export interface PublicStageView {
     matches: Array<{
       round: number;
       round_title: string;
+      /** Блок сетки: с какого по какое место разыгрывает встреча. */
+      place_from: number | null;
+      place_to: number | null;
+      /** Номер встречи в порядке игры: 1, 2, 3 … */
+      number: number | null;
       a_name: string;
       b_name: string;
       sets_a: number | null;
@@ -1771,6 +1776,14 @@ export interface PublicStageView {
       table_no: number | null;
       scheduled_at: string | null;
       called_at: string | null;
+    }>;
+    /** Полная схема сетки: все круги и блоки мест, даже без известных пар. */
+    rounds: Array<{
+      round: number;
+      place_from: number;
+      place_to: number;
+      label: string;
+      matches: number;
     }>;
   }>;
 }
@@ -1839,6 +1852,9 @@ export async function publicEventViews(
           matches: group.matches.map((match) => ({
             round: match.round,
             round_title: match.round_title,
+            place_from: match.place_from,
+            place_to: match.place_to,
+            number: match.number,
             a_name: match.a_name,
             b_name: match.b_name,
             sets_a: match.sets_a,
@@ -1855,6 +1871,17 @@ export async function publicEventViews(
                   ? "b"
                   : null,
           })),
+          // Круги сетки нужны публичной странице: родители смотрят сетку,
+          // а не список встреч. Схему уже посчитал loadBoard.
+          rounds: (group.rounds ?? [])
+            .filter((round) => round.bracket_no === group.no)
+            .map((round) => ({
+              round: round.round,
+              place_from: round.place_from,
+              place_to: round.place_to,
+              label: round.label,
+              matches: round.matches,
+            })),
         })),
       })),
       places: places.map((place) => ({

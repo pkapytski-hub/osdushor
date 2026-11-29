@@ -60,6 +60,19 @@ function scoreLabel(match: TournamentMatch, side: "a" | "b"): number | string | 
   return own;
 }
 
+/**
+ * Стол и время встречи под именами: родители ищут ребёнка на сетке и сразу
+ * видят, куда идти. Вызов на стол помечаем точкой, как на табло.
+ */
+function matchMeta(match: TournamentMatch): string {
+  const parts: string[] = [];
+  if (match.table_no) parts.push(`Стол ${match.table_no}`);
+  const time = match.scheduled_at ? /T(\d{2}:\d{2})/.exec(match.scheduled_at)?.[1] : null;
+  if (time) parts.push(time);
+  if (match.called_at) parts.push("вызвана");
+  return parts.join(" · ");
+}
+
 function MatchCard({
   match,
   places,
@@ -74,6 +87,7 @@ function MatchCard({
   const played = match.score_a !== null && match.score_b !== null;
   const placeFor = (id: string): number | null =>
     lastMatch?.get(id) === match.id ? places?.get(id) ?? null : null;
+  const meta = matchMeta(match);
   const rows = [
     {
       name: match.player_a_name,
@@ -120,6 +134,14 @@ function MatchCard({
           </span>
         </div>
       ))}
+      {meta && (
+        <div className="flex items-center gap-1.5 text-[10px] leading-tight text-graphite-500">
+          {match.called_at && (
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-600" aria-hidden="true" />
+          )}
+          <span className="truncate">{meta}</span>
+        </div>
+      )}
     </div>
   );
 }

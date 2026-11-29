@@ -184,7 +184,8 @@ function MatchRow({
 function bracketRounds(group: EventBoardGroup, bestOf: number): TournamentPlayoffRound[] {
   // Сервер отдаёт полную схему: все блоки и круги, даже без известных пар.
   if (group.rounds?.length) {
-    return [...group.rounds]
+    const used = new Set<EventMatch>();
+    const rounds = [...group.rounds]
       .sort((a, b) => a.place_from - b.place_from || a.round - b.round)
       .map((meta) => ({
         round: meta.round,
@@ -193,12 +194,46 @@ function bracketRounds(group: EventBoardGroup, bestOf: number): TournamentPlayof
         label: meta.label,
         planned: meta.matches,
         matches: group.matches
-          .filter((match) => (match.place_from ?? 1) === meta.place_from && match.round === meta.round)
+          .filter((match) => {
+            const hit =
+              (match.place_from ?? 1) === meta.place_from && match.round === meta.round;
+            if (hit) used.add(match);
+            return hit;
+          })
           .sort((a, b) => a.slot - b.slot)
           .map(bracketMatch),
         best_of: bestOf,
         sets_to_win: setsToWin(bestOf),
       }));
+    // Жеребьёвку переделывали: у встречи остался круг, которого в схеме уже нет.
+    // Такие встречи показываем отдельным кругом в своём блоке мест — иначе они
+    // пропадают из схемы, хотя счёт у них есть.
+    const extra = new Map<string, EventMatch[]>();
+    for (const match of group.matches) {
+      if (used.has(match)) continue;
+      const key = `${match.place_from ?? ""}:${match.round}`;
+      const list = extra.get(key) ?? [];
+      list.push(match);
+      extra.set(key, list);
+    }
+    const extraRounds = [...extra.values()].map((matches) => {
+      const ordered = [...matches].sort((a, b) => a.slot - b.slot);
+      const first = ordered[0];
+      return {
+        round: first.round,
+        place_from: first.place_from ?? null,
+        place_to: Math.max(...ordered.map((match) => match.place_to ?? match.place_from ?? 1)),
+        label: first.round_title ?? `${first.round}-й круг`,
+        matches: ordered.map(bracketMatch),
+        best_of: bestOf,
+        sets_to_win: setsToWin(bestOf),
+      };
+    });
+    return [...rounds, ...extraRounds].sort(
+      (a, b) =>
+        (a.place_from ?? Number.MAX_SAFE_INTEGER) - (b.place_from ?? Number.MAX_SAFE_INTEGER) ||
+        a.round - b.round,
+    );
   }
   // В олимпийской системе у одного номера круга несколько блоков мест:
   // группируем по паре «блок + круг», иначе схема склеивается в один круг.

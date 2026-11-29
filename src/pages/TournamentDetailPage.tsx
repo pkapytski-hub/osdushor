@@ -13,7 +13,8 @@ import { cn, formatRating, winnersLabel } from "@/lib/utils";
 import { TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } from "../../worker/lib/seo";
 import { groupWinnersFromPlaces } from "../../worker/lib/stages";
 import { walkoverLabel } from "../../worker/lib/events";
-import type { PublicEventView, TournamentMatch } from "@/lib/types";
+import { setsToWin } from "../../worker/lib/tournament";
+import type { PublicEventView, TournamentMatch, TournamentPlayoffRound } from "@/lib/types";
 
 function eventScore(match: PublicEventView["stages"][number]["groups"][number]["matches"][number]): string {
   const walkover = walkoverLabel(match.walkover_side);
@@ -22,12 +23,137 @@ function eventScore(match: PublicEventView["stages"][number]["groups"][number]["
   return `${match.sets_a}:${match.sets_b}`;
 }
 
+type EventGroup = PublicEventView["stages"][number]["groups"][number];
+type EventMatch = EventGroup["matches"][number];
+
+/** Встреча публичной выдачи в виде, который понимает схема сетки. */
+function bracketMatch(match: EventMatch, index: number): TournamentMatch {
+  const winner = match.winner === "a" ? match.a_name : match.winner === "b" ? match.b_name : null;
+  return {
+    id: `${match.round}:${match.place_from ?? 0}:${index}`,
+    stage: "playoff",
+    group_no: null,
+    round: match.round,
+    slot: 0,
+    place_from: match.place_from,
+    place_to: match.place_to,
+    number: match.number,
+    // У разрядов конструктора участники приходят именами, без id: для подписи
+    // мест и строк сетки этого хватает.
+    player_a: match.a_name,
+    player_b: match.b_name,
+    player_a_name: match.a_name,
+    player_b_name: match.b_name,
+    score_a: match.sets_a,
+    score_b: match.sets_b,
+    tech_loss_a: match.walkover_side === "a",
+    tech_loss_b: match.walkover_side === "b",
+    winner_id: winner,
+    delta_a: null,
+    delta_b: null,
+    scheduled_at: match.scheduled_at,
+    table_no: match.table_no,
+    called_at: match.called_at,
+  };
+}
+
+/**
+ * Круги сетки разряда. Схему считает сервер и отдаёт в rounds: все блоки мест
+ * и круги, даже где пары ещё не известны. У разрядов без схемы собираем по
+ * номеру круга, чтобы сетка не пропала.
+ */
+function eventBracketRounds(group: EventGroup, bestOf: number): TournamentPlayoffRound[] {
+  const sets = setsToWin(bestOf);
+  const make = (
+    round: number,
+    placeFrom: number | null,
+    placeTo: number | null,
+    label: string,
+    planned: number,
+    matches: EventMatch[],
+  ): TournamentPlayoffRound => ({
+    round,
+    place_from: placeFrom,
+    place_to: placeTo,
+    label,
+    planned,
+    best_of: bestOf,
+    sets_to_win: sets,
+    matches: matches.map(bracketMatch),
+  });
+  const scheme = group.rounds ?? [];
+  if (scheme.length > 0) {
+    const used = new Set<EventMatch>();
+    const rounds = [...scheme]
+      .sort((a, b) => a.place_from - b.place_from || a.round - b.round)
+      .map((meta) =>
+        make(
+          meta.round,
+          meta.place_from,
+          meta.place_to,
+          meta.label,
+          meta.matches,
+          group.matches.filter((match) => {
+            const hit = (match.place_from ?? 1) === meta.place_from && match.round === meta.round;
+            if (hit) used.add(match);
+            return hit;
+          }),
+        ),
+      );
+    // Жеребьёвку переделывали: у встречи остался круг, которого в схеме уже нет.
+    // Такие встречи показываем отдельным кругом в своём блоке мест — иначе они
+    // пропадают из сетки, хотя счёт у них есть.
+    const extra = new Map<string, EventMatch[]>();
+    for (const match of group.matches) {
+      if (used.has(match)) continue;
+      const key = `${match.place_from ?? ""}:${match.round}`;
+      const list = extra.get(key) ?? [];
+      list.push(match);
+      extra.set(key, list);
+    }
+    const extraRounds = [...extra.values()].map((matches) => {
+      const first = matches[0];
+      const ordered = [...matches].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+      return make(
+        first.round,
+        first.place_from ?? null,
+        first.place_to ?? null,
+        first.round_title ?? `${first.round}-й круг`,
+        ordered.length,
+        ordered,
+      );
+    });
+    return [...rounds, ...extraRounds].sort(
+      (a, b) =>
+        (a.place_from ?? Number.MAX_SAFE_INTEGER) - (b.place_from ?? Number.MAX_SAFE_INTEGER) ||
+        a.round - b.round,
+    );
+  }
+  const byRound = new Map<number, EventMatch[]>();
+  for (const match of group.matches) {
+    const list = byRound.get(match.round) ?? [];
+    list.push(match);
+    byRound.set(match.round, list);
+  }
+  return [...byRound.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([round, matches]) =>
+      make(round, null, null, matches[0]?.round_title ?? `${round}-й круг`, matches.length, matches),
+    );
+}
+
+/** Места разряда по имени участника: подпись «N место» ставится там, где решена. */
+function placesByName(event: PublicEventView): Map<string, number> {
+  return new Map(event.places.map((place) => [place.name, place.place]));
+}
+
 /** Разряды соревнования нового конструктора: состав, группы, сетки, места. */
 function EventsSection({ events }: { events: PublicEventView[] }) {
   return (
     <div className="space-y-12">
       {events.map((event) => {
         const live = eventLiveState(event);
+        const placeMap = placesByName(event);
         return (
           <section key={event.id} className="space-y-5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-navy-100 pb-2">
@@ -95,8 +221,10 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                     {stage.kind === "groups" ? "Групповой этап" : "Сетка"}
                   </span>
                 </div>
-                {stage.groups.map((group) => (
-                  <div key={group.no} className="space-y-3">
+                {stage.groups.map((group) => {
+                  const rounds = stage.kind === "bracket" ? eventBracketRounds(group, event.best_of) : [];
+                  return (
+                    <div key={group.no} className="space-y-3">
                     <h4 className="text-base">{group.title}</h4>
                     {group.standings.length > 0 && (
                       <div className="overflow-x-auto border border-navy-100">
@@ -130,7 +258,10 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                         </table>
                       </div>
                     )}
-                    {group.matches.length > 0 && (
+                    {stage.kind === "bracket" && (
+                      <BracketView rounds={rounds} places={placeMap} />
+                    )}
+                    {group.matches.length > 0 && stage.kind === "groups" && (
                       <div className="divide-y divide-navy-100 border border-navy-100 bg-white">
                         {group.matches.map((match, index) => (
                           <div key={`${match.a_name}-${match.b_name}-${index}`} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 py-2 text-sm">
@@ -145,8 +276,25 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                         ))}
                       </div>
                     )}
-                  </div>
-                ))}
+                    {group.matches.length > 0 && stage.kind === "bracket" && (
+                      <ResultsToggle title="Результаты встреч списком">
+                        <div className="space-y-4">
+                          {rounds
+                            .filter((round) => round.matches.length > 0)
+                            .map((round) => (
+                              <div key={`${round.place_from ?? 0}:${round.round}`} className="space-y-2">
+                                <h4 className="font-display text-[12px] uppercase tracking-[0.16em] text-graphite-500">
+                                  {round.label}
+                                </h4>
+                                <MatchesTable matches={round.matches} />
+                              </div>
+                            ))}
+                        </div>
+                      </ResultsToggle>
+                    )}
+                    </div>
+                  );
+                })}
               </div>
             ))}
           </section>
