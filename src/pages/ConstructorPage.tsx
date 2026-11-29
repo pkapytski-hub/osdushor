@@ -56,7 +56,7 @@ import {
   type Stage,
   type StageMatch,
 } from "../../worker/lib/stages";
-import { setsToWin } from "../../worker/lib/tournament";
+import { planGroupSizes, setsToWin } from "../../worker/lib/tournament";
 
 // Конструктор турнира: схема, этапы, группы и сетки, встречи со счётом
 // по партиям и итоговые места. Всё сохраняется в базу сразу — после
@@ -427,6 +427,19 @@ export default function ConstructorPage() {
   const total = draft
     ? draft.stages.reduce((sum, stage) => sum + stageMatchTotals(stage).planned, 0)
     : 0;
+  // В группе может оказаться больше людей, чем выбранный размер: 13 участников
+  // при лимите 6 делятся на группы по 7 и 6. Размеры берём у planGroupSizes —
+  // этой же функцией делит участников движок.
+  const groupSizes = planGroupSizes(
+    record?.tournament.participants ?? 0,
+    record?.tournament.group_size || 6,
+  );
+  const groupSizeLabel =
+    groupSizes.length === 0
+      ? `${record?.tournament.group_size ?? 6}`
+      : Math.min(...groupSizes) === Math.max(...groupSizes)
+        ? `${Math.max(...groupSizes)}`
+        : `${Math.min(...groupSizes)}–${Math.max(...groupSizes)}`;
 
   return (
     <div className="space-y-6">
@@ -915,7 +928,7 @@ export default function ConstructorPage() {
               </span>
               {hasGroupSize(scheme) && (
                 <span className="inline-flex items-center gap-2">
-                  <Users size={15} aria-hidden="true" /> группы по {record.tournament.group_size}
+                  <Users size={15} aria-hidden="true" /> группы по {groupSizeLabel}
                 </span>
               )}
               <span className="inline-flex items-center gap-2">

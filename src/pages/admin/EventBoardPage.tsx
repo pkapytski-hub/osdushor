@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { BracketView, bracketTotals } from "@/components/BracketView";
 import { AdminCard, AdminPageHeader } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
-import { bracketSize, byeSeats, setsToWin } from "../../../worker/lib/tournament";
+import { bracketSize, byeSeats, planGroupSizes, setsToWin } from "../../../worker/lib/tournament";
 import { WALKOVER_WIN_A, WALKOVER_WIN_B, walkoverLabel } from "../../../worker/lib/events";
 import type {
   EventAdmin,
@@ -650,8 +650,9 @@ function DrawTab({
   reload: () => void;
 }) {
   const active = entrants.filter((entrant) => entrant.status !== "withdrawn");
-  // По правилам школы в группе 5–6 человек: столько групп и подставляем.
-  const suggested = Math.max(1, Math.ceil(active.length / 6));
+  // Столько групп предлагаем, сколько их получится по правилам школы: размеры
+  // берёт planGroupSizes — им же делит участников конструктор.
+  const suggested = Math.max(1, planGroupSizes(active.length).length);
   const [groups, setGroups] = useState(suggested);
   const [mode, setMode] = useState<"snake" | "random" | "uniform" | "blocks">("snake");
   const [advance, setAdvance] = useState(2);

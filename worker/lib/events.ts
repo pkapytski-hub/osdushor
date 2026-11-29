@@ -12,6 +12,7 @@ import {
   bracketSize,
   getGroupRoundSchedule,
   planBracket,
+  planGroupSizes,
   setsToWin,
   standings,
   type MatchInput,
@@ -640,12 +641,12 @@ export function schemeOptions(input: {
   };
 
   const roundRobinMatches = (n * (n - 1)) / 2;
-  // По правилам школы в группе 5 или 6 человек. Групп столько, сколько нужно,
-  // а участники разложены поровну: разница между группами — не больше человека.
-  const groupCount = Math.max(1, Math.ceil(n / 6));
-  const groupBase = Math.floor(n / groupCount);
-  const groupExtra = n % groupCount;
-  const groupSizes = Array.from({ length: groupCount }, (_, index) => groupBase + (index < groupExtra ? 1 : 0));
+  // По правилам школы в группе 5 или 6 человек (в крайнем случае 7 — лучше,
+  // чем группа из трёх-четырёх). Размеры берём у planGroupSizes: этой же
+  // функцией делит участников конструктор, иначе карточка обещает не то,
+  // что получится после «Применить».
+  const groupSizes = planGroupSizes(n);
+  const groupCount = groupSizes.length;
   const groupSizeMin = Math.min(...groupSizes);
   const groupSizeMax = Math.max(...groupSizes);
   // Название схемы — правило школы, а не расчёт по текущему составу: даже на
@@ -710,9 +711,9 @@ export function schemeOptions(input: {
       "Группы + сетка",
       `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)}, из каждой выходят ${advance}.`,
       groupsPlanMatches + playoffMatches,
-      [groupSizeMin - 1, groupSizeMax - 1 + bracketDepth(qualifiers)],
+      [groupSizeMin - 1, groupSizeMax - 1 + bracketPlayerRange(qualifiers)[1]],
       groupSizeMax - 1 + bracketDepth(qualifiers),
-      false,
+      true,
       ["Быстро и привычно", "Сильнейшие встречаются в финале"],
       ["Места ниже призовых делятся по группам", ...groupsGap],
       { groupCount, groupSize: groupSizeMax },
