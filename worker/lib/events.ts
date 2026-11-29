@@ -9,6 +9,7 @@ import {
   bracketOrder,
   bracketRoundLabel,
   bracketSeatOrder,
+  bracketSize,
   getGroupRoundSchedule,
   planBracket,
   setsToWin,
@@ -531,6 +532,60 @@ export interface SchemeOption {
 }
 
 /**
+ * Сколько встреч проведёт один игрок в олимпийской сетке со всеми местами:
+ * [минимум, максимум] по всем игрокам и всем исходам. Обход повторяет разбивку
+ * planBlock: свободный проход идёт без встречи, победитель остаётся в блоке
+ * мест, проигравший уходит в блок ниже. Поэтому минимум — у того, кто
+ * проигрывает сразу и падает до своего места, максимум — у финалиста.
+ */
+function bracketPlayerRange(count: number): [number, number] {
+  const size = bracketSize(Math.max(2, count));
+  const slots = bracketSeatOrder(size).map((seed) => seed <= count);
+  const walk = (real: boolean[]): Array<[number, number] | null> => {
+    const ranges: Array<[number, number] | null> = real.map(() => null);
+    if (real.filter(Boolean).length <= 1) {
+      real.forEach((on, index) => {
+        if (on) ranges[index] = [0, 0];
+      });
+      return ranges;
+    }
+    const winners: boolean[] = [];
+    const losers: boolean[] = [];
+    for (let index = 0; index < real.length; index += 2) {
+      const first = real[index] === true;
+      const second = real[index + 1] === true;
+      winners.push(first || second);
+      losers.push(first && second);
+    }
+    const up = walk(winners);
+    const down = walk(losers);
+    for (let index = 0; index < real.length; index += 2) {
+      const first = real[index] === true;
+      const second = real[index + 1] === true;
+      if (!first && !second) continue;
+      const next = up[index / 2];
+      if (!next) continue;
+      // Свободный проход: встречи в этом круге нет, счёт не меняется.
+      if (!first || !second) {
+        if (first) ranges[index] = next;
+        else ranges[index + 1] = next;
+        continue;
+      }
+      const below = down[index / 2];
+      if (!below) continue;
+      ranges[index] = [1 + Math.min(next[0], below[0]), 1 + Math.max(next[1], below[1])];
+      ranges[index + 1] = ranges[index];
+    }
+    return ranges;
+  };
+  const ranges = walk(slots).filter((range): range is [number, number] => range !== null);
+  return [
+    Math.min(...ranges.map((range) => range[0])),
+    Math.max(...ranges.map((range) => range[1])),
+  ];
+}
+
+/**
  * Подбор системы: считает варианты по числу участников, столов и окну времени.
  * Время — оценка: параллельно идёт не больше «столов» встреч, но не быстрее
  * числа туров.
@@ -623,6 +678,7 @@ export function schemeOptions(input: {
   const playoffMatches = bracketMatches(qualifiers);
   const allBracketMatches = bracketMatches(n);
   const allBracketDepth = bracketDepth(n);
+  const [allBracketPlayerMin, allBracketPlayerMax] = bracketPlayerRange(n);
 
   return [
     make(
@@ -666,7 +722,7 @@ export function schemeOptions(input: {
       "Олимпийская",
       "Сетка на вылет: проигравший не выбывает, а доигрывает свой блок мест.",
       allBracketMatches,
-      [1, allBracketDepth],
+      [allBracketPlayerMin, allBracketPlayerMax],
       allBracketDepth,
       true,
       ["Каждое место разыграно", "Не нужны группы"],
