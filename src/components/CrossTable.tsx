@@ -74,6 +74,19 @@ export function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || "?";
 }
 
+/** Очки участника: берём готовое число из выдачи, иначе считаем по встречам. */
+function pointsOf(row: CrossTableRow): number {
+  return typeof row.points === "number" ? row.points : row.wins * WIN_POINTS + row.losses * LOSS_POINTS;
+}
+
+/** «1 очко», «2 очка», «12 очков». */
+function pointsLabel(count: number): string {
+  const rest = count % 100;
+  const tail = rest >= 11 && rest <= 14 ? 0 : count % 10;
+  const word = tail === 1 ? "очко" : tail >= 2 && tail <= 4 ? "очка" : "очков";
+  return `${count} ${word}`;
+}
+
 /**
  * Классическая турнирная таблица настольного тенниса («шахматка» / cross-table).
  * Строки и столбцы — участники по номерам посева (1..N), по диагонали — тёмное поле.
@@ -99,7 +112,7 @@ export function CrossTable({
   const pointsCount = new Map<number, number>();
   for (const row of ordered) {
     if (!row.played) continue;
-    const points = typeof row.points === "number" ? row.points : row.wins * WIN_POINTS + row.losses * LOSS_POINTS;
+    const points = pointsOf(row);
     pointsCount.set(points, (pointsCount.get(points) ?? 0) + 1);
   }
 
@@ -127,8 +140,12 @@ export function CrossTable({
   // Страница турнира: без тонких рамок по сетке, зато с кружками игроков,
   // записью встреч под фамилией и подсветкой выигранного счёта.
   if (look === "paper") {
-    return (
-      <div className={cn("overflow-x-auto px-2 pb-3 sm:px-3", className)}>
+    // В группе из пяти и больше участников клетки на телефоне сжимаются до
+    // 18 пикселей и счёт в них не читается. Четвёрке нужно 390 пикселей,
+    // на более узких экранах показываем пары по игрокам.
+    const crowded = ordered.length > 4;
+    const tight = ordered.length > 3;
+    const matrix = (
         <table
           className="w-full table-fixed border-collapse text-center sm:table-auto"
           aria-label={title ?? "Круговая таблица"}
@@ -138,7 +155,7 @@ export function CrossTable({
               <th scope="col" className="hidden w-8 px-1 py-2 text-[11px] font-medium text-ink-400 sm:table-cell">
                 #
               </th>
-              <th scope="col" className="w-[42%] px-1 py-2 text-left text-[11px] font-medium text-ink-400 sm:w-auto sm:min-w-[88px] sm:px-2">
+              <th scope="col" className="px-1 py-2 text-left text-[11px] font-medium text-ink-400 sm:min-w-[88px] sm:px-2">
                 Игроки
               </th>
               {showRating && (
@@ -154,10 +171,10 @@ export function CrossTable({
                 </>
               )}
               {ordered.map((player, index) => (
-                <th key={player.athlete_id} scope="col" className="w-[11%] px-0.5 py-2 sm:w-12 sm:px-1">
+                <th key={player.athlete_id} scope="col" className="w-6 px-0 py-2 sm:w-12 sm:px-1">
                   <span
                     className={cn(
-                      "mx-auto grid h-6 w-6 place-items-center rounded-full text-[11px] font-semibold text-white",
+                      "mx-auto grid h-5 w-5 place-items-center rounded-full text-[10px] font-semibold text-white sm:h-6 sm:w-6 sm:text-[11px]",
                       dotColor(index),
                     )}
                   >
@@ -165,7 +182,7 @@ export function CrossTable({
                   </span>
                 </th>
               ))}
-              <th scope="col" className="w-[12%] px-0 py-2 text-[11px] font-medium text-ink-400 sm:w-14 sm:px-1">
+              <th scope="col" className="w-7 px-0 py-2 text-[10px] font-medium text-ink-400 sm:w-14 sm:px-1 sm:text-[11px]">
                 Очки
               </th>
               {showSetsRatio && (
@@ -177,14 +194,14 @@ export function CrossTable({
                   Соотн
                 </th>
               )}
-              <th scope="col" className="w-[12%] px-0 py-2 text-[11px] font-medium text-ink-400 sm:w-14 sm:px-1">
+              <th scope="col" className="w-[30px] px-0 py-2 text-[10px] font-medium text-ink-400 sm:w-14 sm:px-1 sm:text-[11px]">
                 Место
               </th>
             </tr>
           </thead>
           <tbody>
             {ordered.map((row, rowIndex) => {
-              const points = typeof row.points === "number" ? row.points : row.wins * WIN_POINTS + row.losses * LOSS_POINTS;
+              const points = pointsOf(row);
               const rating = ratings?.get(row.athlete_id);
               const before = rating?.rating_before ?? row.rating_before;
               const after = rating?.rating_after ?? null;
@@ -197,10 +214,10 @@ export function CrossTable({
                     {row.seed || rowIndex + 1}
                   </td>
                   <td className="px-1 py-2 text-left sm:px-2">
-                    <div className="flex items-center gap-1.5 sm:gap-2.5">
+                    <div className="flex items-center gap-1 sm:gap-2.5">
                       <span
                         className={cn(
-                          "grid h-6 w-6 shrink-0 place-items-center rounded-full text-[10px] font-semibold text-white sm:h-8 sm:w-8 sm:text-[12px]",
+                          "grid h-5 w-5 shrink-0 place-items-center rounded-full text-[9px] font-semibold text-white sm:h-8 sm:w-8 sm:text-[12px]",
                           dotColor(rowIndex),
                         )}
                         aria-hidden="true"
@@ -306,6 +323,90 @@ export function CrossTable({
             })}
           </tbody>
         </table>
+    );
+
+    // Запасной вид для телефона: карточка игрока и все его пары со счётом.
+    // Повторяет то, что видно в матрице: очки, встречи, разницу партий и рейтинг.
+    const byPlayer = tight ? (
+      <div className="space-y-3">
+        {ordered.map((row, index) => {
+          const points = pointsOf(row);
+          const setsDiff = row.sets_for - row.sets_against;
+          const rating = ratings?.get(row.athlete_id);
+          const before = rating?.rating_before ?? row.rating_before;
+          const after = rating?.rating_after ?? null;
+          const ratingLine = ratings
+            ? `${formatRating(before)} → ${after === null ? "—" : `${formatRating(after)}${
+                after === before ? "" : ` (${after > before ? "+" : ""}${formatRating(after - before)})`
+              }`}`
+            : showRating
+              ? `Рейтинг ${formatRating(row.rating_before)}`
+              : null;
+          return (
+            <div key={row.athlete_id} className="rounded-lg border border-paper-line bg-white p-2.5">
+              <div className="flex items-start gap-2">
+                <span
+                  className={cn(
+                    "mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[10px] font-semibold text-white",
+                    dotColor(index),
+                  )}
+                  aria-hidden="true"
+                >
+                  {initial(row.full_name)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-semibold leading-tight text-ink-900">{row.full_name}</div>
+                  <div className="mt-0.5 text-[11px] text-ink-400 tabular-nums">
+                    {row.played > 0
+                      ? `${pointsLabel(points)} · ${row.wins}-${row.losses} · ${setsDiff > 0 ? "+" : ""}${setsDiff}`
+                      : "ещё не играл"}
+                  </div>
+                  {ratingLine && <div className="mt-0.5 text-[11px] text-ink-400 tabular-nums">{ratingLine}</div>}
+                </div>
+                {row.place ? (
+                  <span className="shrink-0 rounded bg-clay-100 px-1.5 py-0.5 text-[11px] font-semibold text-clay-700">
+                    {row.place} место
+                  </span>
+                ) : null}
+              </div>
+              <ul className="mt-2 space-y-1">
+                {ordered
+                  .filter((col) => col.athlete_id !== row.athlete_id)
+                  .map((col) => {
+                    const cell = cellInfo(row.athlete_id, col.athlete_id);
+                    return (
+                      <li
+                        key={col.athlete_id}
+                        className="flex items-center gap-2 text-[12.5px]"
+                        title={cell?.techLoss ? "Техническое поражение" : undefined}
+                      >
+                        <span
+                          className={cn(
+                            "w-10 shrink-0 rounded bg-paper-soft py-0.5 text-center text-[11px] font-semibold tabular-nums",
+                            cell && !cell.techLoss && cell.won ? "text-clay-700" : "text-ink-400",
+                          )}
+                        >
+                          {cell ? `${cell.myScore}:${cell.theirScore}` : "—"}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-ink-700">{col.full_name}</span>
+                      </li>
+                    );
+                  })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    ) : null;
+
+    return (
+      <div className={cn("px-2 pb-3 sm:px-3", className)}>
+        {byPlayer && <div className={crowded ? "sm:hidden" : "min-[390px]:hidden"}>{byPlayer}</div>}
+        <div
+          className={cn("overflow-x-auto", crowded ? "hidden sm:block" : tight && "max-[389px]:hidden")}
+        >
+          {matrix}
+        </div>
       </div>
     );
   }
