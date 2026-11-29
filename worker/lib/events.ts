@@ -649,6 +649,10 @@ export function schemeOptions(input: {
   const groupCount = groupSizes.length;
   const groupSizeMin = Math.min(...groupSizes);
   const groupSizeMax = Math.max(...groupSizes);
+  // Кругов в группе столько, сколько их в расписании движка: у пяти человек
+  // пять кругов с одним отдыхающим, а не четыре.
+  const scheduleRounds = (size: number) => getGroupRoundSchedule(size).length;
+  const groupRounds = Math.max(...groupSizes.map(scheduleRounds));
   // Название схемы — правило школы, а не расчёт по текущему составу: даже на
   // пустом разряде в подборе должна быть схема «Группы 5–6».
   const groupsGap = n < 5 ? ["Нужно от 5 участников в разряде"] : [];
@@ -677,6 +681,7 @@ export function schemeOptions(input: {
   const bracketDepth = (count: number) => Math.ceil(Math.log2(Math.max(2, count)));
   const groupsPlanMatches = groupMatchPlan(planEntries(groupSizes)).length;
   const playoffMatches = bracketMatches(qualifiers);
+  const [playoffPlayerMin, playoffPlayerMax] = bracketPlayerRange(qualifiers);
   const allBracketMatches = bracketMatches(n);
   const allBracketDepth = bracketDepth(n);
   const [allBracketPlayerMin, allBracketPlayerMax] = bracketPlayerRange(n);
@@ -688,7 +693,7 @@ export function schemeOptions(input: {
       "Все играют каждый с каждым. Места определяются полностью.",
       roundRobinMatches,
       [n - 1, n - 1],
-      n - 1,
+      scheduleRounds(n),
       true,
       ["Каждое место честно разыграно", "Не нужна жеребьёвка по силе"],
       ["Больше всего встреч", "Долго при большом составе"],
@@ -700,7 +705,7 @@ export function schemeOptions(input: {
       `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)} — каждый с каждым внутри группы.`,
       groupsPlanMatches,
       [groupSizeMin - 1, groupSizeMax - 1],
-      groupSizeMax - 1,
+      groupRounds,
       true,
       ["Умеренное число встреч", "Все места внутри групп"],
       ["Места между группами сравнивать сложнее", ...groupsGap],
@@ -711,8 +716,8 @@ export function schemeOptions(input: {
       "Группы + сетка",
       `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)}, из каждой выходят ${advance}.`,
       groupsPlanMatches + playoffMatches,
-      [groupSizeMin - 1, groupSizeMax - 1 + bracketPlayerRange(qualifiers)[1]],
-      groupSizeMax - 1 + bracketDepth(qualifiers),
+      [groupSizeMin - 1 + playoffPlayerMin, groupSizeMax - 1 + playoffPlayerMax],
+      groupRounds + bracketDepth(qualifiers),
       true,
       ["Быстро и привычно", "Сильнейшие встречаются в финале"],
       ["Места ниже призовых делятся по группам", ...groupsGap],
