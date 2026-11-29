@@ -574,8 +574,11 @@ export function schemeOptions(input: {
   const groupSizes = Array.from({ length: groupCount }, (_, index) => groupBase + (index < groupExtra ? 1 : 0));
   const groupSizeMin = Math.min(...groupSizes);
   const groupSizeMax = Math.max(...groupSizes);
-  const groupSizeLabel = groupSizeMin === groupSizeMax ? `по ${groupSizeMax}` : `${groupSizeMin}–${groupSizeMax}`;
   const groupsMatches = groupSizes.reduce((sum, size) => sum + (size * (size - 1)) / 2, 0);
+  // Название схемы — правило школы, а не расчёт по текущему составу: даже на
+  // пустом разряде в подборе должна быть схема «Группы 5–6».
+  const groupShort = "Нужно от 5 участников в разряде";
+  const groupsGap = n < 5 ? [groupShort] : [];
   const advance = 2;
   const qualifiers = Math.min(n, groupCount * advance);
   const bracketSize = 2 ** Math.ceil(Math.log2(Math.max(2, qualifiers)));
@@ -597,26 +600,26 @@ export function schemeOptions(input: {
     ),
     make(
       "groups",
-      `Группы ${groupSizeLabel}`,
+      "Группы 5–6",
       `${groupCount} групп(ы), каждый с каждым внутри группы.`,
       groupsMatches,
       [groupSizeMin - 1, groupSizeMax - 1],
       groupSizeMax - 1,
       true,
       ["Умеренное число встреч", "Все места внутри групп"],
-      ["Места между группами сравнивать сложнее"],
+      ["Места между группами сравнивать сложнее", ...groupsGap],
       { groupCount, groupSize: groupSizeMax },
     ),
     make(
       "groups_bracket",
       "Группы + сетка",
-      `Группы ${groupSizeLabel}, из каждой выходят ${advance}.`,
+      `Группы 5–6, из каждой выходят ${advance}.`,
       groupsMatches + bracketMatches,
       [groupSizeMin - 1, groupSizeMax - 1 + Math.ceil(Math.log2(qualifiers))],
       groupSizeMax - 1 + Math.ceil(Math.log2(Math.max(2, qualifiers))),
       false,
       ["Быстро и привычно", "Сильнейшие встречаются в финале"],
-      ["Места ниже призовых делятся по группам"],
+      ["Места ниже призовых делятся по группам", ...groupsGap],
       { groupCount, groupSize: groupSizeMax },
     ),
     make(
