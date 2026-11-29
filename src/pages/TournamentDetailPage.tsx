@@ -221,20 +221,20 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
 
             {event.places.length > 0 && (
               <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
-                <table className="table-paper text-sm">
+                <table className="table-paper w-full text-[12px] sm:min-w-[520px] sm:text-sm">
                   <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
                     <tr>
-                      <th className="w-20 px-4 py-2.5 font-medium">Место</th>
-                      <th className="px-4 py-2.5 font-medium">Участник</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Встречи</th>
+                      <th className="w-16 px-1.5 py-2.5 font-medium sm:w-20 sm:px-4">Место</th>
+                      <th className="px-1.5 py-2.5 font-medium sm:px-4">Участник</th>
+                      <th className="w-16 px-1.5 py-2.5 text-right font-medium sm:w-auto sm:px-4">Встречи</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-paper-line">
                     {event.places.map((row) => (
                       <tr key={`${row.place}-${row.name}`} className={row.place === 1 ? "bg-clay-50" : undefined}>
-                        <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
-                        <td className="px-4 py-2 font-medium text-navy-900">{row.name}</td>
-                        <td className="px-4 py-2 text-right text-graphite-600">
+                        <td className="px-1.5 py-2 font-display text-base text-navy-900 sm:px-4">{row.place}</td>
+                        <td className="px-1.5 py-2 font-medium text-navy-900 sm:px-4">{row.name}</td>
+                        <td className="px-1.5 py-2 text-right text-graphite-600 sm:px-4">
                           {row.wins} побед / {row.losses} поражений
                         </td>
                       </tr>
@@ -304,41 +304,41 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                     )}
                     {group.standings.length > 0 && (
                       <div className="overflow-x-auto">
-                        <table className="table-paper min-w-[520px] text-sm">
+                        <table className="table-paper w-full text-[12px] sm:min-w-[520px] sm:text-sm">
                           <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
                             <tr>
-                              <th className="w-12 px-3 py-2 font-medium">#</th>
-                              <th className="px-3 py-2 font-medium">Участник</th>
-                              <th className="px-3 py-2 text-center font-medium">И</th>
-                              <th className="px-3 py-2 text-center font-medium">В</th>
-                              <th className="px-3 py-2 text-center font-medium">П</th>
-                              <th className="px-3 py-2 text-center font-medium">Очки</th>
-                              <th className="px-3 py-2 text-center font-medium">Партии</th>
+                              <th className="w-8 px-1 py-2 font-medium sm:px-3">#</th>
+                              <th className="px-1 py-2 font-medium sm:px-3">Участник</th>
+                              <th className="hidden w-7 px-0.5 py-2 text-center font-medium sm:table-cell sm:px-3">И</th>
+                              <th className="w-7 px-0.5 py-2 text-center font-medium sm:px-3">В</th>
+                              <th className="w-7 px-0.5 py-2 text-center font-medium sm:px-3">П</th>
+                              <th className="w-10 px-0.5 py-2 text-center font-medium sm:px-3">Очки</th>
+                              <th className="hidden w-14 px-1 py-2 text-center font-medium sm:table-cell sm:px-3">Партии</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-paper-line">
                             {group.standings.map((row, rowIndex) => (
                               <tr key={row.name + row.place}>
-                                <td className="px-3 py-2 text-ink-400">{row.place}</td>
-                                <td className="px-3 py-2">
-                                  <div className="flex items-center gap-2.5">
+                                <td className="px-1 py-2 text-ink-400 sm:px-3">{row.place}</td>
+                                <td className="px-1 py-2 sm:px-3">
+                                  <div className="flex items-center gap-2 sm:gap-2.5">
                                     <span
                                       className={cn(
-                                        "grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white",
+                                        "hidden h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white sm:grid",
                                         dotColor(rowIndex),
                                       )}
                                       aria-hidden="true"
                                     >
                                       {initial(row.name)}
                                     </span>
-                                    <span className="truncate font-semibold text-ink-900">{row.name}</span>
+                                    <span className="min-w-0 truncate font-semibold text-ink-900">{row.name}</span>
                                   </div>
                                 </td>
-                                <td className="px-3 py-2 text-center">{row.played}</td>
-                                <td className="px-3 py-2 text-center">{row.wins}</td>
-                                <td className="px-3 py-2 text-center">{row.losses}</td>
-                                <td className="px-3 py-2 text-center font-semibold">{row.points}</td>
-                                <td className="px-3 py-2 text-center">
+                                <td className="hidden px-0.5 py-2 text-center sm:table-cell sm:px-3">{row.played}</td>
+                                <td className="px-0.5 py-2 text-center sm:px-3">{row.wins}</td>
+                                <td className="px-0.5 py-2 text-center sm:px-3">{row.losses}</td>
+                                <td className="px-0.5 py-2 text-center font-semibold sm:px-3">{row.points}</td>
+                                <td className="hidden whitespace-nowrap px-1 py-2 text-center sm:table-cell sm:px-3">
                                   {row.sets_for}:{row.sets_against}
                                 </td>
                               </tr>
@@ -354,11 +354,11 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                       <div className="divide-y divide-paper-line border border-paper-line bg-white">
                         {group.matches.map((match, index) => (
                           <div key={`${match.a_name}-${match.b_name}-${index}`} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 py-2 text-sm">
-                            <span className={cn("truncate text-right", match.winner === "a" && "font-semibold text-navy-900")}>
+                            <span className={cn("text-right leading-tight break-words", match.winner === "a" && "font-semibold text-navy-900")}>
                               {match.a_name}
                             </span>
                             <span className="min-w-14 text-center font-display tabular-nums">{eventScore(match)}</span>
-                            <span className={cn("truncate", match.winner === "b" && "font-semibold text-navy-900")}>
+                            <span className={cn("leading-tight break-words", match.winner === "b" && "font-semibold text-navy-900")}>
                               {match.b_name}
                             </span>
                           </div>
@@ -411,13 +411,13 @@ function MatchesTable({ matches }: { matches: TournamentMatch[] }) {
         return (
           <div key={match.id} className="grid grid-cols-[2rem_1fr_auto_1fr] items-center gap-3 px-4 py-2.5 text-sm">
             <span className="text-[11px] tabular-nums text-graphite-400">{match.number ?? ""}</span>
-            <span className={cn("truncate text-right", winnerA ? "font-semibold text-navy-900" : "text-graphite-600")}>
+            <span className={cn("text-right leading-tight break-words sm:truncate", winnerA ? "font-semibold text-navy-900" : "text-graphite-600")}>
               {match.player_a_name}
             </span>
             <span className={cn("min-w-14 text-center font-display text-base", winnerA || winnerB ? "text-navy-900" : "text-graphite-400")}>
               {scoreText(match)}
             </span>
-            <span className={cn("truncate", winnerB ? "font-semibold text-navy-900" : "text-graphite-600")}>
+            <span className={cn("leading-tight break-words sm:truncate", winnerB ? "font-semibold text-navy-900" : "text-graphite-600")}>
               {match.player_b_name}
             </span>
           </div>
@@ -1115,15 +1115,15 @@ export default function TournamentDetailPage() {
                 </span>
               </div>
               <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
-                <table className="table-paper min-w-[520px] text-sm">
+                <table className="table-paper w-full text-[12px] sm:min-w-[520px] sm:text-sm">
                   <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
                     <tr>
-                      <th scope="col" className="w-16 px-4 py-2.5 font-medium">Место</th>
-                      <th scope="col" className="px-4 py-2.5 font-medium">Спортсмен</th>
-                      {splitGender && <th scope="col" className="px-4 py-2.5 font-medium">Сетка</th>}
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Было</th>
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Стало</th>
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">+ / −</th>
+                      <th scope="col" className="w-12 px-1.5 py-2.5 font-medium sm:w-16 sm:px-4">Место</th>
+                      <th scope="col" className="px-1.5 py-2.5 font-medium sm:px-4">Спортсмен</th>
+                      {splitGender && <th scope="col" className="hidden px-4 py-2.5 font-medium sm:table-cell">Сетка</th>}
+                      <th scope="col" className="w-12 px-1 text-right font-medium sm:w-auto sm:px-4">Было</th>
+                      <th scope="col" className="w-12 px-1 text-right font-medium sm:w-auto sm:px-4">Стало</th>
+                      <th scope="col" className="w-12 px-1 text-right font-medium sm:w-auto sm:px-4">+ / −</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-paper-line">
@@ -1134,18 +1134,20 @@ export default function TournamentDetailPage() {
                       const delta = before !== null && after !== null ? after - before : null;
                       return (
                         <tr key={row.athlete_id} className={row.place === 1 ? "bg-clay-50" : undefined}>
-                          <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
-                          <td className="px-4 py-2 font-medium text-navy-900">{row.full_name}</td>
-                          {splitGender && <td className="px-4 py-2 text-graphite-600">{row.note}</td>}
-                          <td className="px-4 py-2 text-right text-graphite-600">
+                          <td className="px-1.5 py-2 font-display text-base text-navy-900 sm:px-4">{row.place}</td>
+                          <td className="px-1.5 py-2 font-medium text-navy-900 sm:px-4">{row.full_name}</td>
+                          {splitGender && (
+                            <td className="hidden px-4 py-2 text-graphite-600 sm:table-cell">{row.note}</td>
+                          )}
+                          <td className="px-1 py-2 text-right text-graphite-600 sm:px-4">
                             {before === null ? "—" : formatRating(before)}
                           </td>
-                          <td className="px-4 py-2 text-right font-display text-navy-900">
+                          <td className="px-1 py-2 text-right font-display text-navy-900 sm:px-4">
                             {after === null ? "—" : formatRating(after)}
                           </td>
                           <td
                             className={cn(
-                              "px-4 py-2 text-right font-medium",
+                              "px-1 py-2 text-right font-medium sm:px-4",
                               delta === null
                                 ? "text-graphite-500"
                                 : delta > 0

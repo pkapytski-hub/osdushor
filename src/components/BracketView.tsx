@@ -220,7 +220,7 @@ function MatchCard({
                 row.winner ? "font-semibold text-ink-900" : "text-ink-400",
               )}
             >
-              {row.score ?? ""}
+              {row.score ?? "—"}
             </span>
           </div>
         ))}
@@ -323,6 +323,16 @@ function BlockBracket({
   const rowsCount = Math.max(block[0] ? cardsOf(block[0]) : 0, 1) * 4;
   const { cards: planned, played } = blockCounts(block);
 
+  // Карточки круга: те же, что в сетке, включая ещё не заведённые пары.
+  const roundCardList = (round: TournamentPlayoffRound): TournamentMatch[] => {
+    const total = cardsOf(round);
+    const bySlot = new Map(round.matches.map((match) => [match.slot ?? 0, match]));
+    return Array.from(
+      { length: total },
+      (_, index) => bySlot.get(index + 1) ?? round.matches[index] ?? plannedMatch(round, index + 1),
+    );
+  };
+
   return (
     <div
       className={
@@ -354,7 +364,31 @@ function BlockBracket({
           {played} из {planned} встреч
         </span>
       </div>
-      <div className="overflow-x-auto p-3">
+      {/* На телефоне сетка читается хуже, чем стопка кругов: карточки идут сверху
+          вниз и не требуют прокрутки вбок. */}
+      {look === "paper" && (
+        <div className="space-y-4 p-3 sm:hidden">
+          {block.map((round) => (
+            <div key={`stack:${round.place_from ?? 0}:${round.round}`} className="space-y-2">
+              <div className="w-fit rounded-md border border-paper-line bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-600">
+                {round.label}
+              </div>
+              <div className="space-y-2">
+                {roundCardList(round).map((shown) => (
+                  <MatchCard
+                    key={shown.id}
+                    match={shown}
+                    places={places}
+                    lastMatch={lastMatch}
+                    look="paper"
+                  />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className={cn("overflow-x-auto p-3", look === "paper" && "hidden sm:block")}>
         <div
           className="grid"
           style={{
@@ -378,11 +412,7 @@ function BlockBracket({
             </div>
           ))}
           {block.flatMap((round, roundIndex) => {
-            const total = cardsOf(round);
-            const bySlot = new Map(round.matches.map((match) => [match.slot ?? 0, match]));
-            return Array.from({ length: total }, (_, matchIndex) => {
-              const match = bySlot.get(matchIndex + 1) ?? round.matches[matchIndex];
-              const shown = match ?? plannedMatch(round, matchIndex + 1);
+            return roundCardList(round).map((shown, matchIndex) => {
               // Каждая пара стоит напротив своей пары в предыдущем круге:
               // встреча круга r сдвигается на 2^(r+1) дорожек и занимает три.
               const start = 2 ** (roundIndex + 2) * matchIndex + 2 ** (roundIndex + 1) - 1;
