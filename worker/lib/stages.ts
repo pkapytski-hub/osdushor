@@ -602,9 +602,32 @@ function bracketEntry(item: Qualifier, index: number, bracketNo: number, stageNo
 }
 
 /**
+ * Размеры финальных групп: место в предварительной группе решает, в какой
+ * финал человек попадёт. Группа из одного человека не играется, поэтому таких
+ * добавляем к последнему финалу — иначе второй этап завис бы без встреч.
+ * Этой же функцией считает карточка подбора, чтобы числа не расходились.
+ */
+export function finalGroupSizes(groupSizes: number[], advance: number, finals: number): number[] {
+  const count = Math.max(1, Math.floor(finals));
+  const sizes = Array.from({ length: count }, () => 0);
+  for (let place = 1; place <= Math.max(0, Math.floor(advance)); place += 1) {
+    const bucket = groupSizes.filter((size) => size >= place).length;
+    if (bucket === 0) continue;
+    sizes[Math.min(place, count) - 1] += bucket;
+  }
+  const real = sizes.filter((size) => size >= 2);
+  const lonely = sizes.filter((size) => size < 2).reduce((sum, size) => sum + size, 0);
+  if (real.length === 0) return lonely > 0 ? [lonely] : [];
+  if (lonely > 0) real[real.length - 1] += lonely;
+  return real;
+}
+
+/**
  * Состав следующего этапа. Для «группы + сетка» в сетку идут первые
  * `advance` человек из каждой группы, остальные получают места по таблицам.
  * Для «группы + два финала» финал А — те же сильнейшие, финал Б — все остальные.
+ * Для «группы + финальные группы» второй этап — тоже группы: место в таблице
+ * решает, в какой финал человек попадёт (размеры даёт finalGroupSizes).
  */
 function advanceEntries(previous: Stage, next: SchemeStage): StageEntry[] {
   const qualified = qualifiedRows(previous);
@@ -612,14 +635,17 @@ function advanceEntries(previous: Stage, next: SchemeStage): StageEntry[] {
   // Финальные группы: первые места групп играют в финале А, вторые — в финале Б
   // и так далее. Кто не прошёл, получает место по таблице своей группы.
   if (next.kind === "groups") {
-    const finals = Math.max(1, Math.min(next.finals, qualified.length));
-    const seeds = new Map<number, number>();
-    return qualified.map((item) => {
-      const bracketNo = Math.min(Math.max(1, item.row.place), finals);
-      const index = seeds.get(bracketNo) ?? 0;
-      seeds.set(bracketNo, index + 1);
-      return bracketEntry(item, index, bracketNo, previous.no);
-    });
+    const groupSizes = groupNumbers(previous.entries).map(
+      (groupNo) => previous.entries.filter((entry) => entry.group_no === groupNo).length,
+    );
+    let index = 0;
+    return finalGroupSizes(groupSizes, previous.recipe.advance, next.finals).flatMap(
+      (size, groupIndex) => {
+        const slice = qualified.slice(index, index + size);
+        index += size;
+        return slice.map((item, position) => bracketEntry(item, position, groupIndex + 1, previous.no));
+      },
+    );
   }
   const taken = new Set(qualified.map((item) => item.row.athlete_id));
   if (next.finals > 1) {
@@ -865,11 +891,20 @@ export function bracketRounds(stage: Stage, bracketNo: number): BracketRoundView
     });
 }
 
-/** Соревнование доиграно: есть все этапы схемы и все встречи заполнены. */
+/**
+ * Соревнование доиграно: все встречи заполнены, а следующий этап либо собран,
+ * либо собирать его не из кого. Второго этапа нет, если из групп вышел один
+ * человек (например, группа одна, а выходит один): играть ему не с кем, и
+ * турнир завершается по последнему этапу.
+ */
 export function draftFinished(draft: CompetitionDraft): boolean {
   const scheme = schemeById(draft.scheme_id);
-  if (!scheme || draft.stages.length !== scheme.stages.length) return false;
-  return draft.stages.every(stageComplete);
+  if (!scheme || draft.stages.length === 0) return false;
+  if (!draft.stages.every(stageComplete)) return false;
+  if (draft.stages.length >= scheme.stages.length) return true;
+  const last = draft.stages[draft.stages.length - 1];
+  const next = inheritDrawSettings(last, scheme.stages[draft.stages.length]);
+  return advanceEntries(last, next).length < 2;
 }
 
 export function participantName(draft: CompetitionDraft, athleteId: string): string {

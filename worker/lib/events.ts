@@ -5,6 +5,7 @@
 // жеребьёвки. Встречи считаются по выигранным партиям (sets_a / sets_b),
 // места — по правилам из worker/lib/tournament.ts.
 
+import { finalGroupSizes } from "./stages";
 import {
   bracketOrder,
   bracketRoundLabel,
@@ -696,23 +697,16 @@ export function schemeOptions(input: {
   const allBracketMatches = bracketMatches(n);
   const allBracketDepth = bracketDepth(n);
   const [allBracketPlayerMin, allBracketPlayerMax] = bracketPlayerRange(n);
-  // «Группы + финальные группы»: расклад как в конструкторе — первые места
-  // групп играют финал А, вторые — финал Б. Размеры финалов считаем по тем же
-  // размерам групп, что даст жеребьёвка.
-  const finalSizes = Array.from({ length: advance }, () => 0);
-  for (let place = 1; place <= advance; place += 1) {
-    const bucket = groupSizes.filter((size) => size >= place).length;
-    if (bucket === 0) continue;
-    finalSizes[Math.min(place, advance) - 1] += bucket;
-  }
-  const playedFinalSizes = finalSizes.filter((size) => size > 0);
-  const finalGroupCount = playedFinalSizes.length;
-  const finalMatches =
-    playedFinalSizes.length > 0 ? groupMatchPlan(planEntries(playedFinalSizes)).length : 0;
-  const finalSizeMin = playedFinalSizes.length > 0 ? Math.min(...playedFinalSizes) : 0;
-  const finalSizeMax = playedFinalSizes.length > 0 ? Math.max(...playedFinalSizes) : 0;
-  const finalRounds =
-    playedFinalSizes.length > 0 ? Math.max(...playedFinalSizes.map(scheduleRounds)) : 0;
+  // «Группы + финальные группы»: размеры финалов считает сам движок — та же
+  // функция решает расклад после группового этапа. Число финалов — отдельная
+  // настройка, а не выход из группы: в подборе берём значение по умолчанию,
+  // то же, с которым конструктор заводит турнир.
+  const finalSizes = finalGroupSizes(groupSizes, advance, 2);
+  const finalGroupCount = finalSizes.length;
+  const finalMatches = finalSizes.length > 0 ? groupMatchPlan(planEntries(finalSizes)).length : 0;
+  const finalSizeMin = finalSizes.length > 0 ? Math.min(...finalSizes) : 0;
+  const finalSizeMax = finalSizes.length > 0 ? Math.max(...finalSizes) : 0;
+  const finalRounds = finalSizes.length > 0 ? Math.max(...finalSizes.map(scheduleRounds)) : 0;
 
   return [
     make(
@@ -754,9 +748,9 @@ export function schemeOptions(input: {
     make(
       "groups_final_groups",
       "Группы + финальные группы",
-      `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)}, из каждой выходят ${advance}; финальных групп ${finalGroupCount} ${groupSizePhrase(finalSizeMin, finalSizeMax)}.`,
+      `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)}, из каждой выходят ${advance}; дальше ${groupsWord(finalGroupCount)} ${groupSizePhrase(finalSizeMin, finalSizeMax)}.`,
       groupsPlanMatches + finalMatches,
-      [groupSizeMin - 1 + Math.max(0, finalSizeMin - 1), groupSizeMax - 1 + Math.max(0, finalSizeMax - 1)],
+      [groupSizeMin - 1, groupSizeMax - 1 + Math.max(0, finalSizeMax - 1)],
       groupRounds + finalRounds,
       true,
       ["Второй этап — тоже группы", "Все места разыграны"],
