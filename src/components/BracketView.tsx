@@ -20,6 +20,50 @@ function groupBlocks(rounds: TournamentPlayoffRound[]): TournamentPlayoffRound[]
   return blocks;
 }
 
+/** Сколько карточек рисует круг: пустые места схемы тоже считаются. */
+function roundCards(round: TournamentPlayoffRound, stale: boolean): number {
+  return stale ? round.matches.length : Math.max(round.planned ?? round.matches.length, round.matches.length);
+}
+
+/**
+ * Числа блока для шапки: сколько карточек нарисовано и сколько из них сыграно.
+ * Шапка блока и счётчики над сеткой берут числа отсюда, чтобы не разойтись.
+ */
+function blockCounts(block: TournamentPlayoffRound[]): { cards: number; played: number } {
+  const stale = block.some((round) => round.extra);
+  let cards = 0;
+  let played = 0;
+  for (const round of block) {
+    cards += roundCards(round, stale);
+    played += round.matches.filter((match) => match.score_a !== null && match.score_b !== null).length;
+  }
+  // Встречи заводятся по мере определения участников, поэтому полное число
+  // берём из диапазона мест блока: за N мест играют N − 1 встречу.
+  const from = block[0]?.place_from ?? null;
+  const to = block.every((round) => round.place_to !== null)
+    ? Math.max(...block.map((round) => Number(round.place_to)))
+    : null;
+  const planned = !stale && from !== null && to !== null ? Math.max(cards, to - from) : cards;
+  return { cards: planned, played };
+}
+
+/**
+ * Сколько встреч показывают сетки и сколько из них сыграно. Считаем теми же
+ * блоками и кругами, что и карточки, чтобы счётчик над сеткой не расходился.
+ */
+export function bracketTotals(roundsList: TournamentPlayoffRound[][]): { total: number; played: number } {
+  let total = 0;
+  let played = 0;
+  for (const rounds of roundsList) {
+    for (const block of groupBlocks(rounds)) {
+      const counts = blockCounts(block);
+      total += counts.cards;
+      played += counts.played;
+    }
+  }
+  return { total, played };
+}
+
 function blockTitle(block: TournamentPlayoffRound[]): string {
   const from = block[0]?.place_from ?? null;
   if (from === null) return "Плей-офф";
@@ -183,22 +227,9 @@ function BlockBracket({
   // могут быть их же следами. Тогда рисуем только заведённые встречи, и счёт
   // в шапке совпадает с числом карточек.
   const stale = block.some((round) => round.extra);
-  const cardsOf = (round: TournamentPlayoffRound): number =>
-    stale ? round.matches.length : Math.max(round.planned ?? round.matches.length, round.matches.length);
+  const cardsOf = (round: TournamentPlayoffRound): number => roundCards(round, stale);
   const rowsCount = Math.max(block[0] ? cardsOf(block[0]) : 0, 1) * 4;
-  const allMatches = block.flatMap((round) => round.matches);
-  const played = allMatches.filter((match) => match.score_a !== null && match.score_b !== null).length;
-  // Встречи заводятся по мере определения участников, поэтому полное число
-  // берём из диапазона мест блока: за N мест играют N − 1 встречу.
-  const blockFrom = block[0]?.place_from ?? null;
-  const blockTo = block.every((round) => round.place_to !== null)
-    ? Math.max(...block.map((round) => Number(round.place_to)))
-    : null;
-  const cards = block.reduce((sum, round) => sum + cardsOf(round), 0);
-  const planned =
-    !stale && blockFrom !== null && blockTo !== null
-      ? Math.max(cards, blockTo - blockFrom)
-      : cards;
+  const { cards: planned, played } = blockCounts(block);
 
   return (
     <div className="border border-navy-100 bg-white">

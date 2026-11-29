@@ -5,7 +5,7 @@ import { Seo } from "@/components/Seo";
 import { Breadcrumbs } from "@/components/site/PageHero";
 import { EmptyState, LoadingBlock } from "@/components/site/primitives";
 import { CrossTable } from "@/components/CrossTable";
-import { BracketView } from "@/components/BracketView";
+import { BracketView, bracketTotals } from "@/components/BracketView";
 import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
@@ -14,7 +14,7 @@ import { TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } fr
 import { groupWinnersFromPlaces } from "../../worker/lib/stages";
 import { walkoverLabel } from "../../worker/lib/events";
 import { setsToWin } from "../../worker/lib/tournament";
-import type { PublicEventView, TournamentMatch, TournamentPlayoffRound } from "@/lib/types";
+import type { ConstructorStage, PublicEventView, TournamentMatch, TournamentPlayoffRound } from "@/lib/types";
 
 function eventScore(match: PublicEventView["stages"][number]["groups"][number]["matches"][number]): string {
   const walkover = walkoverLabel(match.walkover_side);
@@ -397,7 +397,27 @@ function eventLiveState(event: PublicEventView) {
     })
     .map((row) => row.match);
   const played = matches.filter((match) => match.sets_a !== null).length;
-  return { total: matches.length, played, pending };
+  // Сетка рисует и пустые места схемы, поэтому её план считаем карточками,
+  // а не заведёнными встречами: иначе счётчик расходится с картинкой.
+  const total = event.stages.reduce((sum, stage) => {
+    if (stage.kind !== "bracket") {
+      return sum + stage.groups.reduce((n, group) => n + group.matches.length, 0);
+    }
+    return sum + bracketTotals(stage.groups.map((group) => eventBracketRounds(group, event.best_of))).total;
+  }, 0);
+  return { total, played, pending };
+}
+
+/** Счёт этапа для шапки: те же карточки и встречи, что нарисованы ниже. */
+function stageCounts(stage: ConstructorStage): { total: number; played: number } {
+  if (stage.kind === "bracket") {
+    return bracketTotals(stage.groups.map((group) => group.rounds));
+  }
+  const matches = stage.groups.flatMap((group) => group.matches);
+  return {
+    played: matches.filter((match) => match.score_a !== null && match.score_b !== null).length,
+    total: matches.length,
+  };
 }
 
 /**
@@ -753,6 +773,7 @@ export default function TournamentDetailPage() {
   // Турнир конструктора приходит этапами: группы с таблицами, финалы со сеткой
   // и итоговые места. У турниров прежних форматов блоков этапов нет.
   const stages = item.stages ?? [];
+  const stageTotals = stages.map(stageCounts);
   const places = item.places ?? [];
   const eventItems = item.events ?? [];
   const eventEntrants = eventItems.reduce((sum, event) => sum + event.entrants.length, 0);
@@ -839,14 +860,14 @@ export default function TournamentDetailPage() {
 
           {eventItems.length > 0 && <EventsSection events={eventItems} />}
 
-          {stages.map((stage) => (
+          {stages.map((stage, index) => (
             <div key={stage.no} className="space-y-5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 className="text-2xl">
                   {stages.length > 1 ? `Этап ${stage.no}. ${stage.title}` : stage.title}
                 </h2>
                 <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
-                  {stage.played_count} из {stage.match_count} встреч
+                  {stageTotals[index].played} из {stageTotals[index].total} встреч
                 </span>
               </div>
               {stage.groups.map((group) => (

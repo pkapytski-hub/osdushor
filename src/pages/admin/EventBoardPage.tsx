@@ -6,7 +6,7 @@ import { api, ApiError, type ConstructorAthlete } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { BracketView } from "@/components/BracketView";
+import { BracketView, bracketTotals } from "@/components/BracketView";
 import { AdminCard, AdminPageHeader } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
 import { bracketSize, byeSeats, setsToWin } from "../../../worker/lib/tournament";
@@ -963,8 +963,20 @@ function EventResults({
   const placesByEntrant = new Map(
     (detail.data?.item.places ?? []).map((place) => [place.entrant_id, place.place]),
   );
-  const played = stages.reduce((sum, stage) => sum + stage.played_count, 0);
-  const total = stages.reduce((sum, stage) => sum + stage.match_count, 0);
+  // Сетка показывает и пустые места схемы, поэтому её план считаем карточками;
+  // у групп пустых карточек нет, и в счёт идут заведённые встречи.
+  const counts = stages.map((stage) => {
+    if (stage.kind === "bracket") {
+      return bracketTotals(stage.groups.map((group) => bracketRounds(group, event.best_of)));
+    }
+    const matches = stage.groups.flatMap((group) => group.matches);
+    return {
+      played: matches.filter((match) => match.sets_a !== null && match.sets_b !== null).length,
+      total: matches.length,
+    };
+  });
+  const played = counts.reduce((sum, count) => sum + count.played, 0);
+  const total = counts.reduce((sum, count) => sum + count.total, 0);
   const reload = () => {
     detail.reload();
     onSaved();
@@ -995,14 +1007,14 @@ function EventResults({
             Сначала проведите жеребьёвку: групп или сетки ещё нет.
           </p>
         ) : (
-          stages.map((stage) => (
+          stages.map((stage, index) => (
             <div key={stage.id} className="space-y-3">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-600">
                   {stage.title}
                 </h4>
                 <span className="text-xs text-graphite-500">
-                  сыграно {stage.played_count} из {stage.match_count}
+                  сыграно {counts[index].played} из {counts[index].total}
                 </span>
               </div>
               {(() => {
