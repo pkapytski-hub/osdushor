@@ -4,6 +4,26 @@ import { cn } from "@/lib/utils";
 /** Высота одной «дорожки» сетки: карточка занимает три дорожки. */
 const ROW_HEIGHT = 26;
 
+/** Цвет кружка игрока в тёплом варианте сетки: один и тот же для одного имени. */
+const CARD_COLORS = [
+  "bg-[#4c7a52]",
+  "bg-[#2f6d9e]",
+  "bg-[#c29a34]",
+  "bg-[#6d4a6d]",
+  "bg-[#a9563f]",
+  "bg-[#3f7a76]",
+];
+
+function nameColor(name: string): string {
+  let sum = 0;
+  for (let index = 0; index < name.length; index += 1) sum += name.charCodeAt(index);
+  return CARD_COLORS[sum % CARD_COLORS.length];
+}
+
+function nameInitial(name: string): string {
+  return name.trim().charAt(0).toUpperCase() || "?";
+}
+
 function groupBlocks(rounds: TournamentPlayoffRound[]): TournamentPlayoffRound[][] {
   const blocks: TournamentPlayoffRound[][] = [];
   const indexByPlace = new Map<string, number>();
@@ -122,11 +142,13 @@ function MatchCard({
   places,
   lastMatch,
   style,
+  look = "sheet",
 }: {
   match: TournamentMatch;
   places?: Map<string, number>;
   lastMatch?: Map<string, string>;
   style?: React.CSSProperties;
+  look?: "sheet" | "paper";
 }) {
   const played = match.score_a !== null && match.score_b !== null;
   const placeFor = (id: string): number | null =>
@@ -146,6 +168,74 @@ function MatchCard({
       place: placeFor(match.player_b),
     },
   ];
+
+  // Тёплый вариант: белая карточка с тенью, кружок игрока и счёт в плашке.
+  if (look === "paper") {
+    return (
+      <div
+        style={style}
+        title={match.tech_loss_a || match.tech_loss_b ? "Техническая победа: соперник отдал встречу" : undefined}
+        className={cn(
+          "flex h-full flex-col justify-center gap-1 rounded-lg border bg-white px-2 py-1.5 shadow-[0_1px_3px_rgba(45,41,33,0.07)]",
+          played ? "border-paper-line" : "border-dashed border-paper-line",
+        )}
+      >
+        {rows.map((row, index) => (
+          <div key={index} className="flex items-center gap-1.5 leading-tight">
+            {row.name ? (
+              <span
+                className={cn(
+                  "grid h-5 w-5 shrink-0 place-items-center rounded-full text-[9.5px] font-semibold text-white",
+                  nameColor(row.name),
+                )}
+                aria-hidden="true"
+              >
+                {nameInitial(row.name)}
+              </span>
+            ) : (
+              <span
+                className="h-5 w-5 shrink-0 rounded-full border border-dashed border-paper-line"
+                aria-hidden="true"
+              />
+            )}
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-[11.5px]",
+                row.winner ? "font-semibold text-ink-900" : played ? "text-ink-600" : "text-ink-400",
+              )}
+            >
+              {row.name || "—"}
+            </span>
+            {row.place !== null && (
+              <span
+                className="shrink-0 rounded bg-clay-100 px-1 text-[9px] font-semibold leading-[1.6] text-clay-700"
+                title={`Занятое место: ${row.place}`}
+              >
+                {row.place} место
+              </span>
+            )}
+            <span
+              className={cn(
+                "w-6 shrink-0 rounded bg-paper-soft py-0.5 text-center text-[11px] tabular-nums",
+                row.winner ? "font-semibold text-ink-900" : "text-ink-400",
+              )}
+            >
+              {row.score ?? ""}
+            </span>
+          </div>
+        ))}
+        {meta && (
+          <div className="flex items-center gap-1.5 pl-6 text-[9.5px] leading-tight text-ink-400">
+            {match.called_at && (
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-clay-500" aria-hidden="true" />
+            )}
+            <span className="truncate">{meta}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       style={style}
@@ -218,10 +308,12 @@ function BlockBracket({
   block,
   places,
   lastMatch,
+  look = "sheet",
 }: {
   block: TournamentPlayoffRound[];
   places?: Map<string, number>;
   lastMatch?: Map<string, string>;
+  look?: "sheet" | "paper";
 }) {
   // Есть встречи вне схемы: жеребьёвку переделывали, и пустые места схемы
   // могут быть их же следами. Тогда рисуем только заведённые встречи, и счёт
@@ -232,10 +324,33 @@ function BlockBracket({
   const { cards: planned, played } = blockCounts(block);
 
   return (
-    <div className="border border-navy-100 bg-white">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-navy-100 bg-mist px-3.5 py-2">
-        <h3 className="font-display text-[12px] uppercase tracking-[0.14em] text-navy-900">{blockTitle(block)}</h3>
-        <span className="text-[11px] uppercase tracking-[0.08em] text-graphite-500">
+    <div
+      className={
+        look === "paper"
+          ? "overflow-hidden rounded-xl border border-paper-line bg-white/70"
+          : "border border-navy-100 bg-white"
+      }
+    >
+      <div
+        className={cn(
+          "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1",
+          look === "paper"
+            ? "border-b border-paper-line px-4 py-2.5"
+            : "border-b border-navy-100 bg-mist px-3.5 py-2",
+        )}
+      >
+        {look === "paper" ? (
+          <h3 className="font-serif text-[15px] font-semibold text-ink-900">{blockTitle(block)}</h3>
+        ) : (
+          <h3 className="font-display text-[12px] uppercase tracking-[0.14em] text-navy-900">{blockTitle(block)}</h3>
+        )}
+        <span
+          className={
+            look === "paper"
+              ? "text-[11.5px] text-ink-400"
+              : "text-[11px] uppercase tracking-[0.08em] text-graphite-500"
+          }
+        >
           {played} из {planned} встреч
         </span>
       </div>
@@ -253,7 +368,11 @@ function BlockBracket({
             <div
               key={`${round.place_from ?? 0}:${round.round}`}
               style={{ gridColumn: roundIndex + 1, gridRow: 1 }}
-              className="pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-graphite-500"
+              className={
+                look === "paper"
+                  ? "mb-1 w-fit rounded-md border border-paper-line bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-600"
+                  : "pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-graphite-500"
+              }
             >
               {round.label}
             </div>
@@ -273,6 +392,7 @@ function BlockBracket({
                   match={shown}
                   places={places}
                   lastMatch={lastMatch}
+                  look={look}
                   style={{ gridColumn: roundIndex + 1, gridRow: `${start + 1} / span 3` }}
                 />
               );
@@ -288,11 +408,14 @@ export function BracketView({
   rounds,
   places,
   className,
+  look = "sheet",
 }: {
   rounds: TournamentPlayoffRound[];
   /** Занятые места по id спортсмена: подписываются во встрече, где место решилось. */
   places?: Map<string, number>;
   className?: string;
+  /** «paper» — тёплые карточки страницы турнира; по умолчанию прежний вид. */
+  look?: "sheet" | "paper";
 }) {
   const blocks = groupBlocks(rounds);
   if (blocks.length === 0) return null;
@@ -305,6 +428,7 @@ export function BracketView({
           block={block}
           places={places}
           lastMatch={lastMatch}
+          look={look}
         />
       ))}
     </div>

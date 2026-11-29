@@ -44,6 +44,8 @@ export interface CrossTableProps {
    * трое и более: при равных очках двух человек место решает личная встреча.
    */
   showSetsRatio?: boolean;
+  /** «paper» — тёплые карточки страницы турнира; по умолчанию прежняя «шахматка». */
+  look?: "sheet" | "paper";
 }
 
 /** Очки в круговой системе: победа — 2, поражение — 1, техническое поражение — 0. */
@@ -53,6 +55,24 @@ const TECH_LOSS_POINTS = 0;
 
 const RED = "text-red-600";
 const BLUE = "text-blue-700";
+
+/** Цвет кружка игрока: один и тот же в шапке колонки и в строке. */
+const DOT_COLORS = [
+  "bg-[#4c7a52]",
+  "bg-[#2f6d9e]",
+  "bg-[#c29a34]",
+  "bg-[#6d4a6d]",
+  "bg-[#a9563f]",
+  "bg-[#3f7a76]",
+];
+
+export function dotColor(index: number): string {
+  return DOT_COLORS[index % DOT_COLORS.length];
+}
+
+export function initial(name: string): string {
+  return name.trim().charAt(0).toUpperCase() || "?";
+}
 
 /**
  * Классическая турнирная таблица настольного тенниса («шахматка» / cross-table).
@@ -68,6 +88,7 @@ export function CrossTable({
   showRating = false,
   ratings,
   showSetsRatio = false,
+  look = "sheet",
 }: CrossTableProps) {
   // Порядок строк и столбцов строго по посевному номеру (№1..N), как в протоколе
   const ordered = [...standings].sort((a, b) => (a.seed || 999) - (b.seed || 999));
@@ -101,6 +122,188 @@ export function CrossTable({
     const points = techLoss ? TECH_LOSS_POINTS : won ? WIN_POINTS : LOSS_POINTS;
 
     return { points, myScore, theirScore, won, techLoss };
+  }
+
+  // Страница турнира: без тонких рамок по сетке, зато с кружками игроков,
+  // записью встреч под фамилией и подсветкой выигранного счёта.
+  if (look === "paper") {
+    return (
+      <div className={cn("overflow-x-auto px-3 pb-3", className)}>
+        <table
+          className="w-full min-w-[560px] border-collapse text-center"
+          aria-label={title ?? "Круговая таблица"}
+        >
+          <thead>
+            <tr className="border-b border-paper-line">
+              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-400">
+                #
+              </th>
+              <th scope="col" className="px-2 py-2 text-left text-[11px] font-medium text-ink-400">
+                Игроки
+              </th>
+              {showRating && (
+                <th scope="col" className="w-16 px-1 py-2 text-[11px] font-medium text-ink-400">
+                  Рейтинг
+                </th>
+              )}
+              {ratings && (
+                <>
+                  <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">Было</th>
+                  <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">Стало</th>
+                  <th scope="col" className="w-12 px-1 py-2 text-[11px] font-medium text-ink-400">+/−</th>
+                </>
+              )}
+              {ordered.map((player, index) => (
+                <th key={player.athlete_id} scope="col" className="w-12 px-1 py-2">
+                  <span
+                    className={cn(
+                      "mx-auto grid h-6 w-6 place-items-center rounded-full text-[11px] font-semibold text-white",
+                      dotColor(index),
+                    )}
+                  >
+                    {player.seed || index + 1}
+                  </span>
+                </th>
+              ))}
+              <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">
+                Очки
+              </th>
+              {showSetsRatio && (
+                <th
+                  scope="col"
+                  className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400"
+                  title="Соотношение партий: только при равенстве очков у трёх и более участников"
+                >
+                  Соотн
+                </th>
+              )}
+              <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">
+                Место
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {ordered.map((row, rowIndex) => {
+              const points = typeof row.points === "number" ? row.points : row.wins * WIN_POINTS + row.losses * LOSS_POINTS;
+              const rating = ratings?.get(row.athlete_id);
+              const before = rating?.rating_before ?? row.rating_before;
+              const after = rating?.rating_after ?? null;
+              const delta = after === null ? null : after - before;
+              const setsDiff = row.sets_for - row.sets_against;
+
+              return (
+                <tr key={row.athlete_id} className="border-b border-paper-line last:border-b-0">
+                  <td className="px-1 py-2 text-[11px] text-ink-400 tabular-nums">{row.seed || rowIndex + 1}</td>
+                  <td className="px-2 py-2 text-left">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={cn(
+                          "grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold text-white",
+                          dotColor(rowIndex),
+                        )}
+                        aria-hidden="true"
+                      >
+                        {initial(row.full_name)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-[13.5px] font-semibold leading-tight text-ink-900">
+                          {row.full_name}
+                        </div>
+                        <div className="mt-0.5 text-[11px] leading-tight text-ink-400 tabular-nums">
+                          {row.wins}-{row.losses} · {setsDiff > 0 ? "+" : ""}
+                          {setsDiff}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  {showRating && (
+                    <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                      {formatRating(row.rating_before)}
+                    </td>
+                  )}
+                  {ratings && (
+                    <>
+                      <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">{formatRating(before)}</td>
+                      <td className="px-1 py-2 text-[12px] font-semibold text-ink-900 tabular-nums">
+                        {after === null ? "—" : formatRating(after)}
+                      </td>
+                      <td
+                        className={cn(
+                          "px-1 py-2 text-[12px] font-semibold tabular-nums",
+                          delta === null
+                            ? "text-ink-400"
+                            : delta > 0
+                              ? "text-olive-700"
+                              : delta < 0
+                                ? "text-clay-700"
+                                : "text-ink-600",
+                        )}
+                      >
+                        {delta === null ? "—" : `${delta > 0 ? "+" : ""}${formatRating(delta)}`}
+                      </td>
+                    </>
+                  )}
+
+                  {ordered.map((col) => {
+                    if (col.athlete_id === row.athlete_id) {
+                      return (
+                        <td key={col.athlete_id} className="px-1 py-1.5" aria-label="—">
+                          <span className="mx-auto block h-7 rounded-md bg-paper-soft" aria-hidden="true" />
+                        </td>
+                      );
+                    }
+
+                    const cell = cellInfo(row.athlete_id, col.athlete_id);
+                    if (!cell) {
+                      return (
+                        <td key={col.athlete_id} className="px-1 py-1.5 text-[11px] text-ink-400">
+                          ·
+                        </td>
+                      );
+                    }
+
+                    return (
+                      <td
+                        key={col.athlete_id}
+                        className="px-1 py-1.5 align-middle select-none"
+                        title={cell.techLoss ? "Техническое поражение" : undefined}
+                      >
+                        <span
+                          className={cn(
+                            "inline-flex min-w-[40px] justify-center rounded-md px-1.5 py-1 text-[12px] font-semibold leading-none tabular-nums",
+                            cell.techLoss
+                              ? "bg-paper-soft text-ink-400"
+                              : cell.won
+                                ? "bg-clay-100 text-clay-700"
+                                : "text-ink-400",
+                          )}
+                        >
+                          {cell.myScore}:{cell.theirScore}
+                        </span>
+                      </td>
+                    );
+                  })}
+
+                  <td className="px-1 py-2 text-[14px] font-semibold text-ink-900 tabular-nums">
+                    {row.played > 0 ? points : "—"}
+                  </td>
+                  {showSetsRatio && (
+                    <td className="px-1 py-2 text-[12px] text-ink-600 whitespace-nowrap">
+                      {row.played > 0 && (pointsCount.get(points) ?? 0) >= 3
+                        ? `${row.sets_for}:${row.sets_against}`
+                        : ""}
+                    </td>
+                  )}
+                  <td className="px-1 py-2 text-[14px] font-semibold text-clay-700">
+                    {row.place || "—"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
   }
 
   return (

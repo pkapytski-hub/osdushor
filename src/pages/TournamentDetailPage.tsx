@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, Trophy } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronDown, Trophy } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { Breadcrumbs } from "@/components/site/PageHero";
 import { EmptyState, LoadingBlock } from "@/components/site/primitives";
-import { CrossTable } from "@/components/CrossTable";
+import {
+  CrossTable,
+  dotColor,
+  initial,
+  type CrossTableMatch,
+  type CrossTableRow,
+} from "@/components/CrossTable";
 import { BracketView, bracketTotals } from "@/components/BracketView";
 import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
@@ -25,6 +31,45 @@ function eventScore(match: PublicEventView["stages"][number]["groups"][number]["
 
 type EventGroup = PublicEventView["stages"][number]["groups"][number];
 type EventMatch = EventGroup["matches"][number];
+
+/** «1 участник», «2 участника», «5 участников». */
+function peopleLabel(count: number): string {
+  const rest = count % 100;
+  const tail = rest >= 11 && rest <= 14 ? 0 : count % 10;
+  const word = tail === 1 ? "участник" : tail >= 2 && tail <= 4 ? "участника" : "участников";
+  return `${count} ${word}`;
+}
+
+/**
+ * Шахматка группы разряда: серверная выдача хранит линии по фамилиям, поэтому
+ * имя и служит ключом строки. Номер в шапке — занятое место в группе.
+ */
+function eventCrossRows(group: EventGroup): CrossTableRow[] {
+  return group.standings.map((row, index) => ({
+    athlete_id: row.name,
+    full_name: row.name,
+    seed: row.place || index + 1,
+    rating_before: 0,
+    played: row.played,
+    wins: row.wins,
+    losses: row.losses,
+    points: row.points,
+    sets_for: row.sets_for,
+    sets_against: row.sets_against,
+    place: row.place ?? null,
+  }));
+}
+
+/** Пары группы в виде, который понимает шахматка: счёт — по партиям. */
+function eventCrossMatches(group: EventGroup): CrossTableMatch[] {
+  return group.matches.map((match) => ({
+    player_a: match.a_name,
+    player_b: match.b_name,
+    score_a: match.sets_a,
+    score_b: match.sets_b,
+    winner_id: match.winner === "a" ? match.a_name : match.winner === "b" ? match.b_name : null,
+  }));
+}
 
 /** Встреча публичной выдачи в виде, который понимает схема сетки. */
 function bracketMatch(match: EventMatch, index: number): TournamentMatch {
@@ -159,9 +204,9 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
         const placeMap = placesByName(event);
         return (
           <section key={event.id} className="space-y-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-navy-100 pb-2">
-              <h2 className="text-2xl">{event.title}</h2>
-              <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-paper-line pb-2">
+              <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">{event.title}</h2>
+              <span className="text-[11px] uppercase tracking-[0.12em] text-ink-400">
                 {event.entrants.length} участников · до {
                   event.best_of
                 } партий
@@ -175,18 +220,18 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
             <EventLive live={live} />
 
             {event.places.length > 0 && (
-              <div className="overflow-x-auto border border-navy-100">
-                <table className="table-excel text-sm">
-                  <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
+              <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
+                <table className="table-paper text-sm">
+                  <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
                     <tr>
                       <th className="w-20 px-4 py-2.5 font-medium">Место</th>
                       <th className="px-4 py-2.5 font-medium">Участник</th>
                       <th className="px-4 py-2.5 text-right font-medium">Встречи</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-navy-100">
+                  <tbody className="divide-y divide-paper-line">
                     {event.places.map((row) => (
-                      <tr key={`${row.place}-${row.name}`} className={row.place === 1 ? "bg-accent-50" : undefined}>
+                      <tr key={`${row.place}-${row.name}`} className={row.place === 1 ? "bg-clay-50" : undefined}>
                         <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
                         <td className="px-4 py-2 font-medium text-navy-900">{row.name}</td>
                         <td className="px-4 py-2 text-right text-graphite-600">
@@ -201,10 +246,10 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
 
             {event.places.length === 0 && event.entrants.length > 0 && (
               <div className="space-y-3">
-                <h3 className="text-lg">Участники</h3>
+                <h3 className="font-serif text-lg font-semibold normal-case text-ink-900">Участники</h3>
                 <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
                   {event.entrants.map((entrant) => (
-                    <div key={`${entrant.seed}-${entrant.name}`} className="flex items-baseline justify-between gap-3 border-b border-navy-100 py-1.5 text-sm">
+                    <div key={`${entrant.seed}-${entrant.name}`} className="flex items-baseline justify-between gap-3 border-b border-paper-line py-1.5 text-sm">
                       <span className="truncate text-navy-900">
                         {entrant.seed ? <span className="mr-1.5 text-[11px] text-graphite-400">{entrant.seed}</span> : null}
                         {entrant.name}
@@ -219,20 +264,48 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
             {event.stages.map((stage) => (
               <div key={`${event.id}-${stage.ordinal}`} className="space-y-4">
                 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                  <h3 className="text-xl">{stage.title}</h3>
-                  <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                  <h3 className="font-serif text-xl font-semibold normal-case text-ink-900">{stage.title}</h3>
+                  <span className="text-[11px] uppercase tracking-[0.12em] text-ink-400">
                     {stage.kind === "groups" ? "Групповой этап" : "Сетка"}
                   </span>
                 </div>
                 {stage.groups.map((group) => {
                   const rounds = stage.kind === "bracket" ? eventBracketRounds(group, event.best_of) : [];
+                  const groupPlayed = group.matches.filter((match) => match.sets_a !== null).length;
                   return (
-                    <div key={group.no} className="space-y-3">
-                    <h4 className="text-base">{group.title}</h4>
+                    <div
+                      key={group.no}
+                      className="overflow-hidden rounded-xl border border-paper-line bg-white shadow-[0_1px_2px_rgba(45,41,33,0.05)]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+                        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                          <h4 className="font-serif text-base font-semibold normal-case text-ink-900">{group.title}</h4>
+                          <span className="text-[12.5px] text-ink-400">
+                            {peopleLabel(group.standings.length || group.matches.length)}
+                          </span>
+                        </div>
+                        {group.matches.length > 0 && (
+                          <span className="rounded-full bg-olive-100 px-2.5 py-1 text-[11.5px] font-semibold text-olive-700">
+                            {groupPlayed}/{group.matches.length} сыграно
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-3 px-4 pb-3">
+                    {group.standings.length > 0 && group.matches.length > 0 && (
+                      <CrossTable
+                        standings={eventCrossRows(group)}
+                        matches={eventCrossMatches(group)}
+                        look="paper"
+                        title={`${group.title}: встречи по парам`}
+                      />
+                    )}
+                    {group.standings.length > 0 && group.matches.length > 0 && (
+                      <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400">Очки и партии</p>
+                    )}
                     {group.standings.length > 0 && (
-                      <div className="overflow-x-auto border border-navy-100">
-                        <table className="table-excel min-w-[520px] text-sm">
-                          <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
+                      <div className="overflow-x-auto">
+                        <table className="table-paper min-w-[520px] text-sm">
+                          <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
                             <tr>
                               <th className="w-12 px-3 py-2 font-medium">#</th>
                               <th className="px-3 py-2 font-medium">Участник</th>
@@ -243,11 +316,24 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                               <th className="px-3 py-2 text-center font-medium">Партии</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-navy-100">
-                            {group.standings.map((row) => (
+                          <tbody className="divide-y divide-paper-line">
+                            {group.standings.map((row, rowIndex) => (
                               <tr key={row.name + row.place}>
-                                <td className="px-3 py-2 text-graphite-500">{row.place}</td>
-                                <td className="px-3 py-2 font-medium text-navy-900">{row.name}</td>
+                                <td className="px-3 py-2 text-ink-400">{row.place}</td>
+                                <td className="px-3 py-2">
+                                  <div className="flex items-center gap-2.5">
+                                    <span
+                                      className={cn(
+                                        "grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white",
+                                        dotColor(rowIndex),
+                                      )}
+                                      aria-hidden="true"
+                                    >
+                                      {initial(row.name)}
+                                    </span>
+                                    <span className="truncate font-semibold text-ink-900">{row.name}</span>
+                                  </div>
+                                </td>
                                 <td className="px-3 py-2 text-center">{row.played}</td>
                                 <td className="px-3 py-2 text-center">{row.wins}</td>
                                 <td className="px-3 py-2 text-center">{row.losses}</td>
@@ -262,10 +348,10 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                       </div>
                     )}
                     {stage.kind === "bracket" && (
-                      <BracketView rounds={rounds} places={placeMap} />
+                      <BracketView rounds={rounds} places={placeMap} look="paper" />
                     )}
                     {group.matches.length > 0 && stage.kind === "groups" && (
-                      <div className="divide-y divide-navy-100 border border-navy-100 bg-white">
+                      <div className="divide-y divide-paper-line border border-paper-line bg-white">
                         {group.matches.map((match, index) => (
                           <div key={`${match.a_name}-${match.b_name}-${index}`} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 py-2 text-sm">
                             <span className={cn("truncate text-right", match.winner === "a" && "font-semibold text-navy-900")}>
@@ -295,6 +381,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                         </div>
                       </ResultsToggle>
                     )}
+                      </div>
                     </div>
                   );
                 })}
@@ -317,7 +404,7 @@ function scoreText(match: TournamentMatch): string {
 
 function MatchesTable({ matches }: { matches: TournamentMatch[] }) {
   return (
-    <div className="divide-y divide-navy-100 border border-navy-100 bg-white">
+    <div className="divide-y divide-paper-line border border-paper-line bg-white">
       {matches.map((match) => {
         const winnerA = match.winner_id === match.player_a;
         const winnerB = match.winner_id === match.player_b;
@@ -350,8 +437,8 @@ function GroupMatchesList({ matches }: { matches: TournamentMatch[] }) {
       {roundNumbers.map((round) => {
         const roundMatches = matches.filter((m) => m.round === round);
         return (
-          <div key={round} className="border border-navy-100 bg-white">
-            <div className="border-b border-navy-100 bg-mist px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-graphite-700">
+          <div key={round} className="border border-paper-line bg-white">
+            <div className="border-b border-paper-line bg-paper-soft px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-graphite-700">
               {round}-й круг
             </div>
             <MatchesTable matches={roundMatches} />
@@ -366,7 +453,7 @@ function GroupMatchesList({ matches }: { matches: TournamentMatch[] }) {
 function ResultsToggle({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <details className="group">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 border border-navy-100 bg-white px-4 py-2.5 text-xs uppercase tracking-[0.12em] text-graphite-600 transition-colors hover:border-navy-200 hover:text-navy-900 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 border border-paper-line bg-white px-4 py-2.5 text-xs uppercase tracking-[0.12em] text-graphite-600 transition-colors hover:border-clay-300 hover:text-ink-900 [&::-webkit-details-marker]:hidden">
         {title}
         <ChevronDown size={15} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
@@ -430,17 +517,17 @@ function EventLive({ live }: { live: ReturnType<typeof eventLiveState> }) {
   const next = live.pending.filter((match) => !match.called_at).slice(0, 4);
 
   return (
-    <div className="space-y-3 border border-navy-100 bg-white px-4 py-3">
+    <div className="space-y-3 border border-paper-line bg-white px-4 py-3">
       {called.length > 0 && (
         <div className="space-y-3">
-          <p className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">Сейчас на столах</p>
+          <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400">Сейчас на столах</p>
           <div className="flex flex-wrap gap-2">
             {called.map((match, index) => (
               <span
                 key={`${match.a_name}-${match.b_name}-${index}`}
-                className="inline-flex items-center gap-2 border border-accent-600 bg-accent-50 px-2.5 py-1 text-sm"
+                className="inline-flex items-center gap-2 rounded-lg border border-clay-300 bg-clay-50 px-2.5 py-1 text-sm"
               >
-                <span className="font-display text-[11px] uppercase tracking-[0.1em] text-accent-700">
+                <span className="font-display text-[11px] uppercase tracking-[0.1em] text-clay-700">
                   {match.table_no ? `Стол ${match.table_no}` : "Вызвана"}
                 </span>
                 <span className="text-navy-900">
@@ -453,7 +540,7 @@ function EventLive({ live }: { live: ReturnType<typeof eventLiveState> }) {
       )}
       {next.length > 0 && (
         <div className="space-y-1 text-sm">
-          <p className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+          <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400">
             {called.length > 0 ? "Дальше" : "Ближайшие встречи"}
           </p>
           {next.map((match, index) => (
@@ -625,11 +712,11 @@ function ParticipantSearch({ events }: { events: PublicEventView[] }) {
   };
 
   return (
-    <div className="border border-navy-100 bg-white">
-      <div className="space-y-2 border-b border-navy-100 bg-mist px-4 py-3">
+    <div className="border border-paper-line bg-white">
+      <div className="space-y-2 border-b border-paper-line bg-paper-soft px-4 py-3">
         <label
           htmlFor="participant-search"
-          className="block text-[11px] uppercase tracking-[0.12em] text-graphite-500"
+          className="block text-[11px] uppercase tracking-[0.12em] text-ink-400"
         >
           Найти участника
         </label>
@@ -654,8 +741,8 @@ function ParticipantSearch({ events }: { events: PublicEventView[] }) {
       {found.length > 0 && (
         <div className="space-y-3 px-4 py-3">
           {found.map((card) => (
-            <article key={card.key} id={card.key} className="scroll-mt-24 border border-navy-100">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-navy-100 bg-mist/60 px-3 py-2">
+            <article key={card.key} id={card.key} className="scroll-mt-24 border border-paper-line">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-paper-line bg-paper-soft/60 px-3 py-2">
                 <h3 className="text-lg text-navy-900">{card.name}</h3>
                 <div className="flex items-center gap-3">
                   <a
@@ -670,14 +757,14 @@ function ParticipantSearch({ events }: { events: PublicEventView[] }) {
                 </div>
               </div>
               {copyFailed === card.key && (
-                <p className="border-b border-navy-100 bg-accent-50 px-3 py-2 text-xs text-graphite-700">
+                <p className="border-b border-paper-line bg-clay-50 px-3 py-2 text-xs text-graphite-700">
                   Скопировать не получилось. Вот ссылка:{" "}
                   <a href={`#${card.key}`} className="break-all underline underline-offset-2">
                     {`${window.location.origin}${location.pathname}#${card.key}`}
                   </a>
                 </p>
               )}
-              <div className="divide-y divide-navy-100">
+              <div className="divide-y divide-paper-line">
                 {card.events.map((event) => (
                   <div key={event.id} className="space-y-2 px-3 py-2.5">
                     <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -800,6 +887,43 @@ export default function TournamentDetailPage() {
     item.groups.some((group) => group.standings.length > 0) ||
     stages.some((stage) => stage.groups.some((group) => group.standings.length > 0));
 
+  // Заголовок вида «Демо · Группы и плей-офф»: часть после разделителя —
+  // схема турнира — набрана курсивом, как на макете страницы.
+  const titleParts = t.title.split(" · ");
+  const titleHead = titleParts.length > 1 ? titleParts.slice(0, -1).join(" · ") : t.title;
+  const titleTail = titleParts.length > 1 ? titleParts[titleParts.length - 1] : "";
+  const participantsCount = eventItems.length > 0 ? eventEntrants : item.participants.length;
+  const finished = t.is_finished || eventPlacesDone;
+  // Общий счёт встреч для полоски прогресса: разряды, этапы или прежние блоки.
+  const eventTotals = eventItems.reduce(
+    (acc, event) => {
+      const live = eventLiveState(event);
+      return { total: acc.total + live.total, played: acc.played + live.played };
+    },
+    { total: 0, played: 0 },
+  );
+  const stageSum = stageTotals.reduce(
+    (acc, counts) => ({ total: acc.total + counts.total, played: acc.played + counts.played }),
+    { total: 0, played: 0 },
+  );
+  const legacyPlayoff = bracketTotals([item.playoff]);
+  const legacyGroups = item.groups.reduce(
+    (acc, group) => ({
+      total: acc.total + group.matches.length,
+      played:
+        acc.played +
+        group.matches.filter((match) => match.score_a !== null && match.score_b !== null).length,
+    }),
+    { total: 0, played: 0 },
+  );
+  const totals =
+    eventItems.length > 0
+      ? eventTotals
+      : stages.length > 0
+        ? stageSum
+        : { total: legacyPlayoff.total + legacyGroups.total, played: legacyPlayoff.played + legacyGroups.played };
+  const progress = totals.total > 0 ? Math.round((totals.played / totals.total) * 100) : 0;
+
   return (
     <>
       <Seo
@@ -809,42 +933,80 @@ export default function TournamentDetailPage() {
         type="article"
       />
 
-      <div className="border-b border-navy-100 bg-mist">
+      <div className="border-b border-paper-line bg-paper">
         <div className="container-site py-4">
           <Breadcrumbs light={false} items={[{ label: "Турниры", to: "/turniry" }, { label: t.title }]} />
         </div>
       </div>
 
-      <header className="border-b border-navy-100 bg-white">
-        <div className="container-site py-7">
-          <p className="text-[11px] uppercase tracking-[0.16em] text-graphite-500">{formatDate(t.held_on)}</p>
-          <h1 className="mt-2 max-w-5xl text-balance text-[clamp(1.6rem,3.4vw,2.4rem)] leading-[1.12] text-navy-900">{t.title}</h1>
-          <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-graphite-600">
-            <span>{eventItems.length > 0 ? eventEntrants : item.participants.length} участников</span>
-            <span className="text-graphite-300" aria-hidden="true">·</span>
-            <span>
-              {eventItems.length > 0
-                ? `${eventItems.length} ${eventItems.length === 1 ? "разряд" : "разряда"}`
-                : (t.scheme_title ?? formatLabel(t.format))}
+      <header className="bg-paper">
+        <div className="container-site pb-8 pt-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em]",
+                finished
+                  ? "border-olive-700/20 bg-olive-100 text-olive-700"
+                  : "border-clay-500/30 bg-clay-50 text-clay-700",
+              )}
+            >
+              <span
+                className={cn("h-1.5 w-1.5 rounded-full", finished ? "bg-olive-700" : "bg-clay-500")}
+                aria-hidden="true"
+              />
+              {finished ? "Завершён" : "Идёт"}
             </span>
-            <span className="text-graphite-300" aria-hidden="true">·</span>
-            <span>Коэффициент {t.coefficient}</span>
-            {!t.is_finished && !eventPlacesDone && (
+            <span className="rounded-full border border-paper-line bg-white px-2.5 py-1 text-[11.5px] text-ink-600">
+              {participantsCount} участников
+            </span>
+            {eventItems.length > 0 && (
+              <span className="rounded-full border border-paper-line bg-white px-2.5 py-1 text-[11.5px] text-ink-600">
+                {eventItems.length} {eventItems.length === 1 ? "разряд" : "разряда"}
+              </span>
+            )}
+          </div>
+          <h1 className="mt-3 max-w-4xl text-balance font-serif text-[clamp(1.7rem,3.8vw,2.5rem)] font-semibold normal-case leading-[1.15] text-ink-900">
+            {titleHead}
+            {titleTail && (
               <>
-                <span className="text-graphite-300" aria-hidden="true">·</span>
-                <span className="text-graphite-500">Итоги ещё не подведены</span>
+                {" · "}
+                <i className="italic text-clay-600">{titleTail}</i>
               </>
             )}
-          </p>
+          </h1>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-paper-line bg-white px-2.5 py-1.5 text-[12px] text-ink-700">
+              <Calendar size={13} aria-hidden="true" />
+              {formatDate(t.held_on)}
+            </span>
+            <span className="rounded-lg bg-lilac-100 px-2.5 py-1.5 text-[12px] font-medium text-lilac-700">
+              {eventItems.length > 0 ? "По разрядам" : (t.scheme_title ?? formatLabel(t.format))}
+            </span>
+            <span className="text-[12px] text-ink-400">Коэффициент {t.coefficient}</span>
+            {!finished && <span className="text-[12px] text-ink-400">Итоги ещё не подведены</span>}
+          </div>
           {groupWinners.length > 0 && (
-            <p className="mt-2 text-sm text-graphite-600">
+            <p className="mt-3 text-sm text-ink-600">
               {winnersLabel(groupWinners, places[0]?.full_name, splitGender ? "сеток" : undefined)}
             </p>
+          )}
+          {totals.total > 0 && (
+            <div className="mt-5 max-w-xl">
+              <div className="flex items-baseline justify-between gap-3 text-[12px] text-ink-600">
+                <span>
+                  {totals.played} из {totals.total} встреч сыграно
+                </span>
+                <span className="tabular-nums text-ink-400">{progress}%</span>
+              </div>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-paper-line">
+                <div className="h-full rounded-full bg-clay-500" style={{ width: `${progress}%` }} />
+              </div>
+            </div>
           )}
         </div>
       </header>
 
-      <section className="section bg-white">
+      <section className="section bg-paper">
         <div className="container-site space-y-10">
           {t.notes && <p className="max-w-3xl border-l-2 border-accent-600 pl-4 text-sm leading-relaxed text-graphite-600">{t.notes}</p>}
 
@@ -863,34 +1025,57 @@ export default function TournamentDetailPage() {
           {stages.map((stage, index) => (
             <div key={stage.no} className="space-y-5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 className="text-2xl">
+                <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">
                   {stages.length > 1 ? `Этап ${stage.no}. ${stage.title}` : stage.title}
                 </h2>
-                <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                <span className="text-[11.5px] text-ink-400">
                   {stageTotals[index].played} из {stageTotals[index].total} встреч
                 </span>
               </div>
-              {stage.groups.map((group) => (
-                <div key={group.group_no} className="space-y-3">
-                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                    <h3 className="text-lg">
-                      {stage.kind === "groups" && stage.groups.length === 1 ? "Таблица" : group.title}
-                    </h3>
-                    <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
-                      {group.player_count} участников · до {group.best_of} партий
-                      {stage.kind === "groups" ? " · очки 2/1/0" : ""}
-                    </span>
+              {stage.groups.map((group) => {
+                // Счёт в шапке карточки — те же карточки и встречи, что нарисованы внутри.
+                const groupCounts =
+                  stage.kind === "bracket"
+                    ? bracketTotals([group.rounds])
+                    : {
+                        total: group.matches.length,
+                        played: group.matches.filter(
+                          (match) => match.score_a !== null && match.score_b !== null,
+                        ).length,
+                      };
+                return (
+                <div
+                  key={group.group_no}
+                  className="overflow-hidden rounded-xl border border-paper-line bg-white shadow-[0_1px_2px_rgba(45,41,33,0.05)]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <h3 className="font-serif text-lg font-semibold normal-case text-ink-900">
+                        {stage.kind === "groups" && stage.groups.length === 1 ? "Таблица" : group.title}
+                      </h3>
+                      <span className="text-[12.5px] text-ink-400">
+                        {group.player_count} участников · до {group.best_of} партий
+                        {stage.kind === "groups" ? " · очки 2/1/0" : ""}
+                      </span>
+                    </div>
+                    {groupCounts.total > 0 && (
+                      <span className="rounded-full bg-olive-100 px-2.5 py-1 text-[11.5px] font-semibold text-olive-700">
+                        {groupCounts.played}/{groupCounts.total} сыграно
+                      </span>
+                    )}
                   </div>
                   {group.standings.length > 0 && (
                     <CrossTable
                       standings={group.standings}
                       matches={group.matches}
                       ratings={rated ? ratingByAthlete : undefined}
+                      look="paper"
                     />
                   )}
-                  {group.rounds.length > 0 && <BracketView rounds={group.rounds} places={placeByAthlete} />}
+                  <div className="space-y-3 px-4 py-3">
+                  {group.rounds.length > 0 && <BracketView rounds={group.rounds} places={placeByAthlete} look="paper" />}
                   {stage.kind === "bracket" && group.rounds.length === 0 && (
-                    <p className="border border-dashed border-navy-200 bg-mist px-3 py-3 text-sm text-graphite-500">
+                    <p className="rounded-lg border border-dashed border-paper-line bg-paper-soft px-3 py-3 text-sm text-ink-400">
                       Пары появятся, когда определятся участники.
                     </p>
                   )}
@@ -914,22 +1099,24 @@ export default function TournamentDetailPage() {
                       )}
                     </ResultsToggle>
                   )}
+                  </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           ))}
 
           {rated && places.length > 0 && !hasGroupTables && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 className="text-2xl">Итоговые места и рейтинг</h2>
-                <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Итоговые места и рейтинг</h2>
+                <span className="text-[11px] uppercase tracking-[0.12em] text-ink-400">
                   {t.scheme_title ?? formatLabel(t.format)}
                 </span>
               </div>
-              <div className="overflow-x-auto border border-navy-100">
-                <table className="table-excel min-w-[520px] text-sm">
-                  <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
+              <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
+                <table className="table-paper min-w-[520px] text-sm">
+                  <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
                     <tr>
                       <th scope="col" className="w-16 px-4 py-2.5 font-medium">Место</th>
                       <th scope="col" className="px-4 py-2.5 font-medium">Спортсмен</th>
@@ -939,14 +1126,14 @@ export default function TournamentDetailPage() {
                       <th scope="col" className="px-4 py-2.5 text-right font-medium">+ / −</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-navy-100">
+                  <tbody className="divide-y divide-paper-line">
                     {places.map((row) => {
                       const rating = ratingByAthlete.get(row.athlete_id);
                       const before = rating?.rating_before ?? null;
                       const after = rating?.rating_after ?? null;
                       const delta = before !== null && after !== null ? after - before : null;
                       return (
-                        <tr key={row.athlete_id} className={row.place === 1 ? "bg-accent-50" : undefined}>
+                        <tr key={row.athlete_id} className={row.place === 1 ? "bg-clay-50" : undefined}>
                           <td className="px-4 py-2 font-display text-base text-navy-900">{row.place}</td>
                           <td className="px-4 py-2 font-medium text-navy-900">{row.full_name}</td>
                           {splitGender && <td className="px-4 py-2 text-graphite-600">{row.note}</td>}
@@ -982,12 +1169,12 @@ export default function TournamentDetailPage() {
           {item.playoff.length > 0 && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 className="text-2xl">Сетка</h2>
-                <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
+                <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Сетка</h2>
+                <span className="text-[11.5px] text-ink-400">
                   {t.format === "olympic" ? "Все места" : "Плей-офф"}
                 </span>
               </div>
-              <BracketView rounds={item.playoff} places={placeByAthlete} />
+              <BracketView rounds={item.playoff} places={placeByAthlete} look="paper" />
               <ResultsToggle title="Результаты встреч списком">
                 <div className="space-y-5">
                   {item.playoff
@@ -1004,12 +1191,12 @@ export default function TournamentDetailPage() {
           )}
 
           {item.champion && (
-            <div className="flex flex-col gap-2 border border-accent-600/30 bg-accent-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-2 rounded-xl border border-clay-300/60 bg-clay-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
-                <Trophy size={20} className="text-accent-600" aria-hidden="true" />
+                <Trophy size={20} className="text-clay-600" aria-hidden="true" />
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-accent-700">Победитель турнира</p>
-                  <p className="font-display text-lg leading-tight text-navy-900">{item.champion.full_name}</p>
+                  <p className="text-[10px] uppercase tracking-[0.14em] text-clay-700">Победитель турнира</p>
+                  <p className="font-serif text-lg font-semibold leading-tight text-ink-900">{item.champion.full_name}</p>
                 </div>
               </div>
               <p className="text-sm text-graphite-600">
@@ -1024,28 +1211,48 @@ export default function TournamentDetailPage() {
             </div>
           )}
 
-          {item.groups.map((group, index) => (
-            <div key={group.group_no} className="space-y-4">
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <h2 className="text-2xl">{item.groups.length > 1 ? `Группа ${index + 1}` : "Таблица"}</h2>
-                <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-500">
-                  {group.standings.length} участников · до {group.best_of} партий · очки 2/1/0
-                </span>
+          {item.groups.map((group, index) => {
+            const groupPlayed = group.matches.filter(
+              (match) => match.score_a !== null && match.score_b !== null,
+            ).length;
+            return (
+            <div
+              key={group.group_no}
+              className="overflow-hidden rounded-xl border border-paper-line bg-white shadow-[0_1px_2px_rgba(45,41,33,0.05)]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h2 className="font-serif text-lg font-semibold normal-case text-ink-900">
+                    {item.groups.length > 1 ? `Группа ${index + 1}` : "Таблица"}
+                  </h2>
+                  <span className="text-[12.5px] text-ink-400">
+                    {group.standings.length} участников · до {group.best_of} партий · очки 2/1/0
+                  </span>
+                </div>
+                {group.matches.length > 0 && (
+                  <span className="rounded-full bg-olive-100 px-2.5 py-1 text-[11.5px] font-semibold text-olive-700">
+                    {groupPlayed}/{group.matches.length} сыграно
+                  </span>
+                )}
               </div>
               <CrossTable
                 standings={group.standings}
                 matches={group.matches}
                 ratings={rated ? ratingByAthlete : undefined}
+                look="paper"
               />
-              <ResultsToggle title="Результаты встреч списком">
-                <GroupMatchesList matches={group.matches} />
-              </ResultsToggle>
+              <div className="px-4 py-3">
+                <ResultsToggle title="Результаты встреч списком">
+                  <GroupMatchesList matches={group.matches} />
+                </ResultsToggle>
+              </div>
             </div>
-          ))}
+            );
+          })}
 
           {stages.length === 0 && t.format === "olympic" && !t.is_finished && placeByAthlete.size > 0 && (
             <div className="space-y-3">
-              <h2 className="text-2xl">Занятые места</h2>
+              <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Занятые места</h2>
               <div className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
                 {item.participants
                   .filter((participant) => placeByAthlete.has(participant.athlete_id))
@@ -1053,7 +1260,7 @@ export default function TournamentDetailPage() {
                   .map((participant) => (
                     <div
                       key={participant.athlete_id}
-                      className="flex items-baseline justify-between gap-3 border-b border-navy-100 py-1.5 text-sm"
+                      className="flex items-baseline justify-between gap-3 border-b border-paper-line py-1.5 text-sm"
                     >
                       <span className="truncate text-navy-900">{participant.full_name}</span>
                       <span className="font-display text-navy-900">{participant.place} место</span>
@@ -1065,10 +1272,10 @@ export default function TournamentDetailPage() {
 
           {stages.length === 0 && t.is_finished && item.participants.length > 0 && (
             <div className="space-y-3">
-              <h2 className="text-2xl">Итоговые места и рейтинг</h2>
-              <div className="overflow-x-auto border border-navy-100">
-                <table className="table-excel text-sm">
-                  <thead className="bg-mist text-[10px] uppercase tracking-[0.12em] text-graphite-500">
+              <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Итоговые места и рейтинг</h2>
+              <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
+                <table className="table-paper text-sm">
+                  <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
                     <tr>
                       <th scope="col" className="w-14 px-4 py-2.5 font-medium">Место</th>
                       <th scope="col" className="px-4 py-2.5 font-medium">Спортсмен</th>
@@ -1078,14 +1285,14 @@ export default function TournamentDetailPage() {
                       <th scope="col" className="px-4 py-2.5 text-right font-medium">+ / −</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-navy-100">
+                  <tbody className="divide-y divide-paper-line">
                     {item.participants.map((participant) => {
                       const delta =
                         participant.rating_after !== null && participant.rating_after !== undefined
                           ? participant.rating_after - participant.rating_before
                           : 0;
                       return (
-                        <tr key={participant.athlete_id} className="hover:bg-mist/40">
+                        <tr key={participant.athlete_id} className="hover:bg-paper-soft/40">
                           <td className="px-4 py-2.5 font-display text-navy-900">{participant.place ?? "—"}</td>
                           <td className="px-4 py-2.5 font-medium text-navy-900">{participant.full_name}</td>
                           <td className="px-4 py-2.5 text-graphite-600">
@@ -1112,11 +1319,11 @@ export default function TournamentDetailPage() {
 
           {stages.length === 0 && item.leagues.length === 0 && item.participants.length > 0 && (
             <div className="space-y-3">
-              <h2 className="text-2xl">Участники</h2>
+              <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Участники</h2>
               <p className="text-sm text-graphite-600">Состав опубликован, жеребьёвка ещё не проведена.</p>
-              <div className="overflow-x-auto border border-navy-100">
-                <table className="table-excel text-sm">
-                  <tbody className="divide-y divide-navy-100">
+              <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
+                <table className="table-paper text-sm">
+                  <tbody className="divide-y divide-paper-line">
                     {item.participants.map((participant) => (
                       <tr key={participant.athlete_id}>
                         <td className="px-4 py-2.5 font-medium text-navy-900">{participant.full_name}</td>
@@ -1132,7 +1339,7 @@ export default function TournamentDetailPage() {
             </div>
           )}
 
-          <Link to="/turniry" className="inline-flex items-center gap-2 font-display text-sm uppercase tracking-[0.12em] text-navy-900 hover:text-accent-600">
+          <Link to="/turniry" className="inline-flex items-center gap-2 font-display text-sm uppercase tracking-[0.12em] text-ink-900 hover:text-clay-600">
             <ArrowLeft size={15} aria-hidden="true" /> Все турниры
           </Link>
         </div>
