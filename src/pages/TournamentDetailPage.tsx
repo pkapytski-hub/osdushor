@@ -353,7 +353,10 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                     {group.matches.length > 0 && stage.kind === "groups" && (
                       <div className="divide-y divide-paper-line border border-paper-line bg-white">
                         {group.matches.map((match, index) => (
-                          <div key={`${match.a_name}-${match.b_name}-${index}`} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 py-2 text-sm">
+                          <div
+                            key={`${match.a_name}-${match.b_name}-${index}`}
+                            className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-3 py-2 text-sm"
+                          >
                             <span className={cn("text-right leading-tight break-words", match.winner === "a" && "font-semibold text-navy-900")}>
                               {match.a_name}
                             </span>
@@ -411,7 +414,7 @@ function MatchesTable({ matches }: { matches: TournamentMatch[] }) {
         return (
           <div
             key={match.id}
-            className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2.5 py-2.5 text-sm sm:grid-cols-[2rem_minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-3 sm:px-4"
+            className="grid grid-cols-[2rem_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2.5 py-2.5 text-sm sm:gap-3 sm:px-4"
           >
             <span className="text-[11px] tabular-nums text-graphite-400">{match.number ?? ""}</span>
             <span className={cn("text-right leading-tight break-words sm:truncate", winnerA ? "font-semibold text-navy-900" : "text-graphite-600")}>
