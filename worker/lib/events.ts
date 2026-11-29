@@ -566,9 +566,16 @@ export function schemeOptions(input: {
   };
 
   const roundRobinMatches = (n * (n - 1)) / 2;
-  const groupSize = n <= 6 ? n : n <= 12 ? 3 : n <= 24 ? 4 : n <= 48 ? 6 : 8;
-  const groupCount = Math.ceil(n / groupSize);
-  const groupsMatches = groupCount * ((groupSize * (groupSize - 1)) / 2);
+  // По правилам школы в группе 5 или 6 человек. Групп столько, сколько нужно,
+  // а участники разложены поровну: разница между группами — не больше человека.
+  const groupCount = Math.max(1, Math.ceil(n / 6));
+  const groupBase = Math.floor(n / groupCount);
+  const groupExtra = n % groupCount;
+  const groupSizes = Array.from({ length: groupCount }, (_, index) => groupBase + (index < groupExtra ? 1 : 0));
+  const groupSizeMin = Math.min(...groupSizes);
+  const groupSizeMax = Math.max(...groupSizes);
+  const groupSizeLabel = groupSizeMin === groupSizeMax ? `по ${groupSizeMax}` : `${groupSizeMin}–${groupSizeMax}`;
+  const groupsMatches = groupSizes.reduce((sum, size) => sum + (size * (size - 1)) / 2, 0);
   const advance = 2;
   const qualifiers = Math.min(n, groupCount * advance);
   const bracketSize = 2 ** Math.ceil(Math.log2(Math.max(2, qualifiers)));
@@ -586,31 +593,31 @@ export function schemeOptions(input: {
       true,
       ["Каждое место честно разыграно", "Не нужна жеребьёвка по силе"],
       ["Больше всего встреч", "Долго при большом составе"],
-      { groupCount: n <= 16 ? 1 : groupCount, groupSize: n <= 16 ? n : groupSize },
+      { groupCount: n <= 16 ? 1 : groupCount, groupSize: n <= 16 ? n : groupSizeMax },
     ),
     make(
       "groups",
-      `Группы по ${groupSize}`,
+      `Группы ${groupSizeLabel}`,
       `${groupCount} групп(ы), каждый с каждым внутри группы.`,
       groupsMatches,
-      [groupSize - 1, groupSize - 1],
-      groupSize - 1,
+      [groupSizeMin - 1, groupSizeMax - 1],
+      groupSizeMax - 1,
       true,
       ["Умеренное число встреч", "Все места внутри групп"],
       ["Места между группами сравнивать сложнее"],
-      { groupCount, groupSize },
+      { groupCount, groupSize: groupSizeMax },
     ),
     make(
       "groups_bracket",
       "Группы + сетка",
-      `Группы по ${groupSize}, из каждой выходят ${advance}.`,
+      `Группы ${groupSizeLabel}, из каждой выходят ${advance}.`,
       groupsMatches + bracketMatches,
-      [groupSize - 1, groupSize - 1 + Math.ceil(Math.log2(qualifiers))],
-      groupSize - 1 + Math.ceil(Math.log2(Math.max(2, qualifiers))),
+      [groupSizeMin - 1, groupSizeMax - 1 + Math.ceil(Math.log2(qualifiers))],
+      groupSizeMax - 1 + Math.ceil(Math.log2(Math.max(2, qualifiers))),
       false,
       ["Быстро и привычно", "Сильнейшие встречаются в финале"],
       ["Места ниже призовых делятся по группам"],
-      { groupCount, groupSize },
+      { groupCount, groupSize: groupSizeMax },
     ),
     make(
       "bracket",
