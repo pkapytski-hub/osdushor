@@ -409,7 +409,10 @@ function MatchesTable({ matches }: { matches: TournamentMatch[] }) {
         const winnerA = match.winner_id === match.player_a;
         const winnerB = match.winner_id === match.player_b;
         return (
-          <div key={match.id} className="grid grid-cols-[2rem_1fr_auto_1fr] items-center gap-3 px-4 py-2.5 text-sm">
+          <div
+            key={match.id}
+            className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2.5 py-2.5 text-sm sm:grid-cols-[2rem_minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-3 sm:px-4"
+          >
             <span className="text-[11px] tabular-nums text-graphite-400">{match.number ?? ""}</span>
             <span className={cn("text-right leading-tight break-words sm:truncate", winnerA ? "font-semibold text-navy-900" : "text-graphite-600")}>
               {match.player_a_name}
