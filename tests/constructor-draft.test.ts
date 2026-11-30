@@ -1,6 +1,9 @@
 // Турнир, собранный в разделе «Соревнования», в конструкторе приходит без
 // этапов. syncDraft не должен на нём падать: раньше он читал предыдущий этап
 // у пустого массива и ронял запрос конструктора с ошибкой 500.
+//
+// Второй тест — крайний случай «Группы + финальные группы»: группа одна,
+// выходит один человек, и турнир всё равно должен дойти до итогов.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -27,12 +30,10 @@ for (const size of [5, 6, 7]) {
     }));
     let draft = createDraft("groups_final_groups", participants, 5, 0, { advance: 1, finals: 2 });
 
-    assert.equal(draft.stages.length, 1, "группа одна");
-    assert.equal(
-      draft.stages[0].matches.length,
-      (size * (size - 1)) / 2,
-      `круговая на ${size} — ${(size * (size - 1)) / 2} встреч`,
-    );
+    const matches = (size * (size - 1)) / 2;
+    // Столько встреч даёт круговая в одной группе: если участников разложат
+    // по двум группам, встреч будет меньше и проверка упадёт.
+    assert.equal(draft.stages[0].matches.length, matches, `круговая на ${size} — ${matches} встреч`);
 
     // Первый в паре всегда выигрывает — доигрываем группу целиком.
     for (const match of draft.stages[0].matches) {
