@@ -502,7 +502,12 @@ export const api = {
         get<{ items: EventEntrant[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/entries`, signal),
       addEntries: (
         id: string,
-        payload: { athlete_ids?: string[]; pairs?: string[][]; rating_source?: "club" | "external" },
+        payload: {
+          athlete_ids?: string[];
+          pairs?: string[][];
+          new_athletes?: Array<{ full_name: string; gender: string; birth_year: number | null }>;
+          rating_source?: "club" | "external";
+        },
       ) =>
         mutate<{ added: number; skipped: Array<{ name: string; reason: string }>; items: EventEntrant[] }>(
           `/api/admin/events/events/${encodeURIComponent(id)}/entries`,

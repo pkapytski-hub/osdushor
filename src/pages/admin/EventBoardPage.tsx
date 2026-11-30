@@ -40,6 +40,24 @@ function disciplineLabel(value: string): string {
   return value === "doubles" ? "парный" : value === "mixed_doubles" ? "смешанный парный" : "одиночный";
 }
 
+/** Ключ для сравнения имён: регистр, лишние пробелы и «ё» не важны. */
+function nameKey(value: string): string {
+  return value.replace(/ё/gi, "е").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** Имена из вставленного списка: по одному на строку, без повторов. */
+function parseNameList(text: string): string[] {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const name = line.replace(/\s+/g, " ").trim();
+    if (!name || seen.has(nameKey(name))) continue;
+    seen.add(nameKey(name));
+    names.push(name);
+  }
+  return names;
+}
+
 /**
  * Счёт встречи — только итог по партиям: 3:0, 3:1, 3:2 при игре до 5.
  * Очки в партиях вводить не нужно, сохранение идёт сразу по выбору.
@@ -398,6 +416,8 @@ function EntriesTab({
 }) {
   const athletes = useAsync((signal) => api.admin.constructor.athletes(signal), []);
   const [query, setQuery] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkText, setBulkText] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [pairLeft, setPairLeft] = useState("");
   const [pairRight, setPairRight] = useState("");
@@ -426,7 +446,72 @@ function EntriesTab({
       .slice(0, 60);
   }, [athletes.data, inEvent, query, event]);
 
-  const add = async (payload: { athlete_ids?: string[]; pairs?: string[][] }) => {
+  // Список имён из Excel или из чата: каждого ищем в базе школы, а кого нет —
+  // предлагаем завести, указав пол и год рождения.
+  const bulk = useMemo(() => {
+    const byName = new Map<string, ConstructorAthlete>();
+    for (const athlete of athletes.data?.items ?? []) byName.set(nameKey(athlete.full_name), athlete);
+    const names = parseNameList(bulkText);
+    const found: ConstructorAthlete[] = [];
+    const unknown: string[] = [];
+    const problems: Array<{ name: string; reason: string }> = [];
+    for (const name of names) {
+      const athlete = byName.get(nameKey(name));
+      if (!athlete) {
+        unknown.push(name);
+      } else if (inEvent.has(athlete.id)) {
+        problems.push({ name: athlete.full_name, reason: "уже в составе" });
+      } else if (event.gender !== "mixed" && athlete.gender && athlete.gender !== event.gender) {
+        problems.push({ name: athlete.full_name, reason: "не подходит по полу" });
+      } else if ((event.birth_year_from != null || event.birth_year_to != null) && athlete.birth_year == null) {
+        problems.push({ name: athlete.full_name, reason: "неизвестен год рождения" });
+      } else if (
+        (event.birth_year_from != null && (athlete.birth_year ?? 0) < event.birth_year_from) ||
+        (event.birth_year_to != null && (athlete.birth_year ?? 0) > event.birth_year_to)
+      ) {
+        problems.push({ name: athlete.full_name, reason: "не подходит по году рождения" });
+      } else {
+        found.push(athlete);
+      }
+    }
+    return { names, found, unknown, problems };
+  }, [bulkText, athletes.data, inEvent, event]);
+
+  // Пол и год для имён, которых нет в базе: без них спортсмена не завести.
+  const [drafts, setDrafts] = useState<Record<string, { gender: string; birth_year: string }>>({});
+  const needYear = event.birth_year_from != null || event.birth_year_to != null;
+  const draftOf = (key: string) =>
+    drafts[key] ?? { gender: event.gender === "mixed" ? "" : event.gender, birth_year: "" };
+  const setDraft = (key: string, patch: { gender?: string; birth_year?: string }) =>
+    setDrafts((current) => ({ ...current, [key]: { ...draftOf(key), ...patch } }));
+
+  const newcomers = useMemo(
+    () =>
+      bulk.unknown.map((name) => {
+        const key = nameKey(name);
+        const draft = draftOf(key);
+        const year = draft.birth_year.trim() === "" ? null : Number(draft.birth_year);
+        let problem: string | null = null;
+        if (!["m", "f"].includes(draft.gender)) problem = "выберите пол";
+        else if (needYear && year == null) problem = "укажите год рождения";
+        else if (year != null && (!Number.isInteger(year) || year < 1990 || year > new Date().getFullYear()))
+          problem = "проверьте год рождения";
+        else if (year != null && event.birth_year_from != null && year < event.birth_year_from)
+          problem = "старше разряда";
+        else if (year != null && event.birth_year_to != null && year > event.birth_year_to)
+          problem = "младше разряда";
+        return { name, key, gender: draft.gender, year, problem };
+      }),
+    // draftOf читает только drafts и event, которые уже есть в списке.
+    [bulk.unknown, drafts, event, needYear],
+  );
+  const ready = newcomers.filter((row) => row.problem == null);
+
+  const add = async (payload: {
+    athlete_ids?: string[];
+    pairs?: string[][];
+    new_athletes?: Array<{ full_name: string; gender: string; birth_year: number | null }>;
+  }) => {
     setBusy(true);
     try {
       const result = await api.admin.events.addEntries(event.id, { ...payload, rating_source: "club" });
@@ -560,6 +645,88 @@ function EntriesTab({
             <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">Добавить</h3>
             {event.discipline === "singles" ? (
               <>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setBulkOpen((open) => !open)}
+                  >
+                    {bulkOpen ? "Скрыть список" : "Добавить списком"}
+                  </button>
+                  <span className="text-xs text-graphite-500">Имена можно вставить столбцом из Excel</span>
+                </div>
+                {bulkOpen && (
+                  <div className="mt-3 space-y-2 border border-navy-100 bg-mist/60 p-3">
+                    <textarea
+                      className="input min-h-28 w-full resize-y"
+                      placeholder="По одному имени на строку"
+                      value={bulkText}
+                      onChange={(input) => setBulkText(input.target.value)}
+                    />
+                    {bulk.names.length > 0 && (
+                      <div className="space-y-1 text-xs">
+                        {bulk.found.length > 0 && (
+                          <p className="text-graphite-600">Нашли в базе: {bulk.found.length}</p>
+                        )}
+                        {bulk.problems.map((problem, index) => (
+                          <p key={`${problem.name}-${index}`} className="text-accent-700">
+                            {problem.name}: {problem.reason}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    {newcomers.length > 0 && (
+                      <div className="space-y-2 border-t border-navy-100 pt-2">
+                        <p className="text-xs text-graphite-600">
+                          Нет в базе школы: {newcomers.length}. Укажите пол и год — спортсмен заведётся в базу и попадёт в
+                          состав.
+                        </p>
+                        {newcomers.map((row) => (
+                          <div key={row.key} className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                            <select
+                              className="input h-9 w-28 text-xs"
+                              value={draftOf(row.key).gender}
+                              onChange={(input) => setDraft(row.key, { gender: input.target.value })}
+                            >
+                              <option value="">пол</option>
+                              <option value="m">юноша</option>
+                              <option value="f">девушка</option>
+                            </select>
+                            <input
+                              className="input h-9 w-24 text-xs"
+                              inputMode="numeric"
+                              placeholder="год"
+                              value={draftOf(row.key).birth_year}
+                              onChange={(input) => setDraft(row.key, { birth_year: input.target.value.replace(/\D/g, "").slice(0, 4) })}
+                            />
+                            {row.problem && <span className="text-accent-700">{row.problem}</span>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={busy || bulk.found.length + ready.length === 0}
+                      onClick={async () => {
+                        await add({
+                          athlete_ids: bulk.found.map((athlete) => athlete.id),
+                          new_athletes: ready.map((row) => ({
+                            full_name: row.name,
+                            gender: row.gender,
+                            birth_year: row.year,
+                          })),
+                        });
+                        setBulkText("");
+                        setDrafts({});
+                      }}
+                    >
+                      <UserPlus size={14} aria-hidden="true" /> Добавить из списка (
+                      {bulk.found.length + ready.length})
+                    </button>
+                  </div>
+                )}
                 <input
                   className="input mt-3"
                   placeholder="Поиск по фамилии"

@@ -647,6 +647,130 @@ export async function addEntrants(
   return { added, skipped };
 }
 
+export interface NewEntrantRow {
+  full_name: string;
+  gender: string;
+  birth_year: number | null;
+}
+
+/** Ключ ФИО для поиска тёзок: регистр, «ё» и знаки не важны. */
+function personKey(value: string): string {
+  return value
+    .toLocaleLowerCase("ru")
+    .replace(/ё/g, "е")
+    .replace(/[^a-zа-я0-9]+/gi, " ")
+    .trim();
+}
+
+/**
+ * Заводит новых спортсменов по именам из списка и сразу ставит их в состав.
+ * Пол и год рождения проверяются по разряду: кого принять нельзя, тот попадает
+ * в skipped с причиной. Тёзку из базы не дублируем — берём его id.
+ */
+export async function addNamedEntrants(
+  env: Env,
+  event: EventRow,
+  rows: NewEntrantRow[],
+): Promise<AddEntrantsResult> {
+  const skipped: Array<{ name: string; reason: string }> = [];
+  if (rows.length === 0) return { added: 0, skipped };
+  const existing = await listEntrants(env, event.id);
+  const existingAthletes = new Set(
+    existing.flatMap((entrant) =>
+      entrant.athlete_id ? [entrant.athlete_id] : entrant.members.map((member) => member.athlete_id),
+    ),
+  );
+  const room = event.max_entries == null ? Number.POSITIVE_INFINITY : Math.max(0, event.max_entries - existing.length);
+  const statements: D1PreparedStatement[] = [];
+  const seen = new Set<string>();
+  const currentYear = new Date().getFullYear();
+  let added = 0;
+
+  for (const row of rows) {
+    const name = row.full_name.replace(/\s+/g, " ").trim();
+    const key = personKey(name);
+    if (name.length < 2 || !key) {
+      skipped.push({ name: row.full_name, reason: "укажите фамилию и имя" });
+      continue;
+    }
+    if (seen.has(key)) {
+      skipped.push({ name, reason: "повтор в списке" });
+      continue;
+    }
+    seen.add(key);
+    const gender = row.gender === "m" || row.gender === "f" ? row.gender : "";
+    if (!gender) {
+      skipped.push({ name, reason: "не указан пол" });
+      continue;
+    }
+    if (event.gender !== "mixed" && gender !== event.gender) {
+      skipped.push({ name, reason: "не подходит по полу" });
+      continue;
+    }
+    const birthYear = row.birth_year;
+    if (birthYear != null && (birthYear < 1990 || birthYear > currentYear)) {
+      skipped.push({ name, reason: "проверьте год рождения" });
+      continue;
+    }
+    if (event.birth_year_from != null || event.birth_year_to != null) {
+      if (birthYear == null) {
+        skipped.push({ name, reason: "неизвестен год рождения" });
+        continue;
+      }
+      if (event.birth_year_from != null && birthYear < event.birth_year_from) {
+        skipped.push({ name, reason: "старше разряда" });
+        continue;
+      }
+      if (event.birth_year_to != null && birthYear > event.birth_year_to) {
+        skipped.push({ name, reason: "младше разряда" });
+        continue;
+      }
+    }
+    if (added >= room) {
+      skipped.push({ name, reason: "в разряде нет мест" });
+      continue;
+    }
+
+    const known = await env.DB.prepare("SELECT id, full_name FROM athletes WHERE name_key = ? LIMIT 1")
+      .bind(key)
+      .first<{ id: string; full_name: string }>();
+    const athleteId = known?.id ?? uuid();
+    if (existingAthletes.has(athleteId)) {
+      skipped.push({ name, reason: "уже в составе" });
+      continue;
+    }
+    existingAthletes.add(athleteId);
+    if (!known) {
+      const [lastName = "", ...firstName] = name.split(" ");
+      statements.push(
+        env.DB.prepare(
+          `INSERT INTO athletes (id, full_name, birth_year, gender, rating, is_active, is_archived,
+             last_name, first_name, name_key)
+           VALUES (?, ?, ?, ?, 0, 1, 0, ?, ?, ?)`,
+        ).bind(
+          athleteId,
+          name,
+          birthYear,
+          gender,
+          lastName.slice(0, 80),
+          firstName.join(" ").slice(0, 80),
+          key,
+        ),
+      );
+    }
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO event_entrants (id, event_id, kind, athlete_id, display_name, rating_at_draw, rating_source)
+         VALUES (?, ?, 'single', ?, ?, 0, 'club')`,
+      ).bind(uuid(), event.id, athleteId, known?.full_name ?? name),
+    );
+    added += 1;
+  }
+
+  await run(env, statements);
+  return { added, skipped };
+}
+
 export async function patchEntrant(
   env: Env,
   entrantId: string,

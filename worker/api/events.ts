@@ -5,6 +5,7 @@ import { ApiProblem, bool, fail, int, json, ok, readJson, str } from "../lib/htt
 import { audit, type SessionUser } from "../lib/auth";
 import {
   addEntrants,
+  addNamedEntrants,
   addEvent,
   autoSchedule,
   createEventTournament,
@@ -29,6 +30,7 @@ import {
   updateTournament,
 } from "../lib/events-db";
 import { schemeOptions, parseGames } from "../lib/events";
+import type { NewEntrantRow } from "../lib/events-db";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^\d{1,2}:\d{2}$/;
@@ -271,10 +273,32 @@ async function entriesRoute(
   if (event.discipline !== "singles" && athleteIds.length > 0) {
     throw new ApiProblem(400, "validation_failed", "В парном разряде добавляются пары, а не отдельные спортсмены.");
   }
+  const newAthletes: NewEntrantRow[] = Array.isArray(body.new_athletes)
+    ? body.new_athletes
+        .map((value) => (value && typeof value === "object" ? (value as Record<string, unknown>) : null))
+        .filter((value): value is Record<string, unknown> => Boolean(value))
+        .map((value) => ({
+          full_name: str(value.full_name, 160).trim(),
+          gender: str(value.gender, 8).trim(),
+          birth_year:
+            value.birth_year == null || String(value.birth_year).trim() === ""
+              ? null
+              : int(value.birth_year, 0),
+        }))
+    : [];
+  if (event.discipline !== "singles" && newAthletes.length > 0) {
+    throw new ApiProblem(400, "validation_failed", "Новых спортсменов заводят только в одиночном разряде.");
+  }
   // Рейтинг школы — только клубный: внешний справочник не используем.
   const result = await addEntrants(env, event, athleteIds, pairs, "club");
-  await audit(env, user, "update", "event_entries", eventId, `добавлено: ${result.added}`);
-  return ok({ added: result.added, skipped: result.skipped, items: await listEntrants(env, eventId) });
+  const named = await addNamedEntrants(env, event, newAthletes);
+  const added = result.added + named.added;
+  await audit(env, user, "update", "event_entries", eventId, `добавлено: ${added}`);
+  return ok({
+    added,
+    skipped: [...result.skipped, ...named.skipped],
+    items: await listEntrants(env, eventId),
+  });
 }
 
 async function seedRoute(
