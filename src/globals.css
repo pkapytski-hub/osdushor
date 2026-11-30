@@ -78,37 +78,40 @@
   --font-display: "Oswald Variable", "Arial Narrow", system-ui, sans-serif;
   --font-serif: "Lora Variable", Georgia, "Times New Roman", serif;
 
-  --color-navy-50: #f0f4fa;
-  --color-navy-100: #dce5f2;
-  --color-navy-200: #b9cbe6;
-  --color-navy-300: #8aa8d2;
-  --color-navy-400: #5b7fbe;
-  --color-navy-500: #2a55a0;
-  --color-navy-600: #1e4180;
-  --color-navy-700: #16305f;
-  --color-navy-800: #10244a;
-  --color-navy-900: #0a1631;
-  --color-navy-950: #050b18;
+  /* Тёмный цвет — тёплый почти чёрный: заголовки, текст и тёмные секции.
+     Имя navy сохранено, потому что на него завязаны все страницы. */
+  --color-navy-50: #f8f5f0;
+  --color-navy-100: #eae5dc;
+  --color-navy-200: #d9d2c6;
+  --color-navy-300: #b7ae9f;
+  --color-navy-400: #8e8577;
+  --color-navy-500: #666056;
+  --color-navy-600: #4a453d;
+  --color-navy-700: #33302a;
+  --color-navy-800: #201e1a;
+  --color-navy-900: #141311;
+  --color-navy-950: #0b0a09;
 
-  --color-accent-50: #fdf2f4;
-  --color-accent-100: #fbe3e6;
-  --color-accent-300: #f0858f;
-  --color-accent-400: #e85666;
-  --color-accent-500: #e01e36;
-  --color-accent-600: #c8102e;
-  --color-accent-700: #9e0c24;
-  --color-accent-800: #7a091b;
-  --color-accent-900: #580713;
+  /* Акцент — насыщенный оранжевый с макета. */
+  --color-accent-50: #fff5ed;
+  --color-accent-100: #ffe7d5;
+  --color-accent-300: #ffb37e;
+  --color-accent-400: #ff8f4d;
+  --color-accent-500: #ff6a1f;
+  --color-accent-600: #f04f06;
+  --color-accent-700: #c43e05;
+  --color-accent-800: #9a3109;
+  --color-accent-900: #6f2408;
 
-  --color-graphite-300: #c3c9d4;
-  --color-graphite-400: #8a93a6;
-  --color-graphite-500: #5d6678;
-  --color-graphite-600: #4a5160;
-  --color-graphite-700: #333a48;
-  --color-graphite-800: #232833;
-  --color-graphite-900: #1b1f26;
+  --color-graphite-300: #c9c2b7;
+  --color-graphite-400: #968d81;
+  --color-graphite-500: #6b6459;
+  --color-graphite-600: #514b42;
+  --color-graphite-700: #38332c;
+  --color-graphite-800: #26231e;
+  --color-graphite-900: #1a1815;
 
-  --color-mist: #f4f6fa;
+  --color-mist: #f4f0e9;
 
   /* Тёплая бумага страниц турнира: кремовый фон, глиняный акцент, оливковый
      для подписи «сыграно». В остальном сайте эти цвета не используются. */
@@ -130,8 +133,8 @@
   --color-lilac-100: #e9e6f2;
   --color-lilac-700: #4a4560;
 
-  --shadow-card: 0 1px 0 0 rgb(10 22 49 / 0.06), 0 10px 30px -18px rgb(10 22 49 / 0.35);
-  --shadow-lift: 0 2px 0 0 rgb(200 16 46 / 0.9), 0 18px 40px -20px rgb(10 22 49 / 0.45);
+  --shadow-card: 0 1px 0 0 rgb(20 19 17 / 0.04), 0 18px 40px -30px rgb(20 19 17 / 0.3);
+  --shadow-lift: 0 2px 0 0 rgb(240 79 6 / 0.85), 0 24px 48px -26px rgb(240 79 6 / 0.45);
 }
 
 @layer base {
@@ -139,7 +142,7 @@
     scroll-behavior: smooth;
   }
   body {
-    @apply bg-white text-graphite-900 font-sans antialiased;
+    @apply bg-mist text-graphite-900 font-sans antialiased;
     font-size: 16.5px;
     line-height: 1.6;
   }
@@ -151,8 +154,8 @@
     outline-offset: 2px;
   }
   h1, h2, h3, h4 {
-    @apply font-display font-semibold uppercase text-navy-900;
-    letter-spacing: 0.01em;
+    @apply font-display font-bold uppercase text-navy-900;
+    letter-spacing: -0.005em;
   }
   /* Заголовки внутри тёмных секций наследуют белый цвет, не теряя иерархии. */
   .text-white :is(h1, h2, h3, h4) {
@@ -177,27 +180,27 @@
   }
   .section-label::before {
     content: "";
-    @apply block h-[3px] w-9 shrink-0 bg-accent-600;
+    @apply block h-[2px] w-8 shrink-0 bg-accent-600;
   }
   .section-label-light {
     @apply text-accent-300;
   }
 
   .display-1 {
-    @apply font-display font-semibold uppercase leading-[1.04] tracking-[0.005em];
+    @apply font-display font-bold uppercase leading-[0.94] tracking-[-0.01em];
   }
 
   .btn {
-    @apply inline-flex min-h-11 max-w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap px-6 py-3 text-center font-display text-sm font-medium uppercase tracking-[0.14em] transition-all duration-200 select-none;
+    @apply inline-flex min-h-11 max-w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full px-7 py-3 text-center font-display text-sm font-semibold uppercase tracking-[0.1em] transition-all duration-200 select-none;
   }
   .btn-primary {
-    @apply bg-accent-600 text-white hover:bg-accent-700 hover:shadow-lift active:translate-y-px;
+    @apply bg-accent-600 text-white shadow-[0_14px_30px_-16px_rgb(240_79_6_/_0.9)] hover:bg-accent-700 hover:shadow-lift active:translate-y-px;
   }
   .btn-outline {
-    @apply border-2 border-navy-900 text-navy-900 hover:bg-navy-900 hover:text-white active:translate-y-px;
+    @apply border border-navy-300 bg-transparent text-navy-900 hover:border-navy-900 hover:bg-navy-900 hover:text-white active:translate-y-px;
   }
   .btn-light {
-    @apply border-2 border-white/70 text-white hover:bg-white hover:text-navy-900 active:translate-y-px;
+    @apply border border-white/40 text-white hover:border-white hover:bg-white hover:text-navy-900 active:translate-y-px;
   }
   .btn-ghost {
     @apply text-navy-700 underline-offset-4 hover:text-accent-600 hover:underline;
@@ -214,7 +217,7 @@
   }
 
   .card {
-    @apply relative border border-navy-100 bg-white shadow-card transition-all duration-200;
+    @apply relative overflow-hidden rounded-[22px] border border-navy-100 bg-white shadow-card transition-all duration-200;
   }
   .card-hover {
     @apply hover:-translate-y-1 hover:border-navy-200 hover:shadow-lift;
@@ -228,7 +231,7 @@
   }
 
   .chip {
-    @apply inline-flex cursor-pointer items-center gap-1.5 border border-navy-200 bg-white px-3 py-1.5 text-[13px] font-medium text-navy-800 transition-colors hover:border-navy-900;
+    @apply inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-navy-200 bg-white px-3.5 py-1.5 text-[13px] font-medium text-navy-800 transition-colors hover:border-navy-900;
   }
   .chip-active {
     @apply border-navy-900 bg-navy-900 text-white hover:border-navy-900;
@@ -253,7 +256,7 @@
     @apply mb-1.5 block text-sm font-medium text-graphite-700;
   }
   .input {
-    @apply w-full min-w-0 border border-navy-200 bg-white px-3 py-1.5 text-[15px] text-graphite-900 transition-colors placeholder:text-graphite-400 focus:border-navy-800 disabled:bg-mist;
+    @apply w-full min-w-0 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-[15px] text-graphite-900 transition-colors placeholder:text-graphite-400 focus:border-navy-800 disabled:bg-mist;
   }
   .input-error {
     @apply border-accent-600;
@@ -262,7 +265,7 @@
     @apply mt-1 block text-[13px] font-medium text-accent-700;
   }
   .field-input {
-    @apply min-h-11 w-full border border-navy-200 bg-white px-3.5 py-2.5 text-[15px] text-graphite-900 transition-colors placeholder:text-graphite-400 focus:border-navy-800;
+    @apply min-h-11 w-full rounded-xl border border-navy-200 bg-white px-3.5 py-2.5 text-[15px] text-graphite-900 transition-colors placeholder:text-graphite-400 focus:border-navy-800;
   }
   .field-input[aria-invalid="true"] {
     @apply border-accent-600;
@@ -285,9 +288,14 @@
   }
   .bg-grid-light {
     background-image:
-      linear-gradient(rgb(10 22 49 / 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(10 22 49 / 0.05) 1px, transparent 1px);
+      linear-gradient(rgb(20 19 17 / 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(20 19 17 / 0.05) 1px, transparent 1px);
     background-size: 44px 44px;
+  }
+  /* Оранжевое свечение за фотографией — главный акцент макета. */
+  .glow-orange {
+    background: radial-gradient(closest-side, rgb(240 79 6 / 0.5), rgb(240 79 6 / 0.16) 55%, transparent 78%);
+    filter: blur(26px);
   }
   .clip-diagonal {
     clip-path: polygon(0 0, 100% 0, 100% 92%, 0 100%);
@@ -360,7 +368,7 @@
   border-collapse: collapse;
 
   & :where(th, td) {
-    border: 1px solid #d3dae6;
+    border: 1px solid #ded8cb;
     padding: 5px 10px;
     vertical-align: middle;
   }
@@ -374,7 +382,7 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    background-color: #eef2f8;
+    background-color: #f1ece3;
     color: var(--color-navy-900);
     font-size: 12.5px;
     font-weight: 600;
@@ -383,7 +391,7 @@
   }
 
   & :where(tbody tr):hover > * {
-    background-color: #f2f7fd;
+    background-color: #faf6ef;
   }
 
   /* На бумаге липкая шапка не нужна. Без :where — иначе уступит утилите sticky на самом thead. */

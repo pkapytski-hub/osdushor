@@ -134,7 +134,7 @@ function NavGroup({ item }: { item: NavItem }) {
         <ChevronDown size={13} className={cn("transition-transform", open && "rotate-180")} aria-hidden="true" />
       </button>
       {open && (
-        <div className="absolute left-0 top-full z-50 w-72 border border-navy-100 bg-white p-2 shadow-xl">
+        <div className="absolute left-0 top-full z-50 w-72 overflow-hidden rounded-2xl border border-navy-100 bg-white p-2 shadow-xl">
           {item.children?.map((child) => (
             <NavLink
               key={child.to}
@@ -199,7 +199,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
       <div className="flex h-full flex-col overflow-y-auto">
         <div className="flex h-20 shrink-0 items-center justify-between border-b border-navy-100 px-5">
           <Logo onClick={onClose} />
-          <button type="button" className="flex h-11 w-11 items-center justify-center border border-navy-200" onClick={onClose} aria-label="Закрыть меню">
+          <button type="button" className="flex h-11 w-11 items-center justify-center rounded-full border border-navy-200" onClick={onClose} aria-label="Закрыть меню">
             <X size={22} aria-hidden="true" />
           </button>
         </div>
@@ -220,7 +220,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
           </ul>
           <div className="mt-8 space-y-3">
             {NAV.filter((item) => item.children).map((item) => (
-              <details key={item.label} className="group border border-navy-100">
+              <details key={item.label} className="group rounded-2xl border border-navy-100">
                 <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 font-display text-sm uppercase tracking-[0.08em] text-navy-900">
                   {item.label}
                   <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -315,8 +315,8 @@ export function Header() {
       </div>
       <header
         className={cn(
-          "sticky top-0 z-50 border-b bg-white/95 backdrop-blur transition-shadow",
-          scrolled ? "border-navy-200 shadow-[0_8px_30px_-24px_rgba(10,22,49,0.6)]" : "border-navy-100",
+          "sticky top-0 z-50 border-b bg-white/85 backdrop-blur-md transition-shadow",
+          scrolled ? "border-navy-200 shadow-[0_8px_30px_-24px_rgba(20,19,17,0.45)]" : "border-navy-100",
         )}
       >
         <div className="container-site flex h-[76px] items-center justify-between gap-4">
@@ -347,7 +347,7 @@ export function Header() {
             </Link>
             <button
               type="button"
-              className="flex h-11 w-11 items-center justify-center border border-navy-200 text-navy-900 xl:hidden"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-navy-200 text-navy-900 xl:hidden"
               onClick={() => setMobileOpen(true)}
               aria-label="Открыть меню"
               aria-expanded={mobileOpen}

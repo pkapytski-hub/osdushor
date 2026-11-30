@@ -90,8 +90,8 @@ export function EmptyState({
   compact?: boolean;
 }) {
   return (
-    <div className={cn("border border-dashed border-navy-200 bg-mist/60 text-center", compact ? "px-5 py-8" : "px-6 py-12 sm:px-10")}>
-      <div className="mx-auto flex h-12 w-12 items-center justify-center border border-navy-200 bg-white text-navy-700">
+    <div className={cn("rounded-3xl border border-dashed border-navy-200 bg-white/70 text-center", compact ? "px-5 py-8" : "px-6 py-12 sm:px-10")}>
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-navy-200 bg-white text-navy-700">
         {icon ?? <Inbox size={22} aria-hidden="true" />}
       </div>
       <h3 className="mt-4 font-display text-xl uppercase text-navy-900">{title}</h3>
@@ -105,7 +105,7 @@ export function LoadingBlock({ rows = 3, className }: { rows?: number; className
   return (
     <div className={cn("space-y-4", className)} aria-busy="true" aria-label="Загрузка данных">
       {Array.from({ length: rows }).map((_, index) => (
-        <div key={index} className="animate-pulse border border-navy-100 bg-white p-5">
+        <div key={index} className="animate-pulse rounded-3xl rounded-[22px] border border-navy-100 bg-white p-5">
           <div className="h-3 w-24 bg-navy-100" />
           <div className="mt-4 h-5 w-3/4 bg-navy-100" />
           <div className="mt-3 h-3 w-full bg-navy-50" />
@@ -127,7 +127,7 @@ export function LoadingInline({ label = "Загрузка" }: { label?: string }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div className="border border-accent-600/30 bg-white p-6">
+    <div className="rounded-3xl rounded-[22px] border border-accent-600/30 bg-white p-6">
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-accent-600" aria-hidden="true" />
         <div>
