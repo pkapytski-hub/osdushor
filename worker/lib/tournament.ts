@@ -94,7 +94,8 @@ export function planGroupSizes(count: number, maxSize: number = GROUP_MAX_SIZE):
  * Группы набираются подряд по силе, без «змейки»: при 12 участниках и группе
  * по 6 первая группа — места 1–6, вторая — 7–12. Лига на жеребьёвку не влияет,
  * поэтому в одной группе могут оказаться спортсмены разных лиг.
- * Размеры групп берёт planGroupSizes: по 5–6 человек, максимально ровно.
+ * Размеры групп берёт planGroupSizes: ровно, обычно по 5–6 человек, а у восьми
+ * и девяти участников — две группы поменьше (4+4 и 5+4).
  */
 export function drawGroups(participants: ParticipantInput[], groupSize: number): ParticipantInput[] {
   const ordered = byRating(participants);

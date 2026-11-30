@@ -185,7 +185,8 @@ function toMatchInput(match: StageMatch, kind: "groups" | "bracket"): MatchInput
 
 /**
  * Жеребьёвка групп: участники идут подряд по силе (первая группа — сильнейшие),
- * размеры групп берёт planGroupSizes — по 5–6 человек, максимально ровно.
+ * размеры групп берёт planGroupSizes — ровно, обычно по 5–6 человек, а у восьми
+ * и девяти участников — две группы поменьше (4+4 и 5+4).
  * Для круговой схемы groupSize = 0: все играют в одной группе.
  */
 function drawGroupEntries(participants: DraftParticipant[], recipe: SchemeStage): StageEntry[] {
