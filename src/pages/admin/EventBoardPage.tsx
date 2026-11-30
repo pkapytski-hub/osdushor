@@ -40,9 +40,16 @@ function disciplineLabel(value: string): string {
   return value === "doubles" ? "парный" : value === "mixed_doubles" ? "смешанный парный" : "одиночный";
 }
 
-/** Ключ для сравнения имён: регистр, лишние пробелы и «ё» не важны. */
+/**
+ * Ключ для сравнения имён — тот же, каким сервер заполняет athletes.name_key:
+ * без регистра, ё = е, только буквы и цифры.
+ */
 function nameKey(value: string): string {
-  return value.replace(/ё/gi, "е").replace(/\s+/g, " ").trim().toLowerCase();
+  return value
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[^a-zа-я0-9]+/gi, " ")
+    .trim();
 }
 
 /** Имена из вставленного списка: по одному на строку, без повторов. */
@@ -485,26 +492,21 @@ function EntriesTab({
   const setDraft = (key: string, patch: { gender?: string; birth_year?: string }) =>
     setDrafts((current) => ({ ...current, [key]: { ...draftOf(key), ...patch } }));
 
-  const newcomers = useMemo(
-    () =>
-      bulk.unknown.map((name) => {
-        const key = nameKey(name);
-        const draft = draftOf(key);
-        const year = draft.birth_year.trim() === "" ? null : Number(draft.birth_year);
-        let problem: string | null = null;
-        if (!["m", "f"].includes(draft.gender)) problem = "выберите пол";
-        else if (needYear && year == null) problem = "укажите год рождения";
-        else if (year != null && (!Number.isInteger(year) || year < 1990 || year > new Date().getFullYear()))
-          problem = "проверьте год рождения";
-        else if (year != null && event.birth_year_from != null && year < event.birth_year_from)
-          problem = "старше разряда";
-        else if (year != null && event.birth_year_to != null && year > event.birth_year_to)
-          problem = "младше разряда";
-        return { name, key, gender: draft.gender, year, problem };
-      }),
-    // draftOf читает только drafts и event, которые уже есть в списке.
-    [bulk.unknown, drafts, event, needYear],
-  );
+  // Неизвестных имён в списке единицы, поэтому считаем без мемо — зато нет
+  // расхождений с зависимостями.
+  const newcomers = bulk.unknown.map((name) => {
+    const key = nameKey(name);
+    const draft = draftOf(key);
+    const year = draft.birth_year.trim() === "" ? null : Number(draft.birth_year);
+    let problem: string | null = null;
+    if (!["m", "f"].includes(draft.gender)) problem = "выберите пол";
+    else if (needYear && year == null) problem = "укажите год рождения";
+    else if (year != null && (!Number.isInteger(year) || year < 1990 || year > new Date().getFullYear()))
+      problem = "проверьте год рождения";
+    else if (year != null && event.birth_year_from != null && year < event.birth_year_from) problem = "старше разряда";
+    else if (year != null && event.birth_year_to != null && year > event.birth_year_to) problem = "младше разряда";
+    return { name, key, gender: draft.gender, year, problem };
+  });
   const ready = newcomers.filter((row) => row.problem == null);
 
   const add = async (payload: {
@@ -521,8 +523,10 @@ function EntriesTab({
       setPairLeft("");
       setPairRight("");
       reload();
+      return true;
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Не удалось добавить участников");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -710,7 +714,7 @@ function EntriesTab({
                       className="btn btn-primary btn-sm"
                       disabled={busy || bulk.found.length + ready.length === 0}
                       onClick={async () => {
-                        await add({
+                        const saved = await add({
                           athlete_ids: bulk.found.map((athlete) => athlete.id),
                           new_athletes: ready.map((row) => ({
                             full_name: row.name,
@@ -718,8 +722,11 @@ function EntriesTab({
                             birth_year: row.year,
                           })),
                         });
-                        setBulkText("");
-                        setDrafts({});
+                        // При ошибке список остаётся, чтобы не набирать его заново.
+                        if (saved) {
+                          setBulkText("");
+                          setDrafts({});
+                        }
                       }}
                     >
                       <UserPlus size={14} aria-hidden="true" /> Добавить из списка (

@@ -20,6 +20,7 @@ import { handleTournamentsAdmin } from "./tournaments";
 import { handleConstructorAdmin } from "./constructor";
 import { handleEventsAdmin } from "./events";
 import { listBackupDumps, listBackupRuns, syncFiles } from "../lib/backup";
+import { normalizePersonName } from "../lib/names";
 
 type FieldKind = "text" | "longtext" | "bool" | "int" | "float" | "datetime" | "date" | "time" | "url";
 
@@ -329,15 +330,6 @@ function ensureValid(errors: Record<string, string>): void {
   if (Object.keys(errors).length > 0) {
     throw new ApiProblem(400, "validation_failed", "Проверьте заполнение формы.", errors);
   }
-}
-
-/** Имя для поиска дублей: без регистра, ё = е, только буквы и цифры. */
-function normalizePersonName(value: unknown): string {
-  return String(value ?? "")
-    .toLocaleLowerCase("ru")
-    .replace(/ё/g, "е")
-    .replace(/[^a-zа-я0-9]+/gi, " ")
-    .trim();
 }
 
 /**

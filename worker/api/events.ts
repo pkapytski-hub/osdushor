@@ -28,9 +28,9 @@ import {
   seedEntrants,
   updateEvent,
   updateTournament,
+  type NewEntrantRow,
 } from "../lib/events-db";
 import { schemeOptions, parseGames } from "../lib/events";
-import type { NewEntrantRow } from "../lib/events-db";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^\d{1,2}:\d{2}$/;

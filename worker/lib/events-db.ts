@@ -14,6 +14,7 @@ import {
   previewGroups,
   scoreProblem,
   seedOrder,
+  eligibilityProblem,
   blockGroups,
   snakeGroups,
   sequentialGroups,
@@ -23,6 +24,7 @@ import {
   type ExistingBracketMatch,
 } from "./events";
 import { roundLabel } from "./events";
+import { normalizePersonName } from "./names";
 import { setsToWin, winnerDelta, loserDelta } from "./tournament";
 
 export interface EventTournamentRow {
@@ -549,28 +551,11 @@ export async function addEntrants(
 
   const skipped: Array<{ name: string; reason: string }> = [];
   const eligible = (athlete: { full_name: string; birth_year: number | null; gender: string }): boolean => {
-    if (event.gender !== "mixed" && athlete.gender && athlete.gender !== event.gender) {
-      skipped.push({ name: athlete.full_name, reason: "не подходит по полу" });
-      return false;
-    }
-    if (event.birth_year_from != null || event.birth_year_to != null) {
-      if (athlete.birth_year == null) {
-        skipped.push({ name: athlete.full_name, reason: "неизвестен год рождения" });
-        return false;
-      }
-      if (event.birth_year_from != null && athlete.birth_year < event.birth_year_from) {
-        skipped.push({ name: athlete.full_name, reason: "старше разряда" });
-        return false;
-      }
-      if (event.birth_year_to != null && athlete.birth_year > event.birth_year_to) {
-        skipped.push({ name: athlete.full_name, reason: "младше разряда" });
-        return false;
-      }
-    }
-    if (event.max_entries != null) {
-      // Лимит проверяем заранее по текущему числу участников, окончательно — ниже.
-    }
-    return true;
+    // Лимит проверяем по текущему числу участников — ниже, через room.
+    const problem = eligibilityProblem(event, athlete);
+    if (!problem) return true;
+    skipped.push({ name: athlete.full_name, reason: problem });
+    return false;
   };
 
   const existing = await listEntrants(env, event.id);
@@ -653,19 +638,11 @@ export interface NewEntrantRow {
   birth_year: number | null;
 }
 
-/** Ключ ФИО для поиска тёзок: регистр, «ё» и знаки не важны. */
-function personKey(value: string): string {
-  return value
-    .toLocaleLowerCase("ru")
-    .replace(/ё/g, "е")
-    .replace(/[^a-zа-я0-9]+/gi, " ")
-    .trim();
-}
-
 /**
  * Заводит новых спортсменов по именам из списка и сразу ставит их в состав.
- * Пол и год рождения проверяются по разряду: кого принять нельзя, тот попадает
- * в skipped с причиной. Тёзку из базы не дублируем — берём его id.
+ * Пол и год рождения проверяются по разряду так же, как при выборе из базы:
+ * кого принять нельзя, тот попадает в skipped с причиной. Тёзку не дублируем —
+ * берём его карточку, но только если пол совпадает.
  */
 export async function addNamedEntrants(
   env: Env,
@@ -688,7 +665,7 @@ export async function addNamedEntrants(
 
   for (const row of rows) {
     const name = row.full_name.replace(/\s+/g, " ").trim();
-    const key = personKey(name);
+    const key = normalizePersonName(name);
     if (name.length < 2 || !key) {
       skipped.push({ name: row.full_name, reason: "укажите фамилию и имя" });
       continue;
@@ -703,40 +680,34 @@ export async function addNamedEntrants(
       skipped.push({ name, reason: "не указан пол" });
       continue;
     }
-    if (event.gender !== "mixed" && gender !== event.gender) {
-      skipped.push({ name, reason: "не подходит по полу" });
-      continue;
-    }
     const birthYear = row.birth_year;
     if (birthYear != null && (birthYear < 1990 || birthYear > currentYear)) {
       skipped.push({ name, reason: "проверьте год рождения" });
       continue;
-    }
-    if (event.birth_year_from != null || event.birth_year_to != null) {
-      if (birthYear == null) {
-        skipped.push({ name, reason: "неизвестен год рождения" });
-        continue;
-      }
-      if (event.birth_year_from != null && birthYear < event.birth_year_from) {
-        skipped.push({ name, reason: "старше разряда" });
-        continue;
-      }
-      if (event.birth_year_to != null && birthYear > event.birth_year_to) {
-        skipped.push({ name, reason: "младше разряда" });
-        continue;
-      }
     }
     if (added >= room) {
       skipped.push({ name, reason: "в разряде нет мест" });
       continue;
     }
 
-    const known = await env.DB.prepare("SELECT id, full_name FROM athletes WHERE name_key = ? LIMIT 1")
-      .bind(key)
-      .first<{ id: string; full_name: string }>();
+    // Тёзка из базы подходит, только если пол тот же (или не заполнен):
+    // полные тёзки в базе есть, и чужого человека в разряд ставить нельзя.
+    const known = await env.DB.prepare(
+      `SELECT id, full_name, gender, birth_year FROM athletes
+        WHERE name_key = ? AND (gender = ? OR gender = '') LIMIT 1`,
+    )
+      .bind(key, gender)
+      .first<{ id: string; full_name: string; gender: string | null; birth_year: number | null }>();
+    // Год из списка дописываем в карточку, если там его не было.
+    const knownYear = known?.birth_year ?? birthYear;
+    const problem = eligibilityProblem(event, { gender: known?.gender || gender, birth_year: knownYear });
+    if (problem) {
+      skipped.push({ name: known?.full_name ?? name, reason: problem });
+      continue;
+    }
     const athleteId = known?.id ?? uuid();
     if (existingAthletes.has(athleteId)) {
-      skipped.push({ name, reason: "уже в составе" });
+      skipped.push({ name: known?.full_name ?? name, reason: "уже в составе" });
       continue;
     }
     existingAthletes.add(athleteId);
@@ -755,6 +726,13 @@ export async function addNamedEntrants(
           lastName.slice(0, 80),
           firstName.join(" ").slice(0, 80),
           key,
+        ),
+      );
+    } else if (known.birth_year == null && birthYear != null) {
+      statements.push(
+        env.DB.prepare("UPDATE athletes SET birth_year = ?, updated_at = datetime('now') WHERE id = ?").bind(
+          birthYear,
+          athleteId,
         ),
       );
     }

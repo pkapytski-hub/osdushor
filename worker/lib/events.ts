@@ -109,6 +109,24 @@ export function sequentialGroups(entrants: DrawEntrant[], groupCount: number): M
  * Первая группа — самые сильные, последняя — самые слабые. Размеры групп
  * отличаются не больше чем на одного человека.
  */
+/**
+ * Можно ли поставить спортсмена в разряд: пол и год рождения. Одна проверка на
+ * выбор из базы и на заведение нового — причины пропуска одинаковые.
+ */
+export function eligibilityProblem(
+  event: { gender: string; birth_year_from: number | null; birth_year_to: number | null },
+  athlete: { gender: string; birth_year: number | null },
+): string | null {
+  if (event.gender !== "mixed" && athlete.gender && athlete.gender !== event.gender) {
+    return "не подходит по полу";
+  }
+  if (event.birth_year_from == null && event.birth_year_to == null) return null;
+  if (athlete.birth_year == null) return "неизвестен год рождения";
+  if (event.birth_year_from != null && athlete.birth_year < event.birth_year_from) return "старше разряда";
+  if (event.birth_year_to != null && athlete.birth_year > event.birth_year_to) return "младше разряда";
+  return null;
+}
+
 export function blockGroups(entrants: DrawEntrant[], groupCount: number): Map<string, number> {
   const ordered = seedOrder(entrants);
   const groups = Math.max(1, Math.floor(groupCount));
