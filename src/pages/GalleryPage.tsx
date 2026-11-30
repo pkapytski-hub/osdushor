@@ -84,7 +84,7 @@ export default function GalleryPage() {
             </div>
           )}
           {hasDemo && (
-            <p className="mt-5 border-l-2 border-accent-600 bg-accent-50 px-4 py-2.5 text-[12px] leading-relaxed text-accent-800">
+            <p className="mt-5 rounded-r-xl border-l-2 border-accent-600 bg-accent-50 px-4 py-2.5 text-[12px] leading-relaxed text-accent-800">
               Часть изображений — демонстрационные иллюстрации, а не фотографии воспитанников школы. Они помечены в подписи.
             </p>
           )}

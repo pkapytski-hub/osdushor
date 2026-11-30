@@ -76,7 +76,7 @@ export function FormAlert({ tone = "error", children }: { tone?: "error" | "succ
     info: "border-navy-200 bg-navy-50 text-navy-800",
   }[tone];
   return (
-    <div className={cn("border-l-4 px-4 py-3 text-sm leading-relaxed", styles)} role={tone === "error" ? "alert" : undefined}>
+    <div className={cn("rounded-r-xl border-l-4 px-4 py-3 text-sm leading-relaxed", styles)} role={tone === "error" ? "alert" : undefined}>
       {children}
     </div>
   );

@@ -111,7 +111,7 @@ export default function EnrollmentPage() {
             {(!hasSetting(settings, "enrollment_age") ||
               !hasSetting(settings, "enrollment_status") ||
               !hasSetting(settings, "enrollment_documents")) && (
-              <p className="mt-5 border-l-2 border-accent-600 bg-accent-50 px-4 py-3 text-[13px] leading-relaxed text-accent-800">
+              <p className="mt-5 rounded-r-xl border-l-2 border-accent-600 bg-accent-50 px-4 py-3 text-[13px] leading-relaxed text-accent-800">
                 Не все сведения о наборе подтверждены. Актуальные условия уточняйте у администрации школы — мы
                 отвечаем по указанным контактам.
               </p>

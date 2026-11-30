@@ -152,7 +152,7 @@ export default function CompetitionsPage() {
           </div>
 
           {hasDemo && (
-            <div className="mt-6 border border-accent-600/30 bg-accent-50 px-4 py-3 text-[13px] leading-relaxed text-accent-800">
+            <div className="mt-6 rounded-card border border-accent-600/30 bg-accent-50 px-4 py-3 text-[13px] leading-relaxed text-accent-800">
               В календаре есть демонстрационные турниры — они помечены значком «Демо» и не являются официальными событиями.
             </div>
           )}

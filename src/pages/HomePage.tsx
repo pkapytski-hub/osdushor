@@ -105,7 +105,7 @@ function Hero() {
             <Link
               key={item.to}
               to={item.to}
-              className="group flex items-center justify-between gap-4 rounded-2xl border border-navy-100 bg-white px-5 py-4 transition-colors hover:border-accent-600"
+              className="group flex items-center justify-between gap-4 rounded-card border border-navy-100 bg-white px-5 py-4 transition-colors hover:border-accent-600"
             >
               <div className="min-w-0">
                 <p className="font-display text-[11px] uppercase tracking-[0.18em] text-accent-700">{item.label}</p>

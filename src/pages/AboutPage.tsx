@@ -58,7 +58,7 @@ export default function AboutPage() {
             </dl>
           </Reveal>
           <Reveal delay={100} className="relative">
-            <SmartImage path="/images/racket-ball.jpg" alt="Ракетка и мяч для настольного тенниса" className="aspect-[4/5]">
+            <SmartImage path="/images/racket-ball.jpg" alt="Ракетка и мяч для настольного тенниса" className="aspect-[4/5] rounded-card">
               <div className="absolute inset-0 bg-gradient-to-t from-navy-950/70 via-transparent to-transparent" aria-hidden="true" />
               <div className="absolute bottom-5 left-5 right-5">
                 <p className="font-display text-[11px] uppercase tracking-[0.18em] text-white/60">Иллюстративное изображение</p>

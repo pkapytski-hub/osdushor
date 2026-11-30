@@ -560,7 +560,7 @@ export default function PlannerPage() {
           </div>
 
           <div className="mt-8 space-y-5 print:mt-3 print:space-y-2">
-            <div className={cn("border-l-4 px-5 py-4 text-[15px] leading-relaxed", VERDICT_STYLES[plan.verdictTone])}>
+            <div className={cn("rounded-r-xl border-l-4 px-5 py-4 text-[15px] leading-relaxed", VERDICT_STYLES[plan.verdictTone])}>
               {plan.verdictText}
             </div>
 

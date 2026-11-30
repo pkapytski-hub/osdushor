@@ -114,7 +114,7 @@ export default function FeedbackPage() {
         <div className="container-site grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
           <div>
             {sent ? (
-              <div className="border border-emerald-600/30 bg-emerald-50 p-8 text-center">
+              <div className="rounded-card border border-emerald-600/30 bg-emerald-50 p-8 text-center">
                 <CheckCircle2 size={42} className="mx-auto text-emerald-700" aria-hidden="true" />
                 <h2 className="mt-4 text-2xl text-navy-900">Обращение отправлено</h2>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-graphite-600">
@@ -226,7 +226,7 @@ export default function FeedbackPage() {
           </div>
 
           <aside className="space-y-5">
-            <div className="border border-navy-100 bg-mist p-6">
+            <div className="panel-mist p-6">
               <p className="section-label">Контакты</p>
               <div className="mt-4 space-y-3 text-sm">
                 {hasSetting(settings, "contact_email") ? (
@@ -260,7 +260,7 @@ export default function FeedbackPage() {
                 <li>Для записи в школу администрация свяжется с законным представителем.</li>
               </ul>
             </div>
-            <div className="border border-navy-100 bg-navy-900 p-6 text-white">
+            <div className="rounded-card border border-navy-100 bg-navy-900 p-6 text-white">
               <p className="font-display text-lg uppercase">Нужно записаться?</p>
               <p className="mt-1 text-sm text-white/65">Выберите тему «Набор и запись в школу» — мы подскажем дальнейшие шаги.</p>
               <Link to="/nabor" className="btn btn-light mt-4 btn-sm">О наборе</Link>

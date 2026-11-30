@@ -54,7 +54,7 @@ export default function OfficialInfoPage() {
 
           <div className="min-w-0 space-y-12">
             {!verified && (
-              <div className="flex items-start gap-3 border border-accent-600/30 bg-accent-50 p-4 text-sm leading-relaxed text-accent-900">
+              <div className="flex items-start gap-3 rounded-card border border-accent-600/30 bg-accent-50 p-4 text-sm leading-relaxed text-accent-900">
                 <AlertTriangle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
                   <p className="font-semibold">Сведения проходят проверку</p>

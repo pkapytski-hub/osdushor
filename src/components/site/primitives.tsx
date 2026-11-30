@@ -157,7 +157,7 @@ export function DemoBadge({ className }: { className?: string }) {
 
 export function DemoNotice({ text }: { text?: string }) {
   return (
-    <div className="border border-accent-600/30 bg-accent-50 px-4 py-3 text-sm leading-relaxed text-accent-800">
+    <div className="rounded-card border border-accent-600/30 bg-accent-50 px-4 py-3 text-sm leading-relaxed text-accent-800">
       <strong className="font-semibold">Демонстрационный материал.</strong>{" "}
       {text ?? "Публикация создана для проверки оформления и не является официальным сообщением школы."}
     </div>

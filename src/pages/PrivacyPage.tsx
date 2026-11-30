@@ -39,7 +39,7 @@ export default function PrivacyPage() {
       <section className="section bg-white">
         <div className="container-site grid gap-10 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-16">
           <aside className="lg:sticky lg:top-28 lg:self-start">
-            <div className="flex items-start gap-3 border border-accent-600/30 bg-accent-50 p-4 text-[12px] leading-relaxed text-accent-900">
+            <div className="flex items-start gap-3 rounded-card border border-accent-600/30 bg-accent-50 p-4 text-[12px] leading-relaxed text-accent-900">
               <AlertTriangle size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
               <p>
                 <strong className="block">Проект документа</strong>
