@@ -79,7 +79,7 @@ export default function ContactsPage() {
               </div>
             )}
 
-            <div className="mt-7 border border-navy-100 bg-mist p-5">
+            <div className="mt-7 rounded-[22px] border border-navy-100 bg-mist p-5">
               <p className="text-sm leading-relaxed text-graphite-600">
                 Официальные сведения об учреждении, реквизиты и режим приёма размещены в разделе официальной информации.
               </p>

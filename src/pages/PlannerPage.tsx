@@ -88,7 +88,7 @@ function loadInitialInput(): PlannerInput {
 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="border border-navy-100 bg-white p-5 sm:p-6">
+    <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
       <div className="mb-5 flex items-center justify-between gap-3">
         <h2 className="font-display text-[13px] font-medium uppercase tracking-[0.16em] text-graphite-500">{title}</h2>
         {action}
@@ -501,7 +501,7 @@ export default function PlannerPage() {
               </Panel>
 
               <Panel title="Девушки">
-                <label className="mb-4 flex cursor-pointer items-center gap-3 border border-navy-100 bg-mist px-4 py-3 text-sm text-graphite-800">
+                <label className="mb-4 flex cursor-pointer items-center gap-3 rounded-[22px] border border-navy-100 bg-mist px-4 py-3 text-sm text-graphite-800">
                   <input
                     type="checkbox"
                     className="h-5 w-5 accent-accent-600"
@@ -591,7 +591,7 @@ export default function PlannerPage() {
 
                 <div className="grid gap-5 lg:grid-cols-2">
                   {plan.groups.length > 0 && (
-                  <section className="break-inside-avoid border border-navy-100 bg-white p-5 sm:p-6 print:p-3">
+                  <section className="break-inside-avoid rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6 print:p-3">
                     <div className="mb-3 flex items-center gap-2">
                       <Table2 size={16} className="text-accent-600" aria-hidden="true" />
                       <h2 className="font-display text-[13px] font-medium uppercase tracking-[0.16em] text-graphite-500">Групповой этап</h2>
@@ -623,7 +623,7 @@ export default function PlannerPage() {
                   </section>
                   )}
 
-                  <section className="break-inside-avoid border border-navy-100 bg-white p-5 sm:p-6 print:p-3">
+                  <section className="break-inside-avoid rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6 print:p-3">
                     <div className="mb-3 flex items-center gap-2">
                       <TimerReset size={16} className="text-accent-600" aria-hidden="true" />
                       <h2 className="font-display text-[13px] font-medium uppercase tracking-[0.16em] text-graphite-500">Финальный этап</h2>
@@ -662,7 +662,7 @@ export default function PlannerPage() {
                   </section>
                 </div>
 
-                <section className="border border-navy-100 bg-white p-5 sm:p-6 print:p-3">
+                <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6 print:p-3">
                   <div className="mb-4 flex items-center gap-2 print:break-after-avoid">
                     <CalendarDays size={16} className="text-accent-600" aria-hidden="true" />
                     <h2 className="font-display text-[13px] font-medium uppercase tracking-[0.16em] text-graphite-500">

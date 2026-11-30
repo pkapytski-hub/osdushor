@@ -40,7 +40,7 @@ export default function CoachesPage() {
                 text="Мы не публикуем фамилии, звания и фотографии без согласия и проверки документов. Как только сведения будут подтверждены, они появятся на этой странице."
                 action={<Link to="/obratnaya-svyaz" className="btn btn-primary btn-sm">Задать вопрос администрации</Link>}
               />
-              <div className="border border-navy-100 bg-mist p-6">
+              <div className="rounded-[22px] border border-navy-100 bg-mist p-6">
                 <p className="section-label">Что будет в карточке</p>
                 <ul className="mt-5 space-y-4">
                   {[

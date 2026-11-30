@@ -48,7 +48,7 @@ export default function AboutPage() {
               <p>{setting(settings, "about_text")}</p>
               <p>{setting(settings, "about_training")}</p>
             </div>
-            <dl className="mt-8 grid gap-px border border-navy-100 bg-navy-100 sm:grid-cols-3">
+            <dl className="mt-8 grid gap-px overflow-hidden rounded-[22px] border border-navy-100 bg-navy-100 sm:grid-cols-3">
               {facts.map((fact) => (
                 <div key={fact.label} className="bg-white p-5">
                   <dt className="text-[10px] uppercase tracking-[0.18em] text-graphite-500">{fact.label}</dt>
@@ -84,7 +84,7 @@ export default function AboutPage() {
               { icon: MapPin, title: "Базы", text: "Занятия в спортивных залах школы." },
             ].map((item, index) => (
               <Reveal key={item.title} delay={index * 60}>
-                <div className="h-full border border-navy-100 bg-white p-6">
+                <div className="h-full rounded-[22px] border border-navy-100 bg-white p-6">
                   <item.icon size={24} className="text-accent-600" aria-hidden="true" />
                   <h3 className="mt-4 text-lg">{item.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-graphite-600">{item.text}</p>
@@ -110,7 +110,7 @@ export default function AboutPage() {
             {locations.data && locations.data.items.length > 0 ? (
               <div className="grid gap-4 sm:grid-cols-2">
                 {locations.data.items.map((location) => (
-                  <div key={location.id} className="border border-navy-100 bg-mist p-5">
+                  <div key={location.id} className="rounded-[22px] border border-navy-100 bg-mist p-5">
                     <h3 className="text-lg">{location.name}</h3>
                     <p className="mt-1 text-sm text-graphite-600">{location.address}</p>
                     {location.schedule_note && <p className="mt-2 text-xs text-graphite-500">{location.schedule_note}</p>}

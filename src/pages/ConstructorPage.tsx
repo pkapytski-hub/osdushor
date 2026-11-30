@@ -630,7 +630,7 @@ export default function ConstructorPage() {
                     </button>
                   ))}
                 </div>
-                <div className="mt-2 max-h-64 divide-y divide-navy-100 overflow-y-auto border border-navy-100 bg-white">
+                <div className="mt-2 max-h-64 divide-y divide-navy-100 overflow-y-auto rounded-[22px] border border-navy-100 bg-white">
                   {visibleAthletes.map((athlete) => (
                     <label
                       key={athlete.id}
@@ -812,7 +812,7 @@ export default function ConstructorPage() {
       {openId && loading && (
         <div className="space-y-3">
           {Array.from({ length: 3 }).map((_, index) => (
-            <div key={index} className="h-24 animate-pulse border border-navy-100 bg-white" />
+            <div key={index} className="h-24 animate-pulse rounded-[22px] border border-navy-100 bg-white" />
           ))}
         </div>
       )}
@@ -832,7 +832,7 @@ export default function ConstructorPage() {
                 ведутся там. В конструкторе он открывается только на просмотр — второй жеребьёвки
                 для него не будет.
               </p>
-              <ul className="mt-4 divide-y divide-navy-100 border border-navy-100 bg-white">
+              <ul className="mt-4 divide-y divide-navy-100 rounded-[22px] border border-navy-100 bg-white">
                 {eventRows.map((event) => (
                   <li
                     key={event.id}
@@ -1005,7 +1005,7 @@ export default function ConstructorPage() {
           </AdminCard>
 
           {editing && (
-            <form onSubmit={saveDetails} className="border border-navy-100 bg-white p-4 sm:p-5">
+            <form onSubmit={saveDetails} className="rounded-[22px] border border-navy-100 bg-white p-4 sm:p-5">
               <h2 className="text-lg">Изменить турнир</h2>
               <p className="mt-1 text-xs leading-relaxed text-graphite-500">
                 Название и дату можно менять в любой момент. Длину встречи и размер группы —
@@ -1130,7 +1130,7 @@ export default function ConstructorPage() {
           )}
 
           {adding && (
-            <form onSubmit={addNewAthlete} className="border border-navy-100 bg-white p-4 sm:p-5">
+            <form onSubmit={addNewAthlete} className="rounded-[22px] border border-navy-100 bg-white p-4 sm:p-5">
               <h2 className="text-lg">Новый спортсмен в турнире</h2>
               <p className="mt-1 text-xs leading-relaxed text-graphite-500">
                 Спортсмен появится в списке школы и сразу вступит в турнир. Жеребьёвка
@@ -1209,7 +1209,7 @@ export default function ConstructorPage() {
             const stagePlayed = stage.matches.filter(isScored).length;
             const next = scheme.stages[index + 1];
             return (
-              <article key={`${stage.no}-${stage.kind}`} className="border border-navy-100 bg-white">
+              <article key={`${stage.no}-${stage.kind}`} className="rounded-[22px] border border-navy-100 bg-white">
                 <header className="flex flex-wrap items-center justify-between gap-3 border-b border-navy-100 bg-mist/70 px-4 py-3 sm:px-5">
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="badge bg-navy-900 text-white">Этап {stage.no}</span>
@@ -1313,7 +1313,7 @@ export default function ConstructorPage() {
             </section>
           )}
 
-          <section className="border border-navy-100 bg-white">
+          <section className="rounded-[22px] border border-navy-100 bg-white">
             <header className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-4 py-3 sm:px-5">
               <h2 className="text-lg">Все встречи</h2>
               <span className="text-xs uppercase tracking-[0.12em] text-graphite-500">
@@ -1358,7 +1358,7 @@ export default function ConstructorPage() {
       )}
 
       {openId && !loading && !record && !error && (
-        <p className="border border-navy-100 bg-white px-4 py-6 text-sm text-graphite-500">
+        <p className="rounded-[22px] border border-navy-100 bg-white px-4 py-6 text-sm text-graphite-500">
           Турнир не найден. Откройте его из списка сохранённых.
         </p>
       )}
@@ -1545,7 +1545,7 @@ function GroupStage({
                 matches={stage.matches.filter((match) => match.group_no === table.no)}
                 showRating
                 showSetsRatio
-                className="mt-2 border border-navy-100 bg-white"
+                className="mt-2 rounded-[22px] border border-navy-100 bg-white"
               />
               <p className="mt-1 text-[11px] text-graphite-500 xl:hidden">
                 На телефоне таблицу можно прокручивать вбок.
@@ -1562,7 +1562,7 @@ function GroupStage({
           </p>
           <div className="mt-3 space-y-3">
             {callPlan.map((round) => (
-              <div key={round.round} className="border border-navy-100">
+              <div key={round.round} className="rounded-2xl border border-navy-100">
                 <div className="border-b border-navy-100 bg-mist px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-graphite-600">
                   {round.round}-й круг
                 </div>

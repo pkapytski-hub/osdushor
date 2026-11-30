@@ -123,7 +123,7 @@ export default function CompetitionDetailPage() {
             )}
 
             {item.age_categories.length > 0 && (
-              <div className="mt-8 border border-navy-100 bg-mist p-5">
+              <div className="mt-8 rounded-[22px] border border-navy-100 bg-mist p-5">
                 <p className="flex items-center gap-2 font-display text-[12px] uppercase tracking-[0.16em] text-navy-800">
                   <Users size={15} className="text-accent-600" aria-hidden="true" /> Возрастные категории
                 </p>
@@ -139,7 +139,7 @@ export default function CompetitionDetailPage() {
               <h2 className="text-2xl">Документы и результаты</h2>
               <div className="mt-4 space-y-3">
                 {regulationHref ? (
-                  <a href={regulationHref} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 border border-navy-100 bg-white p-4 transition-colors hover:border-navy-300">
+                  <a href={regulationHref} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-[22px] border border-navy-100 bg-white p-4 transition-colors hover:border-navy-300">
                     <FileText size={20} className="shrink-0 text-accent-600" aria-hidden="true" />
                     <span className="flex-1">
                       <span className="block text-sm font-medium text-navy-900">Положение о соревнованиях</span>
@@ -149,7 +149,7 @@ export default function CompetitionDetailPage() {
                   </a>
                 ) : null}
                 {resultsHref ? (
-                  <a href={resultsHref} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 border border-navy-100 bg-white p-4 transition-colors hover:border-navy-300">
+                  <a href={resultsHref} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-[22px] border border-navy-100 bg-white p-4 transition-colors hover:border-navy-300">
                     <Trophy size={20} className="shrink-0 text-accent-600" aria-hidden="true" />
                     <span className="flex-1">
                       <span className="block text-sm font-medium text-navy-900">Протоколы / результаты</span>
@@ -196,7 +196,7 @@ export default function CompetitionDetailPage() {
                 href={fileUrl(item.poster_path)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group block border border-navy-100 bg-white"
+                className="group block rounded-[22px] border border-navy-100 bg-white"
               >
                 <SmartImage
                   path={item.poster_path}
@@ -209,14 +209,14 @@ export default function CompetitionDetailPage() {
                 </span>
               </a>
             )}
-            <div className="border border-navy-100 bg-mist p-5">
+            <div className="rounded-[22px] border border-navy-100 bg-mist p-5">
               <p className="font-display text-[12px] uppercase tracking-[0.18em] text-accent-700">Статус</p>
               <p className="mt-2 text-lg text-navy-900">{competitionStatusLabel(item.status)}</p>
               <p className="mt-1 text-xs leading-relaxed text-graphite-500">
                 Статус обновляет администрация школы. Даты могут измениться — следите за объявлениями.
               </p>
             </div>
-            <div className="border border-navy-100 bg-white p-5">
+            <div className="rounded-[22px] border border-navy-100 bg-white p-5">
               <p className="font-display text-[12px] uppercase tracking-[0.18em] text-accent-700">Связаться</p>
               <p className="mt-2 text-sm leading-relaxed text-graphite-600">Вопросы о соревновании можно задать администрации школы.</p>
               <Link to="/obratnaya-svyaz?topic=competitions" className="btn btn-outline mt-4 w-full btn-sm">

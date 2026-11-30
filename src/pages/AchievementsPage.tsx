@@ -76,7 +76,7 @@ export default function AchievementsPage() {
               <p className="mt-3 text-sm text-graphite-600">Поздравляем воспитанников школы!</p>
             </div>
           )}
-          <section className="mb-8 border border-navy-100 bg-mist/50 p-5 sm:p-6" aria-labelledby="athlete-search-title">
+          <section className="mb-8 rounded-[22px] border border-navy-100 bg-mist/50 p-5 sm:p-6" aria-labelledby="athlete-search-title">
             <p className="section-label" id="athlete-search-title">
               Найти спортсмена
             </p>
@@ -137,7 +137,7 @@ export default function AchievementsPage() {
                 )}
                 {shown.length > 0 && (
                   <>
-                    <ul className="divide-y divide-navy-100 border-y border-navy-100 bg-white">
+                    <ul className="divide-y divide-navy-100 rounded-2xl border border-navy-100 bg-white">
                       {shown.map((person) => (
                         <li key={person.id}>
                           <Link to={`/sportsmeny/${person.id}`} className="group flex items-center gap-3 px-3 py-2.5">
@@ -211,7 +211,7 @@ export default function AchievementsPage() {
                     )
                   }
                 />
-                <div className="border border-navy-100 bg-mist p-6">
+                <div className="rounded-[22px] border border-navy-100 bg-mist p-6">
                   <p className="section-label">Как публикуются достижения</p>
                   <ol className="mt-5 space-y-4 text-sm leading-relaxed text-graphite-700">
                     {[

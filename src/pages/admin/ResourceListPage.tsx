@@ -103,7 +103,7 @@ export default function ResourceListPage({ resourceKey }: { resourceKey: string 
         <p className="text-xs text-graphite-500">Всего: {list.data?.items.length ?? 0}</p>
       </div>
 
-      <div className="border border-navy-100 bg-white">
+      <div className="rounded-[22px] border border-navy-100 bg-white">
         {list.loading && (
           <div className="space-y-3 p-5">
             {Array.from({ length: 4 }).map((_, index) => (

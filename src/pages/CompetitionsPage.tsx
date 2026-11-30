@@ -68,7 +68,7 @@ export default function CompetitionsPage() {
 
       <section className="section bg-white">
         <div className="container-site">
-          <div className="border border-navy-100 bg-mist p-5">
+          <div className="rounded-[22px] border border-navy-100 bg-mist p-5">
             <div className="flex flex-wrap gap-2">
               <button type="button" className={cn("chip", !status && "chip-active")} onClick={() => update({ status: undefined, page: undefined })}>
                 Все статусы

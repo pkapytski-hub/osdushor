@@ -105,7 +105,7 @@ export default function GalleryPage() {
                   <Reveal key={item.id} className="mb-4 break-inside-avoid">
                     <button
                       type="button"
-                      className="group block w-full overflow-hidden border border-navy-100 bg-white text-left"
+                      className="group block w-full overflow-hidden rounded-[22px] border border-navy-100 bg-white text-left"
                       onClick={() => setActive(index)}
                       aria-label={`Открыть фотографию: ${item.title}`}
                     >

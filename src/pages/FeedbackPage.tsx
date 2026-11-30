@@ -250,7 +250,7 @@ export default function FeedbackPage() {
                 )}
               </div>
             </div>
-            <div className="border border-navy-100 bg-white p-6">
+            <div className="rounded-[22px] border border-navy-100 bg-white p-6">
               <p className="flex items-center gap-2 font-display text-[12px] uppercase tracking-[0.16em] text-accent-700">
                 <ShieldAlert size={16} aria-hidden="true" /> Важно
               </p>

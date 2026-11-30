@@ -242,7 +242,7 @@ export default function EventTournamentsPage() {
           {errors.events && <p className="mt-2 text-sm text-accent-700">{errors.events}</p>}
           <div className="mt-3 space-y-3" ref={listRef}>
             {events.map((event, index) => (
-              <div key={index} data-event-row className="border border-navy-100">
+              <div key={index} data-event-row className="rounded-2xl border border-navy-100">
                 <div className="flex items-center justify-between gap-2 border-b border-navy-100 bg-mist px-3 py-1.5">
                   <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-graphite-600">
                     Разряд {index + 1}

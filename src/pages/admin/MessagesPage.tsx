@@ -96,15 +96,15 @@ export default function MessagesPage() {
         ))}
       </div>
 
-      {messages.loading && <div className="border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка обращений…</div>}
+      {messages.loading && <div className="rounded-[22px] border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка обращений…</div>}
       {messages.error && (
-        <div className="border border-accent-600/30 bg-white p-6 text-sm text-accent-700">
+        <div className="rounded-[22px] border border-accent-600/30 bg-white p-6 text-sm text-accent-700">
           <p>{messages.error}</p>
           <button type="button" className="btn btn-outline btn-sm mt-3" onClick={messages.reload}>Повторить</button>
         </div>
       )}
       {messages.data && messages.data.items.length === 0 && (
-        <div className="border border-dashed border-navy-200 bg-white px-6 py-12 text-center">
+        <div className="rounded-3xl border border-dashed border-navy-200 bg-white px-6 py-12 text-center">
           <Mail size={24} className="mx-auto text-graphite-400" aria-hidden="true" />
           <p className="mt-3 font-display text-lg uppercase text-navy-900">Обращений нет</p>
           <p className="mt-1 text-sm text-graphite-500">Сообщения из формы появятся здесь после отправки посетителями.</p>
@@ -113,7 +113,7 @@ export default function MessagesPage() {
 
       {messages.data && messages.data.items.length > 0 && (
         <div className="grid gap-5 lg:grid-cols-[380px_minmax(0,1fr)]">
-          <div className="border border-navy-100 bg-white">
+          <div className="rounded-[22px] border border-navy-100 bg-white">
             <ul className="max-h-[680px] divide-y divide-navy-100 overflow-y-auto">
               {messages.data.items.map((message) => (
                 <li key={message.id}>
@@ -143,7 +143,7 @@ export default function MessagesPage() {
           </div>
 
           {selected ? (
-            <article className="border border-navy-100 bg-white p-5 sm:p-6">
+            <article className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-navy-100 pb-4">
                 <div>
                   <p className="text-[11px] uppercase tracking-[0.14em] text-accent-700">{TOPIC_LABELS[selected.topic] ?? selected.topic}</p>
@@ -193,7 +193,7 @@ export default function MessagesPage() {
               </div>
             </article>
           ) : (
-            <div className="border border-dashed border-navy-200 bg-white p-8 text-center text-sm text-graphite-500">
+            <div className="rounded-3xl border border-dashed border-navy-200 bg-white p-8 text-center text-sm text-graphite-500">
               Выберите обращение из списка.
             </div>
           )}

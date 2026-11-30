@@ -60,7 +60,7 @@ export default function SchedulePage() {
                         )}
                         <span className="h-px flex-1 bg-navy-100" aria-hidden="true" />
                       </div>
-                      <div className="mt-4 overflow-hidden border border-navy-100">
+                      <div className="mt-4 overflow-hidden rounded-2xl border border-navy-100">
                         <table className="table-excel text-sm">
                           <thead className="hidden bg-mist text-[11px] uppercase tracking-[0.14em] text-graphite-500 sm:table-header-group">
                             <tr>

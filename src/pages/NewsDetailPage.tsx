@@ -127,7 +127,7 @@ export default function NewsDetailPage() {
             <p className="mt-6 text-xs leading-relaxed text-graphite-500">{setting(settings, "photo_disclaimer", "")}</p>
           </div>
           <aside>
-            <div className="border border-navy-100 bg-mist p-5">
+            <div className="rounded-[22px] border border-navy-100 bg-mist p-5">
               <p className="font-display text-[12px] uppercase tracking-[0.18em] text-accent-700">Школа</p>
               <p className="mt-2 text-sm leading-relaxed text-graphite-600">
                 Официальный сайт Гродненской ОСДЮШОР им. Ю. К. Культиясова. Настольный теннис в Гродно.
@@ -135,7 +135,7 @@ export default function NewsDetailPage() {
               <Link to="/nabor" className="btn btn-primary mt-4 w-full btn-sm">
                 Записаться в школу
               </Link>
-              <Link to="/kalendar" className="mt-2 flex items-center justify-between border border-navy-200 bg-white px-3 py-2 text-sm text-navy-900 hover:border-navy-900">
+              <Link to="/kalendar" className="mt-2 flex items-center justify-between rounded-xl border border-navy-200 bg-white px-3 py-2 text-sm text-navy-900 hover:border-navy-900">
                 Календарь соревнований <ArrowRight size={14} aria-hidden="true" />
               </Link>
             </div>

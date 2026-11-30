@@ -203,7 +203,7 @@ export function AchievementCard({ item }: { item: Achievement }) {
 export function DocumentRow({ item }: { item: DocumentItem }) {
   const href = fileUrl(item.file_path);
   return (
-    <article className="group flex flex-col gap-4 border border-navy-100 bg-white p-5 transition-colors hover:border-navy-300 sm:flex-row sm:items-center">
+    <article className="group flex flex-col gap-4 rounded-[22px] border border-navy-100 bg-white p-5 transition-colors hover:border-navy-300 sm:flex-row sm:items-center">
       <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-navy-900 text-white">
         <FileText size={20} aria-hidden="true" />
       </div>

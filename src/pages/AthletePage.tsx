@@ -116,7 +116,7 @@ function RatingHistoryChart({ items }: { items: AthleteProfileRating[] }) {
   const total = last.rating_after - items[0].rating_before;
 
   return (
-    <figure className="mt-6 border border-navy-100 bg-white">
+    <figure className="mt-6 rounded-[22px] border border-navy-100 bg-white">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-navy-100 bg-mist/40 px-5 py-3">
         <p className="text-sm text-graphite-600">
           Сейчас{" "}
@@ -261,7 +261,7 @@ export default function AthletePage() {
           {item && (
             <div className="space-y-10">
               {facts.length > 0 && (
-                <dl className="grid gap-4 border border-navy-100 bg-mist/40 p-5 sm:grid-cols-2">
+                <dl className="grid gap-4 rounded-[22px] border border-navy-100 bg-mist/40 p-5 sm:grid-cols-2">
                   {facts.map((fact) => (
                     <div key={fact.label}>
                       <dt className="text-[10px] uppercase tracking-[0.14em] text-graphite-500">{fact.label}</dt>
@@ -279,7 +279,7 @@ export default function AthletePage() {
                 {ratingHistory.length > 0 ? (
                   <RatingHistoryChart items={ratingHistory} />
                 ) : (
-                  <p className="mt-6 border border-navy-100 bg-mist/40 px-5 py-4 text-sm leading-relaxed text-graphite-600">
+                  <p className="mt-6 rounded-[22px] border border-navy-100 bg-mist/40 px-5 py-4 text-sm leading-relaxed text-graphite-600">
                     График появится после первого подведённого турнира: рейтинг начисляется по итогам
                     соревнований школы.
                   </p>
@@ -298,7 +298,7 @@ export default function AthletePage() {
                     </span>
                   </div>
 
-                  <div className="mt-6 overflow-x-auto border border-navy-100">
+                  <div className="mt-6 overflow-x-auto rounded-2xl border border-navy-100">
                     <table className="table-excel text-sm">
                       <thead className="bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                         <tr>

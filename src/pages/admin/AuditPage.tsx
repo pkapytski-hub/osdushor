@@ -23,7 +23,7 @@ export default function AuditPage() {
         title="Журнал действий"
         description="Последние 100 операций в панели управления: кто и когда изменил контент, настройки или доступы."
       />
-      <div className="border border-navy-100 bg-white">
+      <div className="rounded-[22px] border border-navy-100 bg-white">
         {audit.loading && <div className="p-6 text-sm text-graphite-500">Загрузка журнала…</div>}
         {audit.error && (
           <div className="p-6 text-sm text-accent-700">

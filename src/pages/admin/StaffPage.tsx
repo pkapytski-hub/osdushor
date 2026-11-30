@@ -128,7 +128,7 @@ export default function StaffPage() {
       />
 
       {draft && (
-        <form onSubmit={save} className="border border-navy-100 bg-white p-5 sm:p-6" noValidate>
+        <form onSubmit={save} className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6" noValidate>
           <div className="flex items-center justify-between">
             <h2 className="text-lg normal-case tracking-normal">{draft.id ? "Изменить доступ" : "Новый сотрудник"}</h2>
             <button type="button" className="flex h-8 w-8 items-center justify-center text-graphite-400 hover:text-navy-900" onClick={() => setDraft(null)} aria-label="Закрыть форму">
@@ -167,7 +167,7 @@ export default function StaffPage() {
               </div>
             </Field>
             {draft.id && (
-              <label className="flex cursor-pointer items-center gap-3 border border-navy-100 bg-mist px-4 py-3 sm:col-span-2">
+              <label className="flex cursor-pointer items-center gap-3 rounded-[22px] border border-navy-100 bg-mist px-4 py-3 sm:col-span-2">
                 <input type="checkbox" className="h-4 w-4 accent-accent-600" checked={draft.is_active} onChange={(event) => setDraft({ ...draft, is_active: event.target.checked })} />
                 <span className="text-sm text-graphite-700">Учётная запись активна</span>
               </label>
@@ -183,7 +183,7 @@ export default function StaffPage() {
         </form>
       )}
 
-      <div className="border border-navy-100 bg-white">
+      <div className="rounded-[22px] border border-navy-100 bg-white">
         {staff.loading && <div className="p-6 text-sm text-graphite-500">Загрузка сотрудников…</div>}
         {staff.error && (
           <div className="p-6 text-sm text-accent-700">
@@ -242,7 +242,7 @@ export default function StaffPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="border border-navy-100 bg-white p-5">
+        <div className="rounded-[22px] border border-navy-100 bg-white p-5">
           <div className="flex items-center gap-2">
             <Shield size={18} className="text-accent-600" aria-hidden="true" />
             <p className="text-sm font-medium text-navy-900">{ROLE_LABELS.admin}</p>
@@ -251,7 +251,7 @@ export default function StaffPage() {
             Полный доступ: контент, настройки, реквизиты, SEO, сотрудники, журнал действий и экспорт.
           </p>
         </div>
-        <div className="border border-navy-100 bg-white p-5">
+        <div className="rounded-[22px] border border-navy-100 bg-white p-5">
           <div className="flex items-center gap-2">
             <UserCog size={18} className="text-accent-600" aria-hidden="true" />
             <p className="text-sm font-medium text-navy-900">{ROLE_LABELS.editor}</p>
@@ -260,7 +260,7 @@ export default function StaffPage() {
             Публикации, соревнования, достижения, тренеры, фотографии, документы, расписание и обращения.
           </p>
         </div>
-        <div className="border border-navy-100 bg-white p-5">
+        <div className="rounded-[22px] border border-navy-100 bg-white p-5">
           <div className="flex items-center gap-2">
             <Trophy size={18} className="text-accent-600" aria-hidden="true" />
             <p className="text-sm font-medium text-navy-900">{ROLE_LABELS.organizer}</p>
@@ -269,7 +269,7 @@ export default function StaffPage() {
             Турниры и спортсмены: состав, жеребьёвка, группы, сетки и результаты. Настройки сайта и доступы — у администратора.
           </p>
         </div>
-        <div className="border border-navy-100 bg-white p-5">
+        <div className="rounded-[22px] border border-navy-100 bg-white p-5">
           <div className="flex items-center gap-2">
             <Eye size={18} className="text-accent-600" aria-hidden="true" />
             <p className="text-sm font-medium text-navy-900">{ROLE_LABELS.viewer}</p>

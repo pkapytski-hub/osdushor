@@ -338,7 +338,7 @@ function BlockBracket({
       className={
         look === "paper"
           ? "overflow-hidden rounded-xl border border-paper-line bg-white/70"
-          : "border border-navy-100 bg-white"
+          : "rounded-2xl border border-navy-100 bg-white"
       }
     >
       <div

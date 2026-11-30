@@ -27,7 +27,7 @@ export function AdminPageHeader({
 }
 
 export function AdminCard({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("border border-navy-100 bg-white p-5 sm:p-6", className)}>{children}</div>;
+  return <div className={cn("rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6", className)}>{children}</div>;
 }
 
 export function StatusBadge({ published }: { published: boolean }) {
@@ -72,7 +72,7 @@ export function ConfirmDialog({
   return (
     <dialog
       ref={ref}
-      className="w-[min(440px,92vw)] border border-navy-100 bg-white p-0 text-graphite-900 shadow-2xl backdrop:bg-navy-950/60"
+      className="w-[min(440px,92vw)] rounded-[22px] border border-navy-100 bg-white p-0 text-graphite-900 shadow-2xl backdrop:bg-navy-950/60"
       onCancel={(event) => {
         event.preventDefault();
         onCancel();
@@ -150,7 +150,7 @@ export function MediaInput({
     <div>
       <div className="flex flex-wrap items-start gap-3">
         {kind === "image" && preview ? (
-          <div className="relative h-24 w-32 shrink-0 overflow-hidden border border-navy-100 bg-mist">
+          <div className="relative h-24 w-32 shrink-0 overflow-hidden rounded-[22px] border border-navy-100 bg-mist">
             <img src={preview} alt="Предпросмотр" className="h-full w-full object-cover" />
           </div>
         ) : kind === "image" ? (

@@ -192,7 +192,7 @@ export default function RatingPage() {
             )}
             {visibleItems.length > 0 && (
               <>
-                <div className="hidden overflow-x-auto border border-navy-100 md:block">
+                <div className="rounded-2xl hidden overflow-x-auto border border-navy-100 md:block">
                   <table className="table-excel text-sm">
                     <thead className="bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                       <tr>
@@ -222,7 +222,7 @@ export default function RatingPage() {
                     </tbody>
                   </table>
                 </div>
-                <ul className="divide-y divide-navy-100 border border-navy-100 md:hidden">
+                <ul className="rounded-2xl divide-y divide-navy-100 border border-navy-100 md:hidden">
                   {visibleItems.map((item) => (
                     <li key={item.id} className="flex items-center gap-3 p-4">
                       <span className={cn("w-8 shrink-0 font-display text-lg", isTopPlace(item.place) ? "text-accent-600" : "text-graphite-500")}>
@@ -237,7 +237,7 @@ export default function RatingPage() {
                     </li>
                   ))}
                 </ul>
-                <div className="mt-6 border-l-2 border-navy-300 bg-mist px-4 py-3 text-xs leading-relaxed text-graphite-600">
+                <div className="mt-6 rounded-xl border-l-2 border-navy-300 bg-mist px-4 py-3 text-xs leading-relaxed text-graphite-600">
                   <p className="font-medium text-navy-900">Как считается рейтинг</p>
                   <p className="mt-1">
                     Разница считается как «рейтинг победителя − рейтинг проигравшего» на начало турнира.

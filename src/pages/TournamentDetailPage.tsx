@@ -352,7 +352,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                       <BracketView rounds={rounds} places={placeMap} look="paper" />
                     )}
                     {group.matches.length > 0 && stage.kind === "groups" && (
-                      <div className="divide-y divide-paper-line border border-paper-line bg-white">
+                      <div className="divide-y divide-paper-line rounded-xl border border-paper-line bg-white">
                         {group.matches.map((match, index) => (
                           <div
                             key={`${match.a_name}-${match.b_name}-${index}`}
@@ -408,7 +408,7 @@ function scoreText(match: TournamentMatch): string {
 
 function MatchesTable({ matches }: { matches: TournamentMatch[] }) {
   return (
-    <div className="divide-y divide-paper-line border border-paper-line bg-white">
+    <div className="divide-y divide-paper-line rounded-xl border border-paper-line bg-white">
       {matches.map((match) => {
         const winnerA = match.winner_id === match.player_a;
         const winnerB = match.winner_id === match.player_b;
@@ -444,7 +444,7 @@ function GroupMatchesList({ matches }: { matches: TournamentMatch[] }) {
       {roundNumbers.map((round) => {
         const roundMatches = matches.filter((m) => m.round === round);
         return (
-          <div key={round} className="border border-paper-line bg-white">
+          <div key={round} className="rounded-xl border border-paper-line bg-white">
             <div className="border-b border-paper-line bg-paper-soft px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-graphite-700">
               {round}-й круг
             </div>
@@ -460,7 +460,7 @@ function GroupMatchesList({ matches }: { matches: TournamentMatch[] }) {
 function ResultsToggle({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <details className="group">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 border border-paper-line bg-white px-4 py-2.5 text-xs uppercase tracking-[0.12em] text-graphite-600 transition-colors hover:border-clay-300 hover:text-ink-900 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl border border-paper-line bg-white px-4 py-2.5 text-xs uppercase tracking-[0.12em] text-graphite-600 transition-colors hover:border-clay-300 hover:text-ink-900 [&::-webkit-details-marker]:hidden">
         {title}
         <ChevronDown size={15} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
@@ -524,7 +524,7 @@ function EventLive({ live }: { live: ReturnType<typeof eventLiveState> }) {
   const next = live.pending.filter((match) => !match.called_at).slice(0, 4);
 
   return (
-    <div className="space-y-3 border border-paper-line bg-white px-4 py-3">
+    <div className="space-y-3 rounded-xl border border-paper-line bg-white px-4 py-3">
       {called.length > 0 && (
         <div className="space-y-3">
           <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400">Сейчас на столах</p>
@@ -719,7 +719,7 @@ function ParticipantSearch({ events }: { events: PublicEventView[] }) {
   };
 
   return (
-    <div className="border border-paper-line bg-white">
+    <div className="rounded-xl border border-paper-line bg-white">
       <div className="space-y-2 border-b border-paper-line bg-paper-soft px-4 py-3">
         <label
           htmlFor="participant-search"
@@ -734,7 +734,7 @@ function ParticipantSearch({ events }: { events: PublicEventView[] }) {
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Фамилия, например Ковалёв"
           autoComplete="off"
-          className="w-full border border-navy-200 bg-white px-3 py-2 text-sm text-navy-900 outline-none focus:border-accent-600"
+          className="w-full rounded-xl border border-navy-200 bg-white px-3 py-2 text-sm text-navy-900 outline-none focus:border-accent-600"
         />
         <p className="text-xs text-graphite-500">
           {query.trim().length < 2
@@ -963,11 +963,11 @@ export default function TournamentDetailPage() {
               />
               {finished ? "Завершён" : "Идёт"}
             </span>
-            <span className="rounded-full border border-paper-line bg-white px-2.5 py-1 text-[11.5px] text-ink-600">
+            <span className="rounded-full rounded-xl border border-paper-line bg-white px-2.5 py-1 text-[11.5px] text-ink-600">
               {participantsCount} участников
             </span>
             {eventItems.length > 0 && (
-              <span className="rounded-full border border-paper-line bg-white px-2.5 py-1 text-[11.5px] text-ink-600">
+              <span className="rounded-full rounded-xl border border-paper-line bg-white px-2.5 py-1 text-[11.5px] text-ink-600">
                 {eventItems.length} {eventItems.length === 1 ? "разряд" : "разряда"}
               </span>
             )}
@@ -982,7 +982,7 @@ export default function TournamentDetailPage() {
             )}
           </h1>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-paper-line bg-white px-2.5 py-1.5 text-[12px] text-ink-700">
+            <span className="inline-flex items-center gap-1.5 rounded-lg rounded-xl border border-paper-line bg-white px-2.5 py-1.5 text-[12px] text-ink-700">
               <Calendar size={13} aria-hidden="true" />
               {formatDate(t.held_on)}
             </span>

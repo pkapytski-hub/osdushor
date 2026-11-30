@@ -50,7 +50,7 @@ export default function SetupPage() {
         <Link to="/" className="inline-flex items-center gap-2 text-[12px] uppercase tracking-[0.12em] text-graphite-500 hover:text-accent-600">
           <ArrowLeft size={14} aria-hidden="true" /> На сайт
         </Link>
-        <div className="mt-8 border border-navy-100 bg-white p-6 sm:p-10">
+        <div className="mt-8 rounded-[22px] border border-navy-100 bg-white p-6 sm:p-10">
           <div className="flex h-12 w-12 items-center justify-center bg-navy-900 text-white">
             <KeyRound size={22} aria-hidden="true" />
           </div>
@@ -90,7 +90,7 @@ export default function SetupPage() {
                 <TextInput id="setup-confirm" type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="new-password" required />
               </Field>
             </div>
-            <div className="flex items-start gap-3 border border-navy-100 bg-mist p-4 text-xs leading-relaxed text-graphite-600">
+            <div className="flex items-start gap-3 rounded-[22px] border border-navy-100 bg-mist p-4 text-xs leading-relaxed text-graphite-600">
               <ShieldAlert size={16} className="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />
               <p>
                 После создания администратора страница настройки закроется автоматически. Передайте доступы

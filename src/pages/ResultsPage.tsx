@@ -127,7 +127,7 @@ export default function ResultsPage() {
                       const href = fileUrl(item.results_path);
                       return (
                         <Reveal key={item.id} delay={index * 40}>
-                          <article className="border border-navy-100 bg-white p-5 sm:p-6">
+                          <article className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
                             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                               <div className="min-w-0">
                                 <p className="text-[11px] uppercase tracking-[0.16em] text-graphite-500">{formatDateRange(item.starts_on, item.ends_on)}</p>

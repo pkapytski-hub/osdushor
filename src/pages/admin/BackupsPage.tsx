@@ -73,7 +73,7 @@ export default function BackupsPage() {
         )}
 
         {backups.data && runs.length === 0 && (
-          <div className="mt-4 border border-navy-100 bg-mist/40 p-8 text-center text-sm text-graphite-500">
+          <div className="mt-4 rounded-[22px] border border-navy-100 bg-mist/40 p-8 text-center text-sm text-graphite-500">
             Запусков пока не было. Первый пройдёт ночью по расписанию или сразу после нажатия кнопки.
           </div>
         )}
@@ -135,7 +135,7 @@ export default function BackupsPage() {
         </p>
 
         {backups.data && dumps.length === 0 && (
-          <div className="mt-4 border border-navy-100 bg-mist/40 p-8 text-center text-sm text-graphite-500">
+          <div className="mt-4 rounded-[22px] border border-navy-100 bg-mist/40 p-8 text-center text-sm text-graphite-500">
             Выгрузок пока нет. Первая появится после ближайшего запуска по расписанию.
           </div>
         )}

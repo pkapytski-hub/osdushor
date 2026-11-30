@@ -475,11 +475,11 @@ export default function TournamentEditorPage() {
   };
 
   if (state === "loading") {
-    return <div className="border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка турнира…</div>;
+    return <div className="rounded-[22px] border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка турнира…</div>;
   }
   if (state === "error") {
     return (
-      <div className="border border-accent-600/30 bg-white p-6">
+      <div className="rounded-[22px] border border-accent-600/30 bg-white p-6">
         <p className="text-sm text-accent-700">{error}</p>
         <div className="mt-4 flex gap-2">
           <button type="button" className="btn btn-outline btn-sm" onClick={() => void load()}>Повторить</button>
@@ -577,7 +577,7 @@ export default function TournamentEditorPage() {
 
       {error && <FormAlert>{error}</FormAlert>}
 
-      <form onSubmit={saveSettings} className="border border-navy-100 bg-white p-5 sm:p-6">
+      <form onSubmit={saveSettings} className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
         <h2 className="text-lg normal-case tracking-normal">Основные сведения</h2>
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -693,7 +693,7 @@ export default function TournamentEditorPage() {
               />
             </Field>
           </div>
-          <label className="flex cursor-pointer items-center gap-3 border border-navy-100 bg-mist px-4 py-3">
+          <label className="flex cursor-pointer items-center gap-3 rounded-[22px] border border-navy-100 bg-mist px-4 py-3">
             <input
               type="checkbox"
               className="h-4 w-4 accent-accent-600"
@@ -702,7 +702,7 @@ export default function TournamentEditorPage() {
             />
             <span className="text-sm text-graphite-700">Опубликовать турнир на сайте</span>
           </label>
-          <label className="flex cursor-pointer items-center gap-3 border border-navy-100 bg-mist px-4 py-3">
+          <label className="flex cursor-pointer items-center gap-3 rounded-[22px] border border-navy-100 bg-mist px-4 py-3">
             <input
               type="checkbox"
               className="h-4 w-4 accent-accent-600"
@@ -714,7 +714,7 @@ export default function TournamentEditorPage() {
             <span className="text-sm text-graphite-700">Расписание: дата, время, стол у встреч</span>
           </label>
           {!isNew && !finished && settings.show_schedule && (
-            <div className="sm:col-span-2 border border-navy-100 bg-mist px-4 py-3">
+            <div className="sm:col-span-2 rounded-[22px] border border-navy-100 bg-mist px-4 py-3">
               <p className="text-sm font-medium text-navy-900">Расставить расписание автоматически</p>
               <p className="mt-1 text-xs text-graphite-500">
                 Встречи идут по кругам: в одной волне не больше столов и никто не играет две встречи сразу.
@@ -811,7 +811,7 @@ export default function TournamentEditorPage() {
 
       {!isNew && data && (
         <>
-          <section className="border border-navy-100 bg-white p-5 sm:p-6">
+          <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg normal-case tracking-normal">Участники</h2>
@@ -924,7 +924,7 @@ export default function TournamentEditorPage() {
           )}
 
           {data.match_count > 0 && data.groups.length > 0 && (
-            <section className="border border-navy-100 bg-white p-5 sm:p-6">
+            <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-lg normal-case tracking-normal">Круговые таблицы и встречи</h2>
                 <p className="max-w-xl text-xs text-graphite-500">
@@ -959,7 +959,7 @@ export default function TournamentEditorPage() {
                           matches={group.matches.map(previewMatch)}
                           showRating
                           showSetsRatio
-                          className="mt-2 border border-navy-100 bg-white"
+                          className="mt-2 rounded-[22px] border border-navy-100 bg-white"
                         />
                         <p className="mt-1 text-[11px] text-graphite-500 xl:hidden">
                           На телефоне таблицу можно прокручивать вбок.
@@ -977,7 +977,7 @@ export default function TournamentEditorPage() {
                   </p>
                   <div className="mt-3 space-y-3">
                     {callPlan.map((round) => (
-                      <div key={round.round} className="border border-navy-100">
+                      <div key={round.round} className="rounded-2xl border border-navy-100">
                         <div className="border-b border-navy-100 bg-mist px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-graphite-600">
                           {round.round}-й круг
                         </div>
@@ -1017,7 +1017,7 @@ export default function TournamentEditorPage() {
           )}
 
           {data.playoff.length > 0 && (
-            <section className="border border-navy-100 bg-white p-5 sm:p-6">
+            <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-lg normal-case tracking-normal">Сетка</h2>
                 <p className="text-xs text-graphite-500">Счёт вводится в блоках ниже. Здесь видна сетка целиком, с учётом уже набранных, но не сохранённых партий.</p>
@@ -1040,7 +1040,7 @@ export default function TournamentEditorPage() {
             .filter((round) => round.matches.length > 0)
             .map((round) => (
             <Fragment key={`${round.place_from ?? 0}:${round.round}`}>
-              <section className="border border-navy-100 bg-white p-5 sm:p-6">
+              <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-lg normal-case tracking-normal">{round.label}</h3>
                   {round.matches.every((match) => match.number) && (
@@ -1050,7 +1050,7 @@ export default function TournamentEditorPage() {
                     </span>
                   )}
                 </div>
-                <div className="mt-3 divide-y divide-navy-100 border border-navy-100">
+                <div className="mt-3 divide-y divide-navy-100 rounded-2xl border border-navy-100">
                   {round.matches.map((match) => (
                     <MatchRow
                       key={match.id}
@@ -1078,7 +1078,7 @@ export default function TournamentEditorPage() {
           ))}
 
           {data.tournament.format === "groups_playoff" && data.can_playoff && (
-            <section className="border border-navy-100 bg-white p-5 sm:p-6">
+            <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
               <h2 className="text-lg normal-case tracking-normal">Плей-офф</h2>
               <p className="mt-1 text-sm text-graphite-600">
                 Все групповые встречи заполнены. Сформируйте сетку плей-офф: в неё выходят {data.tournament.playoff_size} сильнейших по итогам групп (или меньше, если участников меньше). Лиги между собой не разделяются.
@@ -1090,7 +1090,7 @@ export default function TournamentEditorPage() {
           )}
 
           {finished && data.participants.length > 0 && (
-            <section className="border border-navy-100 bg-white p-5 sm:p-6">
+            <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
               <h2 className="text-lg normal-case tracking-normal">Итоговые места и рейтинг</h2>
               <div className="mt-4 overflow-x-auto">
                 <table className="table-excel text-sm">

@@ -345,7 +345,7 @@ function GroupCard({
         )
       : group.matches;
   return (
-    <div className="border border-navy-100 bg-white">
+    <div className="rounded-[22px] border border-navy-100 bg-white">
       <div className="flex items-center justify-between border-b border-navy-100 bg-mist px-3 py-2">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-700">{group.title}</h4>
         <span className="text-[11px] text-graphite-500">{matches.length} встреч</span>
@@ -660,7 +660,7 @@ function EntriesTab({
                   <span className="text-xs text-graphite-500">Имена можно вставить столбцом из Excel</span>
                 </div>
                 {bulkOpen && (
-                  <div className="mt-3 space-y-2 border border-navy-100 bg-mist/60 p-3">
+                  <div className="mt-3 space-y-2 rounded-[22px] border border-navy-100 bg-mist/60 p-3">
                     <textarea
                       className="input min-h-28 w-full resize-y"
                       placeholder="По одному имени на строку"
@@ -740,7 +740,7 @@ function EntriesTab({
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
-                <div className="mt-3 max-h-64 overflow-y-auto border border-navy-100">
+                <div className="mt-3 max-h-64 overflow-y-auto rounded-2xl border border-navy-100">
                   {filtered.map((athlete: ConstructorAthlete) => (
                     <label key={athlete.id} className="flex cursor-pointer items-center gap-2 border-b border-navy-50 px-3 py-2 text-sm last:border-0 hover:bg-mist">
                       <input
@@ -1185,7 +1185,7 @@ function EventResults({
   };
 
   return (
-    <section className="border border-navy-100 bg-white">
+    <section className="rounded-[22px] border border-navy-100 bg-white">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 bg-mist/70 px-4 py-3">
         <div className="min-w-0">
           <h3 className="text-lg leading-none">{event.title}</h3>

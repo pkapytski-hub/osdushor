@@ -75,9 +75,9 @@ export default function DashboardPage() {
         }
       />
 
-      {stats.loading && <div className="border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка сводки…</div>}
+      {stats.loading && <div className="rounded-[22px] border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка сводки…</div>}
       {stats.error && (
-        <div className="border border-accent-600/30 bg-white p-6 text-sm text-accent-700">
+        <div className="rounded-[22px] border border-accent-600/30 bg-white p-6 text-sm text-accent-700">
           <p>{stats.error}</p>
           <button type="button" className="btn btn-outline btn-sm mt-3" onClick={stats.reload}>Повторить</button>
         </div>
@@ -104,7 +104,7 @@ export default function DashboardPage() {
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {cards.map((card) => (
-              <Link key={card.label} to={card.to} className="group border border-navy-100 bg-white p-5 transition-colors hover:border-navy-300">
+              <Link key={card.label} to={card.to} className="group rounded-[22px] border border-navy-100 bg-white p-5 transition-colors hover:border-navy-300">
                 <div className="flex items-start justify-between">
                   <p className="text-[11px] uppercase tracking-[0.14em] text-graphite-500">{card.label}</p>
                   <card.icon size={18} className="text-graphite-300 group-hover:text-accent-600" aria-hidden="true" />
@@ -205,7 +205,7 @@ export default function DashboardPage() {
               { to: "/admin/gallery/new", label: "Добавить фото", icon: FilePlus2 },
               { to: "/admin/schedule/new", label: "Изменить расписание", icon: CalendarPlus },
             ].map((action) => (
-              <Link key={action.to} to={action.to} className="flex items-center gap-3 border border-navy-100 bg-white p-4 text-sm text-navy-900 hover:border-navy-300">
+              <Link key={action.to} to={action.to} className="flex items-center gap-3 rounded-[22px] border border-navy-100 bg-white p-4 text-sm text-navy-900 hover:border-navy-300">
                 <action.icon size={17} className="text-accent-600" aria-hidden="true" />
                 {action.label}
               </Link>
@@ -213,7 +213,7 @@ export default function DashboardPage() {
           </div>
 
           {user.role === "admin" && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border border-navy-100 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-navy-100 bg-white p-4">
               <div>
                 <p className="text-sm font-medium text-navy-900">Резервная копия контента</p>
                 <p className="text-xs text-graphite-500">Экспорт настроек, публикаций и документов в JSON. Файлы хранятся в R2 отдельно.</p>
