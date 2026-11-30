@@ -15,29 +15,40 @@ test("черновик без этапов возвращается как ес�
   assert.equal(draft.best_of, 5);
 });
 
-test("«Группы + финальные группы»: одна группа и выход 1 — турнир доигран", () => {
-  const participants = [100, 80, 60, 40, 20].map((rating, index) => ({
-    athlete_id: `p${index + 1}`,
-    full_name: `p${index + 1}`,
-    rating,
-  }));
-  // Пятеро дают одну группу, из неё выходит один человек — второй этап
-  // собрать не из кого, поэтому финалов будет 2, но играть их некому.
-  let draft = createDraft("groups_final_groups", participants, 5, 0, { advance: 1, finals: 2 });
+// 5, 6 и 7 человек — по правилам школы это одна группа (planGroupSizes).
+// Из неё выходит один человек — второй этап собрать не из кого, поэтому
+// финалов будет 2, но играть их некому.
+for (const size of [5, 6, 7]) {
+  test(`«Группы + финальные группы»: одна группа из ${size} и выход 1 — турнир доигран`, () => {
+    const participants = Array.from({ length: size }, (_, index) => ({
+      athlete_id: `p${index + 1}`,
+      full_name: `p${index + 1}`,
+      rating: 100 - index * 10,
+    }));
+    let draft = createDraft("groups_final_groups", participants, 5, 0, { advance: 1, finals: 2 });
 
-  assert.equal(draft.stages.length, 1, "группа одна");
-  assert.equal(draft.stages[0].matches.length, 10, "круговая на пятерых — 10 встреч");
+    assert.equal(draft.stages.length, 1, "группа одна");
+    assert.equal(
+      draft.stages[0].matches.length,
+      (size * (size - 1)) / 2,
+      `круговая на ${size} — ${(size * (size - 1)) / 2} встреч`,
+    );
 
-  // Первый в паре всегда выигрывает — доигрываем группу целиком.
-  for (const match of draft.stages[0].matches) {
-    draft = applyScore(draft, match.id, 3, 0);
-  }
+    // Первый в паре всегда выигрывает — доигрываем группу целиком.
+    for (const match of draft.stages[0].matches) {
+      draft = applyScore(draft, match.id, 3, 0);
+    }
 
-  assert.equal(draft.stages.length, 1, "второй этап не строится: вышел один человек");
-  assert.equal(draftFinished(draft), true, "турнир можно подвести итоги");
+    assert.equal(draft.stages.length, 1, "второй этап не строится: вышел один человек");
+    assert.equal(draftFinished(draft), true, "турнир можно подвести итоги");
 
-  const places = computePlaces(draft)
-    .map((place) => place.place)
-    .sort((a, b) => a - b);
-  assert.deepEqual(places, [1, 2, 3, 4, 5], "места идут 1–5 без пропусков");
-});
+    const places = computePlaces(draft)
+      .map((place) => place.place)
+      .sort((a, b) => a - b);
+    assert.deepEqual(
+      places,
+      Array.from({ length: size }, (_, index) => index + 1),
+      `места идут 1–${size} без пропусков`,
+    );
+  });
+}
