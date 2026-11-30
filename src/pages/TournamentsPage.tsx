@@ -116,7 +116,7 @@ export default function TournamentsPage() {
                     <div className="mt-5 space-y-4">
                       {tournaments.map((item, index) => (
                         <Reveal key={item.id} delay={index * 40}>
-                          <article className="rounded-[22px] border border-navy-100 bg-white p-5 transition-colors hover:border-navy-300 sm:p-6">
+                          <article className="panel p-5 transition-colors hover:border-navy-300 sm:p-6">
                             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                               <div className="min-w-0">
                                 <p className="text-[11px] uppercase tracking-[0.16em] text-graphite-500">

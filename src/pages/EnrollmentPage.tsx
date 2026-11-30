@@ -119,7 +119,7 @@ export default function EnrollmentPage() {
           </Reveal>
 
           <Reveal delay={100}>
-            <div className="sticky top-24 rounded-[22px] border border-navy-100 bg-mist p-6">
+            <div className="sticky top-24 panel-mist p-6">
               <p className="font-display text-[12px] uppercase tracking-[0.18em] text-accent-700">Ответственный за набор</p>
               <p className="mt-3 text-lg font-medium text-navy-900">
                 {hasSetting(settings, "enrollment_contact_name") ? settings.enrollment_contact_name : "Уточняется"}
@@ -166,7 +166,7 @@ export default function EnrollmentPage() {
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map((step, index) => (
               <Reveal key={step.number} delay={index * 60}>
-                <div className="h-full rounded-[22px] border-t-2 border-navy-900 bg-white p-6">
+                <div className="h-full rounded-card border-t-2 border-navy-900 bg-white p-6">
                   <span className="font-display text-2xl text-accent-600">{step.number}</span>
                   <h3 className="mt-3 text-lg">{step.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-graphite-600">{step.text}</p>

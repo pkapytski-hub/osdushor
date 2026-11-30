@@ -87,11 +87,11 @@ export default function ResourceFormPage({ resourceKey }: { resourceKey: string 
   }
 
   if (!isNew && existing.loading) {
-    return <div className="rounded-[22px] border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка записи…</div>;
+    return <div className="panel p-8 text-sm text-graphite-500">Загрузка записи…</div>;
   }
   if (!isNew && existing.error) {
     return (
-      <div className="rounded-[22px] border border-accent-600/30 bg-white p-6">
+      <div className="rounded-card border border-accent-600/30 bg-white p-6">
         <p className="text-sm text-accent-700">{existing.error}</p>
         <Link to={`/admin/${resourceKey}`} className="btn btn-outline btn-sm mt-4">К списку</Link>
       </div>
@@ -217,7 +217,7 @@ export default function ResourceFormPage({ resourceKey }: { resourceKey: string 
       {serverError && <FormAlert>{serverError}</FormAlert>}
 
       <form onSubmit={submit} noValidate className="space-y-6">
-        <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
+        <section className="panel p-5 sm:p-6">
           <h2 className="text-lg normal-case tracking-normal">Основные сведения</h2>
           <div className="mt-5 grid gap-5 sm:grid-cols-2">
             {primaryFields.map((field) => (
@@ -242,7 +242,7 @@ export default function ResourceFormPage({ resourceKey }: { resourceKey: string 
         </section>
 
         {seoFields.length > 0 && (
-          <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
+          <section className="panel p-5 sm:p-6">
             <h2 className="text-lg normal-case tracking-normal">SEO и соцсети</h2>
             <p className="mt-1 text-xs leading-relaxed text-graphite-500">
               Если поля пусты, используются заголовок и краткое описание записи. Обложка применяется для Open Graph.
@@ -311,7 +311,7 @@ function FieldRenderer({
   const id = `field-${field.name}`;
   if (field.type === "checkbox") {
     return (
-      <label htmlFor={id} className="flex cursor-pointer items-center gap-3 rounded-[22px] border border-navy-100 bg-mist px-4 py-3">
+      <label htmlFor={id} className="flex cursor-pointer items-center gap-3 panel-mist px-4 py-3">
         <input
           id={id}
           type="checkbox"

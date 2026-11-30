@@ -55,7 +55,7 @@ export default function DocumentsPage() {
             ))}
           </div>
 
-          <div className="mt-6 flex items-start gap-3 rounded-[22px] border border-navy-100 bg-mist px-4 py-3 text-[12px] leading-relaxed text-graphite-600">
+          <div className="mt-6 flex items-start gap-3 panel-mist px-4 py-3 text-[12px] leading-relaxed text-graphite-600">
             <ShieldCheck size={17} className="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />
             <p>
               Документы, содержащие персональные данные, медицинскую информацию или сведения о несовершеннолетних,

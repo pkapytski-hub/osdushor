@@ -103,9 +103,9 @@ export default function SeoAdminPage() {
         }
       />
       {error && <FormAlert>{error}</FormAlert>}
-      {seo.loading && <div className="rounded-[22px] border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка SEO-настроек…</div>}
+      {seo.loading && <div className="panel p-8 text-sm text-graphite-500">Загрузка SEO-настроек…</div>}
       {seo.error && (
-        <div className="rounded-[22px] border border-accent-600/30 bg-white p-6 text-sm text-accent-700">
+        <div className="rounded-card border border-accent-600/30 bg-white p-6 text-sm text-accent-700">
           <p>{seo.error}</p>
           <button type="button" className="btn btn-outline btn-sm mt-3" onClick={seo.reload}>Повторить</button>
         </div>
@@ -114,7 +114,7 @@ export default function SeoAdminPage() {
       {seo.data && draft && (
         <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
           <aside>
-            <div className="rounded-[22px] border border-navy-100 bg-white">
+            <div className="panel">
               <p className="border-b border-navy-100 px-4 py-3 text-[11px] uppercase tracking-[0.14em] text-graphite-500">Страницы</p>
               <ul className="max-h-[520px] overflow-y-auto">
                 {seo.data.items.map((item) => (
@@ -143,7 +143,7 @@ export default function SeoAdminPage() {
           </aside>
 
           <div className="space-y-6">
-            <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
+            <section className="panel p-5 sm:p-6">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg normal-case tracking-normal">{PAGE_LABELS[draft.path] ?? draft.path}</h2>
@@ -177,11 +177,11 @@ export default function SeoAdminPage() {
               </div>
             </section>
 
-            <section className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
+            <section className="panel p-5 sm:p-6">
               <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-graphite-500">
                 <Search size={14} aria-hidden="true" /> Предпросмотр в поиске
               </div>
-              <div className="mt-4 max-w-2xl rounded-[22px] border border-navy-100 bg-white p-4">
+              <div className="mt-4 max-w-2xl panel p-4">
                 <p className="text-[12px] text-graphite-500">osdushor.by{draft.path === "/" ? "" : draft.path}</p>
                 <p className="mt-1 line-clamp-2 text-[18px] leading-snug text-[#1a0dab]">{draft.title || "Заголовок страницы"}</p>
                 <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-graphite-600">{draft.description || "Описание страницы появится здесь."}</p>

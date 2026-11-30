@@ -127,7 +127,7 @@ export default function NewsDetailPage() {
             <p className="mt-6 text-xs leading-relaxed text-graphite-500">{setting(settings, "photo_disclaimer", "")}</p>
           </div>
           <aside>
-            <div className="rounded-[22px] border border-navy-100 bg-mist p-5">
+            <div className="panel-mist p-5">
               <p className="font-display text-[12px] uppercase tracking-[0.18em] text-accent-700">Школа</p>
               <p className="mt-2 text-sm leading-relaxed text-graphite-600">
                 Официальный сайт Гродненской ОСДЮШОР им. Ю. К. Культиясова. Настольный теннис в Гродно.

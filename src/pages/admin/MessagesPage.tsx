@@ -96,9 +96,9 @@ export default function MessagesPage() {
         ))}
       </div>
 
-      {messages.loading && <div className="rounded-[22px] border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка обращений…</div>}
+      {messages.loading && <div className="panel p-8 text-sm text-graphite-500">Загрузка обращений…</div>}
       {messages.error && (
-        <div className="rounded-[22px] border border-accent-600/30 bg-white p-6 text-sm text-accent-700">
+        <div className="rounded-card border border-accent-600/30 bg-white p-6 text-sm text-accent-700">
           <p>{messages.error}</p>
           <button type="button" className="btn btn-outline btn-sm mt-3" onClick={messages.reload}>Повторить</button>
         </div>
@@ -113,7 +113,7 @@ export default function MessagesPage() {
 
       {messages.data && messages.data.items.length > 0 && (
         <div className="grid gap-5 lg:grid-cols-[380px_minmax(0,1fr)]">
-          <div className="rounded-[22px] border border-navy-100 bg-white">
+          <div className="panel">
             <ul className="max-h-[680px] divide-y divide-navy-100 overflow-y-auto">
               {messages.data.items.map((message) => (
                 <li key={message.id}>
@@ -143,7 +143,7 @@ export default function MessagesPage() {
           </div>
 
           {selected ? (
-            <article className="rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
+            <article className="panel p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-navy-100 pb-4">
                 <div>
                   <p className="text-[11px] uppercase tracking-[0.14em] text-accent-700">{TOPIC_LABELS[selected.topic] ?? selected.topic}</p>

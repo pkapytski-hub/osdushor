@@ -63,9 +63,9 @@ export default function SettingsPage() {
         }
       />
       {error && <FormAlert>{error}</FormAlert>}
-      {settings.loading && <div className="rounded-[22px] border border-navy-100 bg-white p-8 text-sm text-graphite-500">Загрузка настроек…</div>}
+      {settings.loading && <div className="panel p-8 text-sm text-graphite-500">Загрузка настроек…</div>}
       {settings.error && (
-        <div className="rounded-[22px] border border-accent-600/30 bg-white p-6 text-sm text-accent-700">
+        <div className="rounded-card border border-accent-600/30 bg-white p-6 text-sm text-accent-700">
           <p>{settings.error}</p>
           <button type="button" className="btn btn-outline btn-sm mt-3" onClick={settings.reload}>Повторить</button>
         </div>
@@ -88,7 +88,7 @@ export default function SettingsPage() {
 
           <div className="space-y-6">
             {SETTINGS_GROUPS.map((group) => (
-              <section key={group.id} id={`settings-${group.id}`} className="scroll-mt-24 rounded-[22px] border border-navy-100 bg-white p-5 sm:p-6">
+              <section key={group.id} id={`settings-${group.id}`} className="scroll-mt-24 panel p-5 sm:p-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-lg normal-case tracking-normal">{group.title}</h2>
                   <span className="text-[11px] uppercase tracking-[0.12em] text-graphite-400">
@@ -122,7 +122,7 @@ function SettingInput({ field, value, onChange }: { field: SettingField; value: 
   const id = `setting-${field.key}`;
   if (field.type === "checkbox") {
     return (
-      <label htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-[22px] border border-navy-100 bg-mist px-4 py-3">
+      <label htmlFor={id} className="flex cursor-pointer items-start gap-3 panel-mist px-4 py-3">
         <input id={id} type="checkbox" className="mt-0.5 h-4 w-4 accent-accent-600" checked={value === "1"} onChange={(event) => onChange(event.target.checked ? "1" : "0")} />
         <span>
           <span className="block text-sm text-graphite-800">{field.label}</span>

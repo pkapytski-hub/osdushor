@@ -532,7 +532,7 @@ function RatingSection() {
                       <li key={item.id}>
                         <Link
                           to={`/sportsmeny/${item.id}`}
-                          className="flex items-center justify-between gap-3 rounded-[22px] border border-navy-100 bg-mist/60 px-3 py-2.5 transition-colors hover:border-navy-300 hover:bg-mist"
+                          className="flex items-center justify-between gap-3 rounded-card border border-navy-100 bg-mist/60 px-3 py-2.5 transition-colors hover:border-navy-300 hover:bg-mist"
                         >
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-medium text-navy-900">

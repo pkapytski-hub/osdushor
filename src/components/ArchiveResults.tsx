@@ -218,7 +218,7 @@ export function ArchiveTable({
   return (
     <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {groups.map((group) => (
-        <div key={group.key} className="min-w-0 overflow-hidden rounded-[22px] border border-navy-100 bg-white">
+        <div key={group.key} className="min-w-0 overflow-hidden panel">
           <p className="bg-mist px-3 py-2 text-[11px] font-medium leading-snug text-navy-900">
             {group.label}
           </p>

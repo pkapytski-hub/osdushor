@@ -283,7 +283,7 @@ export function AdminGuard() {
   if (me.error) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-mist px-4">
-        <div className="max-w-md rounded-[22px] border border-accent-600/30 bg-white p-6 text-center">
+        <div className="max-w-md rounded-card border border-accent-600/30 bg-white p-6 text-center">
           <p className="text-lg font-medium text-navy-900">Сервер недоступен</p>
           <p className="mt-2 text-sm text-graphite-600">{me.error}</p>
           <button type="button" className="btn btn-outline btn-sm mt-4" onClick={me.reload}>Повторить</button>

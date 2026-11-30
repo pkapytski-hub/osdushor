@@ -76,7 +76,7 @@ export default function AchievementsPage() {
               <p className="mt-3 text-sm text-graphite-600">Поздравляем воспитанников школы!</p>
             </div>
           )}
-          <section className="mb-8 rounded-[22px] border border-navy-100 bg-mist/50 p-5 sm:p-6" aria-labelledby="athlete-search-title">
+          <section className="mb-8 rounded-card border border-navy-100 bg-mist/50 p-5 sm:p-6" aria-labelledby="athlete-search-title">
             <p className="section-label" id="athlete-search-title">
               Найти спортсмена
             </p>
@@ -211,7 +211,7 @@ export default function AchievementsPage() {
                     )
                   }
                 />
-                <div className="rounded-[22px] border border-navy-100 bg-mist p-6">
+                <div className="panel-mist p-6">
                   <p className="section-label">Как публикуются достижения</p>
                   <ol className="mt-5 space-y-4 text-sm leading-relaxed text-graphite-700">
                     {[

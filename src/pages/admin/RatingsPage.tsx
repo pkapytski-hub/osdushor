@@ -84,7 +84,7 @@ export default function RatingsPage() {
           <>
             <div className="grid gap-3 sm:grid-cols-3">
               {top.map((row, index) => (
-                <div key={row.id} className="rounded-[22px] border border-navy-100 bg-mist/40 px-4 py-3">
+                <div key={row.id} className="rounded-card border border-navy-100 bg-mist/40 px-4 py-3">
                   <p className="text-[11px] uppercase tracking-[0.14em] text-graphite-500">
                     {index + 1} место
                   </p>

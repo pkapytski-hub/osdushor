@@ -963,11 +963,11 @@ export default function TournamentDetailPage() {
               />
               {finished ? "Завершён" : "Идёт"}
             </span>
-            <span className="rounded-full rounded-xl border border-paper-line bg-white px-2.5 py-1 text-[11.5px] text-ink-600">
+            <span className="rounded-full border border-paper-line bg-white px-2.5 py-1 text-[11.5px] text-ink-600">
               {participantsCount} участников
             </span>
             {eventItems.length > 0 && (
-              <span className="rounded-full rounded-xl border border-paper-line bg-white px-2.5 py-1 text-[11.5px] text-ink-600">
+              <span className="rounded-full border border-paper-line bg-white px-2.5 py-1 text-[11.5px] text-ink-600">
                 {eventItems.length} {eventItems.length === 1 ? "разряд" : "разряда"}
               </span>
             )}
@@ -982,7 +982,7 @@ export default function TournamentDetailPage() {
             )}
           </h1>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-lg rounded-xl border border-paper-line bg-white px-2.5 py-1.5 text-[12px] text-ink-700">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-paper-line bg-white px-2.5 py-1.5 text-[12px] text-ink-700">
               <Calendar size={13} aria-hidden="true" />
               {formatDate(t.held_on)}
             </span>
