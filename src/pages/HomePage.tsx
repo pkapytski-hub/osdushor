@@ -24,83 +24,96 @@ const HERO_IMAGE = "/images/hero.jpg";
 
 function Hero() {
   const { settings } = useSiteSettings();
+  const quick = [
+    {
+      to: "/nabor",
+      label: "Набор детей",
+      text: hasSetting(settings, "enrollment_status") ? setting(settings, "enrollment_status") : "Условия приёма — в разделе «Набор»",
+    },
+    { to: "/kalendar", label: "Календарь", text: "Соревнования и положения" },
+    { to: "/sportsmeny", label: "Достижения", text: "Область · Республика · Мир" },
+  ];
   return (
-    <section className="relative isolate overflow-hidden bg-navy-950 text-white">
-      <div className="absolute inset-0" aria-hidden="true">
-        <picture>
-          <source
-            type="image/webp"
-            srcSet="/images/hero-960.webp 960w, /images/hero-1440.webp 1440w, /images/hero.webp 1792w"
-            sizes="100vw"
-          />
-          <img
-            src={HERO_IMAGE}
-            alt=""
-            className="h-full w-full object-cover object-[62%_center]"
-            fetchPriority="high"
-            decoding="async"
-          />
-        </picture>
-        <div className="absolute inset-0 bg-gradient-to-r from-navy-950 via-navy-950/90 to-navy-950/25" />
-        <div className="absolute inset-0 bg-gradient-to-t from-navy-950 via-transparent to-navy-950/30" />
-        <div className="absolute inset-0 bg-grid-dark opacity-30" />
+    <section className="relative isolate overflow-hidden bg-mist">
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        <div className="absolute inset-0 bg-grid-light opacity-70" />
+        <div className="glow-orange absolute -right-16 top-4 h-[380px] w-[380px] rounded-full sm:h-[520px] sm:w-[520px] lg:right-0 lg:top-0" />
       </div>
-      <div className="container-site relative z-10 flex min-h-[640px] flex-col justify-center py-20 sm:min-h-[680px] lg:min-h-[720px] lg:py-28">
-        <div className="max-w-[820px]">
-          <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.24em] text-white/65">
-            <span className="h-[2px] w-10 bg-accent-500" aria-hidden="true" />
+      <div className="container-site relative z-10 grid items-center gap-10 py-12 lg:grid-cols-[1.04fr_0.96fr] lg:gap-8 lg:py-16">
+        <div className="max-w-[720px]">
+          <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.24em] text-graphite-500">
+            <span className="h-[2px] w-10 bg-accent-600" aria-hidden="true" />
             Гродненская область · Республика Беларусь
           </div>
-          <h1 className="display-1 mt-6 text-balance text-[clamp(2.35rem,5vw,4rem)]">
+          <h1 className="display-1 mt-6 text-[clamp(2.5rem,6.2vw,5rem)]">
             Воспитываем
             <br />
             чемпионов.
-            <span className="relative block text-accent-500">
-              Открываем возможности.
-            </span>
+            <span className="mt-1 block text-accent-600">Открываем возможности.</span>
           </h1>
-          <p className="mt-6 max-w-2xl text-[16px] leading-relaxed text-white/75 sm:text-[17px]">
-            {setting(
-              settings,
-              "org_short_name",
-              "Гродненская ОСДЮШОР им. Ю. К. Культиясова",
-            )}{" "}
-            — школа настольного тенниса, где начинаются спортивный путь, характер и большие достижения.
+          <p className="mt-6 max-w-xl text-[16.5px] leading-relaxed text-graphite-600">
+            {setting(settings, "org_short_name", "Гродненская ОСДЮШОР им. Ю. К. Культиясова")} — школа
+            настольного тенниса, где начинаются спортивный путь, характер и большие достижения.
           </p>
-          <div className="mt-9 flex flex-wrap gap-3">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link to="/nabor" className="btn btn-primary">
               Записаться на занятия <ArrowRight size={17} aria-hidden="true" />
             </Link>
-            <Link to="/o-shkole" className="btn btn-light">
+            <Link to="/o-shkole" className="btn btn-outline">
               О школе
             </Link>
-            <Link to="/sportsmeny" className="btn btn-ghost !text-white hover:!text-accent-300">
-              Наши достижения
-            </Link>
           </div>
+          <Link
+            to="/sportsmeny"
+            className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-navy-900 underline decoration-navy-300 underline-offset-4 transition-colors hover:text-accent-600 hover:decoration-accent-600"
+          >
+            Наши достижения <MoveUpRight size={15} aria-hidden="true" />
+          </Link>
         </div>
 
-        <div className="mt-auto pt-16">
-          <div className="grid border-t border-white/15 sm:grid-cols-3">
-            {[
-              { to: "/nabor", label: "Набор детей", text: hasSetting(settings, "enrollment_status") ? setting(settings, "enrollment_status") : "Условия приёма — в разделе «Набор»" },
-              { to: "/kalendar", label: "Календарь", text: "Соревнования и положения" },
-              { to: "/sportsmeny", label: "Достижения", text: "Область · Республика · Мир" },
-            ].map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                className="group flex items-center justify-between gap-4 border-white/10 py-4 pr-4 transition-colors hover:bg-white/5 sm:border-l sm:pl-5 sm:first:border-l-0 sm:first:pl-0"
-              >
-                <div>
-                  <p className="font-display text-[12px] uppercase tracking-[0.18em] text-white/50">{item.label}</p>
-                  <p className="mt-1 line-clamp-1 text-sm text-white/80">{item.text}</p>
-                </div>
-                <ChevronRight size={18} className="shrink-0 text-white/30 transition-transform group-hover:translate-x-1 group-hover:text-accent-400" aria-hidden="true" />
-              </Link>
-            ))}
+        <div className="relative">
+          <div className="relative overflow-hidden rounded-[34px] border border-white bg-navy-900 shadow-[0_50px_90px_-50px_rgba(11,10,9,0.7)]">
+            <picture>
+              <source
+                type="image/webp"
+                srcSet="/images/hero-960.webp 960w, /images/hero-1440.webp 1440w, /images/hero.webp 1792w"
+                sizes="(min-width: 1024px) 46vw, 100vw"
+              />
+              <img
+                src={HERO_IMAGE}
+                alt=""
+                className="aspect-[4/4.2] w-full object-cover object-[55%_center] sm:aspect-[4/3.4] lg:aspect-[4/4.2]"
+                fetchPriority="high"
+                decoding="async"
+              />
+            </picture>
+            <div className="absolute inset-0 bg-gradient-to-t from-navy-950/60 via-transparent to-transparent" aria-hidden="true" />
+            <p className="absolute bottom-4 left-5 text-[10px] uppercase tracking-[0.18em] text-white/60">
+              Иллюстративное изображение
+            </p>
           </div>
-          <p className="mt-3 text-[10px] uppercase tracking-[0.16em] text-white/30">Иллюстративное изображение</p>
+          <div className="absolute -left-3 bottom-8 hidden rounded-2xl bg-white/95 px-5 py-4 shadow-xl backdrop-blur sm:block lg:-left-8">
+            <p className="font-display text-[11px] uppercase tracking-[0.18em] text-graphite-500">Спорт</p>
+            <p className="mt-1 font-display text-lg uppercase leading-none text-navy-900">Настольный теннис</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="container-site relative z-10 pb-12">
+        <div className="grid gap-3 sm:grid-cols-3">
+          {quick.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="group flex items-center justify-between gap-4 rounded-2xl border border-navy-100 bg-white px-5 py-4 transition-colors hover:border-accent-600"
+            >
+              <div className="min-w-0">
+                <p className="font-display text-[11px] uppercase tracking-[0.18em] text-accent-700">{item.label}</p>
+                <p className="mt-1 line-clamp-1 text-sm text-graphite-700">{item.text}</p>
+              </div>
+              <ChevronRight size={18} className="shrink-0 text-graphite-400 transition-transform group-hover:translate-x-1 group-hover:text-accent-600" aria-hidden="true" />
+            </Link>
+          ))}
         </div>
       </div>
     </section>
@@ -119,13 +132,13 @@ function AboutSection() {
       <div className="container-site">
         <div className="grid items-center gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:gap-20">
           <Reveal className="relative">
-            <div className="relative aspect-[4/4.6] overflow-hidden bg-navy-900">
+            <div className="relative aspect-[4/4.6] overflow-hidden rounded-[30px] bg-navy-900">
               <SmartImage path="/images/training.jpg" alt="Иллюстративное фото тренировки по настольному теннису" className="h-full w-full" priority={false}>
                 <div className="absolute inset-0 bg-gradient-to-t from-navy-950/60 via-transparent to-transparent" aria-hidden="true" />
                 <p className="absolute bottom-4 left-4 text-[10px] uppercase tracking-[0.18em] text-white/60">Иллюстративное изображение</p>
               </SmartImage>
             </div>
-            <div className="absolute -bottom-8 -right-4 hidden w-52 border-4 border-white shadow-xl sm:block lg:-right-10">
+            <div className="absolute -bottom-8 -right-4 hidden w-52 overflow-hidden rounded-2xl border-4 border-white shadow-xl sm:block lg:-right-10">
               <SmartImage path="/images/racket-ball.jpg" alt="Ракетка и мяч для настольного тенниса" className="aspect-square" />
             </div>
             <div className="absolute -left-3 top-8 hidden h-24 w-[3px] bg-accent-600 lg:block" aria-hidden="true" />
@@ -225,7 +238,7 @@ function EnrollmentSection() {
         </Reveal>
 
         <Reveal delay={100}>
-          <div className="bg-white text-graphite-900 shadow-2xl">
+          <div className="overflow-hidden rounded-[26px] bg-white text-graphite-900 shadow-2xl">
             <div className="border-b border-navy-100 px-6 py-5">
               <p className="font-display text-[13px] uppercase tracking-[0.18em] text-accent-700">Памятка родителям</p>
               <p className="mt-1 text-sm text-graphite-600">Что важно знать перед первым занятием</p>
@@ -454,7 +467,7 @@ function RatingSection() {
           </Reveal>
 
           <Reveal delay={100}>
-            <div className="border border-navy-200 bg-white p-5 sm:p-6">
+            <div className="rounded-2xl border border-navy-200 bg-white p-5 sm:p-6">
               <p className="font-display text-[12px] uppercase tracking-[0.18em] text-navy-900">
                 Найти себя в таблице
               </p>
@@ -519,7 +532,7 @@ function RatingSection() {
                       <li key={item.id}>
                         <Link
                           to={`/sportsmeny/${item.id}`}
-                          className="flex items-center justify-between gap-3 border border-navy-100 bg-mist/60 px-3 py-2.5 transition-colors hover:border-navy-300 hover:bg-mist"
+                          className="flex items-center justify-between gap-3 rounded-[22px] border border-navy-100 bg-mist/60 px-3 py-2.5 transition-colors hover:border-navy-300 hover:bg-mist"
                         >
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-medium text-navy-900">
@@ -595,7 +608,7 @@ function AchievementsSection() {
           <div className="mt-10 grid gap-5 md:grid-cols-3">
             {levels.map((level, index) => (
               <Reveal key={level.label} delay={index * 80}>
-                <div className="border-t border-white/20 bg-white/[0.03] p-6 backdrop-blur-sm">
+                <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-sm">
                   <span className="font-display text-4xl text-accent-500">0{index + 1}</span>
                   <h3 className="mt-4 text-xl text-white">{level.label}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-white/55">{level.text}</p>
@@ -603,7 +616,7 @@ function AchievementsSection() {
               </Reveal>
             ))}
             <div className="md:col-span-3">
-              <div className="flex flex-col items-start justify-between gap-4 border border-white/15 px-6 py-5 sm:flex-row sm:items-center">
+              <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-white/10 px-6 py-5 sm:flex-row sm:items-center">
                 <p className="max-w-2xl text-sm leading-relaxed text-white/60">
                   Раздел достижений готов к наполнению. Администрация школы добавит подтверждённые результаты,
                   фотографии награждений и истории спортсменов.
@@ -626,7 +639,7 @@ function CoachesSection() {
     <section className="section bg-mist">
       <div className="container-site">
         <div className="grid items-stretch gap-8 lg:grid-cols-[0.9fr_1.1fr]">
-          <Reveal className="relative min-h-[340px] overflow-hidden bg-navy-900">
+          <Reveal className="relative min-h-[340px] overflow-hidden rounded-[26px] bg-navy-900">
             <SmartImage path="/images/training.jpg" alt="Иллюстративное фото тренировки" className="absolute inset-0 h-full w-full">
               <div className="absolute inset-0 bg-gradient-to-t from-navy-950 via-navy-950/20 to-transparent" aria-hidden="true" />
               <div className="absolute bottom-6 left-6 right-6">
@@ -654,7 +667,7 @@ function CoachesSection() {
                 ))}
               </div>
             ) : (
-              <div className="mt-7 border border-navy-200 bg-white p-5">
+              <div className="mt-7 rounded-2xl border border-navy-200 bg-white p-5">
                 <div className="flex items-center gap-3">
                   <Users size={20} className="text-accent-600" aria-hidden="true" />
                   <p className="font-medium text-navy-900">Карточки тренеров готовятся к публикации</p>
@@ -691,7 +704,7 @@ function LocationsSection() {
           }
         />
         <div className="mt-10 grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="relative min-h-[320px] overflow-hidden bg-navy-900">
+          <div className="relative min-h-[320px] overflow-hidden rounded-[26px] bg-navy-900">
             <div className="absolute inset-0 bg-grid-dark opacity-70" aria-hidden="true" />
             <div className="absolute left-[18%] top-[30%] h-24 w-24 rounded-full border border-accent-500/40" aria-hidden="true" />
             <div className="absolute left-[26%] top-[46%] flex h-12 w-12 items-center justify-center bg-accent-600 text-white shadow-xl">
@@ -712,7 +725,7 @@ function LocationsSection() {
           <div className="flex flex-col gap-4">
             {locations.data && locations.data.items.length > 0 ? (
               locations.data.items.slice(0, 3).map((location) => (
-                <div key={location.id} className="border border-navy-100 bg-mist p-5">
+                <div key={location.id} className="rounded-2xl border border-navy-100 bg-white p-5">
                   <h3 className="text-lg">{location.name}</h3>
                   <p className="mt-1 text-sm text-graphite-600">{location.address}</p>
                   <div className="mt-3 flex flex-wrap gap-4 text-sm">
@@ -737,7 +750,7 @@ function LocationsSection() {
                 }
               />
             )}
-            <div className="mt-auto border-l-2 border-accent-600 bg-white p-5 shadow-card">
+            <div className="mt-auto rounded-2xl border border-navy-100 bg-white p-5 shadow-card">
               <p className="text-[11px] uppercase tracking-[0.18em] text-graphite-500">Контакты школы</p>
               {settings.contact_email && (
                 <a href={`mailto:${settings.contact_email}`} className="mt-2 block text-sm font-medium text-navy-900 underline decoration-navy-200 underline-offset-4">
@@ -756,29 +769,33 @@ function LocationsSection() {
 
 function FinalCta() {
   return (
-    <section className="relative overflow-hidden bg-accent-600 text-white">
-      <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent_0%,transparent_55%,rgba(10,22,49,0.18)_55%,rgba(10,22,49,0.18)_100%)]" aria-hidden="true" />
-      <div className="container-site relative flex flex-col items-start justify-between gap-8 py-14 sm:py-16 lg:flex-row lg:items-center">
-        <div className="max-w-3xl">
-          <p className="font-display text-[12px] uppercase tracking-[0.22em] text-white/70">Гродненская ОСДЮШОР им. Ю. К. Культиясова</p>
-          <h2 className="mt-3 text-balance text-3xl leading-[1.05] text-white sm:text-4xl lg:text-[46px]">
-            Твой первый шаг к большим победам начинается здесь
-          </h2>
-          <p className="mt-4 max-w-2xl text-[15.5px] leading-relaxed text-white/80">
-            Познакомьтесь с нашей школой и узнайте, как начать заниматься настольным теннисом.
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-3">
-          <Link to="/obratnaya-svyaz" className="btn bg-white text-navy-900 hover:bg-navy-900 hover:text-white">
-            Связаться со школой <ArrowRight size={17} aria-hidden="true" />
-          </Link>
-        </div>
-      </div>
-      <div className="container-site relative pb-8">
-        <div className="flex flex-wrap gap-x-8 gap-y-2 border-t border-white/25 pt-4 text-[12px] text-white/70">
-          <span className="inline-flex items-center gap-1.5"><Trophy size={13} aria-hidden="true" /> Настольный теннис</span>
-          <span className="inline-flex items-center gap-1.5"><Users size={13} aria-hidden="true" /> Дети и подростки</span>
-          <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} aria-hidden="true" /> Круглогодичная подготовка</span>
+    <section className="bg-mist pb-14 pt-4 sm:pb-20">
+      <div className="container-site">
+        <div className="relative overflow-hidden rounded-[30px] bg-navy-950 px-6 py-12 text-white sm:px-10 sm:py-14">
+          <div className="glow-orange pointer-events-none absolute -right-24 -top-28 h-[380px] w-[380px] rounded-full opacity-80" aria-hidden="true" />
+          <div className="relative flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+            <div className="max-w-3xl">
+              <p className="font-display text-[12px] uppercase tracking-[0.22em] text-white/55">
+                Гродненская ОСДЮШОР им. Ю. К. Культиясова
+              </p>
+              <h2 className="mt-3 text-balance text-3xl leading-[1.02] text-white sm:text-4xl lg:text-[46px]">
+                Твой первый шаг к большим победам начинается <span className="text-accent-500">здесь</span>
+              </h2>
+              <p className="mt-4 max-w-2xl text-[15.5px] leading-relaxed text-white/65">
+                Познакомьтесь с нашей школой и узнайте, как начать заниматься настольным теннисом.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-3">
+              <Link to="/obratnaya-svyaz" className="btn btn-primary">
+                Связаться со школой <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+          <div className="relative mt-10 flex flex-wrap gap-x-8 gap-y-2 border-t border-white/10 pt-5 text-[12px] text-white/55">
+            <span className="inline-flex items-center gap-1.5"><Trophy size={13} aria-hidden="true" /> Настольный теннис</span>
+            <span className="inline-flex items-center gap-1.5"><Users size={13} aria-hidden="true" /> Дети и подростки</span>
+            <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} aria-hidden="true" /> Круглогодичная подготовка</span>
+          </div>
         </div>
       </div>
     </section>
