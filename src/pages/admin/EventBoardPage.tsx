@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { api, ApiError, type ConstructorAthlete } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, formatRating } from "@/lib/utils";
 import { BracketView, bracketTotals } from "@/components/BracketView";
 import { AdminCard, AdminPageHeader } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
@@ -756,7 +756,7 @@ function EntriesTab({
                       />
                       <span className="min-w-0 flex-1 truncate">{athlete.full_name}</span>
                       <span className="text-xs text-graphite-500">
-                        {athlete.birth_year ?? "год н/д"} · {athlete.rating}
+                        {athlete.birth_year ?? "год н/д"} · {formatRating(athlete.rating)}
                       </span>
                     </label>
                   ))}
@@ -780,7 +780,7 @@ function EntriesTab({
                     <option value="">Первый спортсмен</option>
                     {(athletes.data?.items ?? []).map((athlete) => (
                       <option key={athlete.id} value={athlete.id}>
-                        {athlete.full_name} · {athlete.rating}
+                        {athlete.full_name} · {formatRating(athlete.rating)}
                       </option>
                     ))}
                   </select>
@@ -788,7 +788,7 @@ function EntriesTab({
                     <option value="">Второй спортсмен</option>
                     {(athletes.data?.items ?? []).map((athlete) => (
                       <option key={athlete.id} value={athlete.id}>
-                        {athlete.full_name} · {athlete.rating}
+                        {athlete.full_name} · {formatRating(athlete.rating)}
                       </option>
                     ))}
                   </select>
