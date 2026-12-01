@@ -582,7 +582,7 @@ function EntriesTab({
         </div>
       </AdminCard>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 min-[1440px]:grid-cols-2">
         <AdminCard className="p-0">
           <div className="border-b border-navy-100 p-3">
             <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">
