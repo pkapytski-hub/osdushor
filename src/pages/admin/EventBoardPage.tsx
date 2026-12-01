@@ -987,9 +987,9 @@ function DrawTab({
       </AdminCard>
 
       {preview && (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {preview.map((group) => (
-            <AdminCard key={group.no} className="p-3 sm:p-3">
+            <AdminCard key={group.no}>
               <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-600">{group.title}</h4>
               <ol className="mt-2 space-y-1 text-sm">
                 {group.entrants.map((entrant) => (
