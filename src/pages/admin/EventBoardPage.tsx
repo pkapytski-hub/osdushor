@@ -591,8 +591,8 @@ function EntriesTab({
           </div>
           <div className="divide-y divide-navy-100">
             {entrants.map((entrant) => (
-              <div key={entrant.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                <span className="w-8 text-center text-xs text-graphite-400">{entrant.seed || "—"}</span>
+              <div key={entrant.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <span className="w-7 text-center text-xs text-graphite-400">{entrant.seed || "—"}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-navy-900">{entrant.display_name}</p>
                   <p className="truncate text-[11px] text-graphite-500">
@@ -987,7 +987,7 @@ function DrawTab({
       </AdminCard>
 
       {preview && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {preview.map((group) => (
             <AdminCard key={group.no} className="p-3">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-600">{group.title}</h4>
