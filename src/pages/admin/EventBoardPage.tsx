@@ -686,25 +686,29 @@ function EntriesTab({
                           состав.
                         </p>
                         {newcomers.map((row) => (
-                          <div key={row.key} className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="min-w-0 flex-1 truncate">{row.name}</span>
-                            <select
-                              className="input h-9 w-28 text-xs"
-                              value={draftOf(row.key).gender}
-                              onChange={(input) => setDraft(row.key, { gender: input.target.value })}
-                            >
-                              <option value="">пол</option>
-                              <option value="m">юноша</option>
-                              <option value="f">девушка</option>
-                            </select>
-                            <input
-                              className="input h-9 w-24 text-xs"
-                              inputMode="numeric"
-                              placeholder="год"
-                              value={draftOf(row.key).birth_year}
-                              onChange={(input) => setDraft(row.key, { birth_year: input.target.value.replace(/\D/g, "").slice(0, 4) })}
-                            />
-                            {row.problem && <span className="text-accent-700">{row.problem}</span>}
+                          <div key={row.key} className="space-y-1 text-xs">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="min-w-0 truncate font-medium text-graphite-700">{row.name}</span>
+                              {row.problem && <span className="shrink-0 text-accent-700">{row.problem}</span>}
+                            </div>
+                            <div className="flex gap-2">
+                              <select
+                                className="input h-9 flex-1 text-xs"
+                                value={draftOf(row.key).gender}
+                                onChange={(input) => setDraft(row.key, { gender: input.target.value })}
+                              >
+                                <option value="">пол</option>
+                                <option value="m">юноша</option>
+                                <option value="f">девушка</option>
+                              </select>
+                              <input
+                                className="input h-9 w-20 text-xs"
+                                inputMode="numeric"
+                                placeholder="год"
+                                value={draftOf(row.key).birth_year}
+                                onChange={(input) => setDraft(row.key, { birth_year: input.target.value.replace(/\D/g, "").slice(0, 4) })}
+                              />
+                            </div>
                           </div>
                         ))}
                       </div>
