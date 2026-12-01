@@ -989,15 +989,13 @@ function DrawTab({
       {preview && (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {preview.map((group) => (
-            <AdminCard key={group.no} className="p-3">
+            <AdminCard key={group.no} className="p-3 sm:p-3">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-600">{group.title}</h4>
               <ol className="mt-2 space-y-1 text-sm">
                 {group.entrants.map((entrant) => (
-                  <li key={entrant.id} className="flex justify-between gap-2">
-                    <span className="truncate">
-                      <span className="mr-1 text-[11px] text-graphite-400">{entrant.seed}</span>
-                      {entrant.name}
-                    </span>
+                  <li key={entrant.id} className="flex gap-1">
+                    <span className="shrink-0 text-[11px] leading-5 text-graphite-400">{entrant.seed}</span>
+                    <span className="truncate">{entrant.name}</span>
                   </li>
                 ))}
               </ol>
