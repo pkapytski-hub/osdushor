@@ -596,8 +596,7 @@ function EntriesTab({
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-navy-900">{entrant.display_name}</p>
                   <p className="truncate text-[11px] text-graphite-500">
-                    {entrant.birth_year ?? "год н/д"} · {entrant.city ?? "город н/д"}
-                    {entrant.city ? "" : ""} · рейтинг {entrant.rating_at_draw} (клубный)
+                    {entrant.birth_year ?? "год н/д"} · {entrant.city ?? "город н/д"} · рейтинг {entrant.rating_at_draw} (клубный)
                   </p>
                 </div>
                 <span
