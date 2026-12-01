@@ -1851,9 +1851,9 @@ export async function finishEvent(
     }
     statements.push(
       env.DB.prepare(
-        `INSERT INTO event_places (event_id, entrant_id, place, wins, losses)
-         VALUES (?, ?, ?, ?, ?)`,
-      ).bind(event.id, entrant.id, place, wins, losses),
+        `INSERT INTO event_places (event_id, entrant_id, place, place_note, wins, losses)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).bind(event.id, entrant.id, place, notes.get(entrant.id) ?? "", wins, losses),
     );
   }
 
