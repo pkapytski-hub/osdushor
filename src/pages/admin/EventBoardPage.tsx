@@ -582,7 +582,7 @@ function EntriesTab({
         </div>
       </AdminCard>
 
-      <div className="grid gap-4 min-[1440px]:grid-cols-2">
+      <div className="grid gap-4 wide:grid-cols-2">
         <AdminCard className="p-0">
           <div className="border-b border-navy-100 p-3">
             <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">
@@ -1062,7 +1062,7 @@ function DrawTab({
       {preview && (
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {preview.map((group) => (
-            <AdminCard key={group.no}>
+            <AdminCard key={group.no} className="xl:px-5 wide:px-6">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-600">{group.title}</h4>
               <ol className="mt-2 space-y-1 text-sm">
                 {group.entrants.map((entrant) => (
