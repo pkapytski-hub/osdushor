@@ -287,8 +287,9 @@ export function bracketMatchPlan(
 /** Круг полной схемы сетки: даже если пары ещё не определены. */
 export interface BracketSchemeRound {
   bracket_no: number;
-  place_from: number;
-  place_to: number;
+  /** Диапазон мест блока; у двойной сетки его нет — части сетки разделены номером группы. */
+  place_from: number | null;
+  place_to: number | null;
   round: number;
   matches: number;
   order: number;
@@ -788,6 +789,18 @@ export function schemeOptions(input: {
       ["Больше встреч, чем у групп при том же составе"],
       { groupCount: 0, groupSize: 0 },
     ),
+    make(
+      "double",
+      "Двойная олимпийская",
+      "Верхняя и нижняя сетки: одно поражение не выбивает, победители встречаются в гранд-финале.",
+      Math.max(1, 2 * n - 2),
+      [2, Math.max(2, 2 * Math.ceil(Math.log2(n)) - 1)],
+      Math.max(1, 2 * Math.ceil(Math.log2(n)) - 1),
+      false,
+      ["Второй шанс после поражения", "Сильнейшие реже выбывают случайно"],
+      ["Больше встреч, чем в олимпийской", "Места ниже призовых могут делиться"],
+      { groupCount: 0, groupSize: 0 },
+    ),
   ].sort((a, b) => Number(b.fits) - Number(a.fits) || a.minutes - b.minutes);
 }
 
@@ -811,4 +824,296 @@ export function gameSets(games: Array<{ a: number; b: number }>): [number, numbe
     else if (game.b > game.a) right += 1;
   }
   return [left, right];
+}
+
+// ---------------------------------------------------------------- двойная олимпийская
+
+/** Часть двойной сетки: верхняя, нижняя или гранд-финал. */
+export type DoubleSection = "upper" | "lower" | "final";
+
+/** Номер группы встреч в базе: 1 — верхняя сетка, 2 — нижняя, 3 — гранд-финал. */
+export const DOUBLE_SECTION_NO: Record<DoubleSection, number> = {
+  upper: 1,
+  lower: 2,
+  final: 3,
+};
+
+/** Подпись части сетки для панели и публичной страницы. */
+export function doubleSectionTitle(no: number): string {
+  if (no === DOUBLE_SECTION_NO.lower) return "Нижняя сетка";
+  if (no === DOUBLE_SECTION_NO.final) return "Гранд-финал";
+  return "Верхняя сетка";
+}
+
+/** Что известно про место в сетке: игрок, пусто (свободный проход) или ещё не решено. */
+type DoubleSlot = { kind: "player"; id: string } | { kind: "empty" } | { kind: "pending" };
+
+const DOUBLE_EMPTY: DoubleSlot = { kind: "empty" };
+const DOUBLE_PENDING: DoubleSlot = { kind: "pending" };
+const doublePlayer = (id: string): DoubleSlot => ({ kind: "player", id });
+
+export interface DoublePlanMatch {
+  section: DoubleSection;
+  round: number;
+  slot: number;
+  a: string;
+  b: string;
+  /** Номер встречи в порядке игры. */
+  number: number;
+}
+
+export interface DoublePlanRound {
+  section: DoubleSection;
+  round: number;
+  /** Сколько встреч в круге по схеме: пустые места тоже считаются. */
+  matches: number;
+  /** Место круга в порядке игры. */
+  order: number;
+  label: string;
+}
+
+export interface DoublePlan {
+  /** Размер верхней сетки: степень двойки не меньше числа участников. */
+  size: number;
+  matches: DoublePlanMatch[];
+  rounds: DoublePlanRound[];
+  places: Map<string, number>;
+}
+
+/** Сколько встреч в круге нижней сетки: нечётные сводят пары между собой, чётные принимают проигравших сверху. */
+function doubleLowerMatches(size: number, round: number): number {
+  return round % 2 === 1 ? size >> ((round + 3) / 2) : size >> (round / 2 + 1);
+}
+
+/** Подпись круга: верхняя сетка считает круги до финала, нижняя — по номеру. */
+export function doubleRoundLabel(section: DoubleSection, round: number, depth: number): string {
+  if (section === "final") return round === 1 ? "Гранд-финал" : "Гранд-финал, решающая встреча";
+  if (depth <= 1) return "Финал";
+  if (section === "upper") {
+    if (round >= depth) return "Финал верхней сетки";
+    if (round === depth - 1) return "1/2 финала верхней сетки";
+    if (round === depth - 2) return "1/4 финала верхней сетки";
+    return `${round}-й круг верхней сетки`;
+  }
+  if (round === 2 * depth - 2) return "Финал нижней сетки";
+  return `${round}-й круг нижней сетки`;
+}
+
+/**
+ * План двойной олимпийской системы.
+ *
+ * Верхняя сетка — обычное выбывание. Проигравший в ней уходит в нижнюю и
+ * получает второй шанс: выбывает только после второго поражения. Победитель
+ * нижней встречается с победителем верхней в гранд-финале. Если нижний выиграл
+ * первый финал, у обоих по одному поражению — играется решающая встреча.
+ *
+ * Свободные места (когда участников меньше степени двойки) проходят дальше без
+ * встречи и не дают проигравшего. Встречи заводятся только тогда, когда известны
+ * оба участника; схема при этом показывает все круги.
+ */
+export function doubleEliminationPlan(
+  entries: DrawnEntrant[],
+  existing: ExistingBracketMatch[] = [],
+): DoublePlan {
+  const list = [...entries].sort((a, b) => (a.seed || 999) - (b.seed || 999));
+  const plan: DoublePlan = { size: 0, matches: [], rounds: [], places: new Map() };
+  const count = list.length;
+  if (count < 2) return plan;
+
+  const size = bracketSize(count);
+  const depth = Math.round(Math.log2(size));
+  plan.size = size;
+  const ids = list.map((entry) => entry.id);
+  const seats = bracketSeatOrder(size);
+  const seatSlot = (seat: number): DoubleSlot => {
+    const seed = seats[seat - 1] ?? 0;
+    return seed >= 1 && seed <= count ? doublePlayer(ids[seed - 1]) : DOUBLE_EMPTY;
+  };
+
+  // Встречи из базы: счёт учитываем, только если пара та же.
+  const stored = new Map<string, ExistingBracketMatch>();
+  for (const match of existing) {
+    const section: DoubleSection =
+      match.group_no === DOUBLE_SECTION_NO.lower
+        ? "lower"
+        : match.group_no === DOUBLE_SECTION_NO.final
+          ? "final"
+          : "upper";
+    stored.set(`${section}:${match.round}:${match.slot}`, match);
+  }
+
+  const outcomes = new Map<string, { winner: DoubleSlot; loser: DoubleSlot }>();
+  const matches = plan.matches;
+
+  function outcome(section: DoubleSection, round: number, slot: number) {
+    const key = `${section}:${round}:${slot}`;
+    const cached = outcomes.get(key);
+    if (cached) return cached;
+    const [a, b] = inputs(section, round, slot);
+    let result: { winner: DoubleSlot; loser: DoubleSlot };
+    if (a.kind === "empty" && b.kind === "empty") {
+      result = { winner: DOUBLE_EMPTY, loser: DOUBLE_EMPTY };
+    } else if (a.kind === "empty") {
+      // Свободный проход: соперника нет, значит и проигравшего нет.
+      result = { winner: b, loser: DOUBLE_EMPTY };
+    } else if (b.kind === "empty") {
+      result = { winner: a, loser: DOUBLE_EMPTY };
+    } else if (a.kind === "player" && b.kind === "player") {
+      matches.push({ section, round, slot, a: a.id, b: b.id, number: 0 });
+      const row = stored.get(key);
+      const same = row && row.a === a.id && row.b === b.id;
+      if (same && row.sets_a !== null && row.sets_b !== null && row.sets_a !== row.sets_b) {
+        const winner = row.sets_a > row.sets_b ? a.id : b.id;
+        result = {
+          winner: doublePlayer(winner),
+          loser: doublePlayer(winner === a.id ? b.id : a.id),
+        };
+      } else {
+        result = { winner: DOUBLE_PENDING, loser: DOUBLE_PENDING };
+      }
+    } else {
+      // Один из участников ещё не определился — встречу пока не заводим.
+      result = { winner: DOUBLE_PENDING, loser: DOUBLE_PENDING };
+    }
+    outcomes.set(key, result);
+    return result;
+  }
+
+  function inputs(section: DoubleSection, round: number, slot: number): [DoubleSlot, DoubleSlot] {
+    if (section === "upper") {
+      if (round === 1) return [seatSlot(slot * 2 - 1), seatSlot(slot * 2)];
+      return [
+        outcome("upper", round - 1, slot * 2 - 1).winner,
+        outcome("upper", round - 1, slot * 2).winner,
+      ];
+    }
+    if (section === "lower") {
+      if (round === 1) {
+        return [outcome("upper", 1, slot * 2 - 1).loser, outcome("upper", 1, slot * 2).loser];
+      }
+      if (round % 2 === 1) {
+        return [
+          outcome("lower", round - 1, slot * 2 - 1).winner,
+          outcome("lower", round - 1, slot * 2).winner,
+        ];
+      }
+      return [
+        outcome("lower", round - 1, slot).winner,
+        outcome("upper", round / 2 + 1, slot).loser,
+      ];
+    }
+    if (round === 1) {
+      return [outcome("upper", depth, 1).winner, outcome("lower", 2 * depth - 2, 1).winner];
+    }
+    // Решающая встреча нужна, только если первый финал выиграл нижний.
+    const first = outcome("final", 1, 1);
+    const fromLower = outcome("lower", 2 * depth - 2, 1).winner;
+    if (
+      first.winner.kind === "player" &&
+      first.loser.kind === "player" &&
+      fromLower.kind === "player" &&
+      first.winner.id === fromLower.id
+    ) {
+      return [doublePlayer(first.winner.id), doublePlayer(first.loser.id)];
+    }
+    return [DOUBLE_EMPTY, DOUBLE_EMPTY];
+  }
+
+  // Считаем всю схему: пустые места тоже, иначе не узнать, кто выбыл.
+  const lowerRounds = depth >= 2 ? 2 * (depth - 1) : 0;
+  for (let round = 1; round <= depth; round += 1) {
+    for (let slot = 1; slot <= size >> round; slot += 1) outcome("upper", round, slot);
+  }
+  const eliminatedAt = new Map<string, number>();
+  for (let round = 1; round <= lowerRounds; round += 1) {
+    for (let slot = 1; slot <= doubleLowerMatches(size, round); slot += 1) {
+      const node = outcome("lower", round, slot);
+      if (node.loser.kind === "player") eliminatedAt.set(node.loser.id, round);
+    }
+  }
+
+  let champion: string | null = null;
+  let runnerUp: string | null = null;
+  if (depth >= 2) {
+    for (const round of [1, 2]) {
+      const node = outcome("final", round, 1);
+      if (node.winner.kind === "player" && node.loser.kind === "player") {
+        champion = node.winner.id;
+        runnerUp = node.loser.id;
+      }
+    }
+  } else {
+    const node = outcome("upper", 1, 1);
+    if (node.winner.kind === "player" && node.loser.kind === "player") {
+      champion = node.winner.id;
+      runnerUp = node.loser.id;
+    }
+  }
+
+  if (champion && runnerUp) {
+    plan.places.set(champion, 1);
+    plan.places.set(runnerUp, 2);
+    // Кто выбыл позже, тот и выше. В одном круге выбывают сразу двое — места делятся.
+    const groups = new Map<number, string[]>();
+    for (const [id, round] of eliminatedAt) {
+      if (id === champion || id === runnerUp) continue;
+      const group = groups.get(round) ?? [];
+      group.push(id);
+      groups.set(round, group);
+    }
+    let place = 3;
+    for (const round of [...groups.keys()].sort((a, b) => b - a)) {
+      const group = groups.get(round) ?? [];
+      for (const id of group) plan.places.set(id, place);
+      place += group.length;
+    }
+  }
+
+  // Порядок игры: круг верхней, затем круги нижней, которые он открывает.
+  const order: Array<[DoubleSection, number]> = [];
+  for (let round = 1; round <= depth; round += 1) {
+    order.push(["upper", round]);
+    if (depth < 2) continue;
+    if (round === 1) order.push(["lower", 1]);
+    else if (round < depth) {
+      order.push(["lower", 2 * round - 2]);
+      order.push(["lower", 2 * round - 1]);
+    } else {
+      order.push(["lower", 2 * depth - 2]);
+    }
+  }
+  if (depth >= 2) {
+    order.push(["final", 1]);
+    order.push(["final", 2]);
+  }
+  const stageOf = new Map<string, number>();
+  order.forEach(([section, round], index) => stageOf.set(`${section}:${round}`, index));
+  matches.sort(
+    (a, b) =>
+      (stageOf.get(`${a.section}:${a.round}`) ?? 0) -
+        (stageOf.get(`${b.section}:${b.round}`) ?? 0) || a.slot - b.slot,
+  );
+  matches.forEach((match, index) => {
+    match.number = index + 1;
+  });
+
+  const hasReset = matches.some((match) => match.section === "final" && match.round === 2);
+  order.forEach(([section, round], index) => {
+    if (section === "final" && round === 2 && !hasReset) return;
+    const total =
+      section === "upper"
+        ? size >> round
+        : section === "lower"
+          ? doubleLowerMatches(size, round)
+          : 1;
+    plan.rounds.push({
+      section,
+      round,
+      matches: total,
+      order: index + 1,
+      label: doubleRoundLabel(section, round, depth),
+    });
+  });
+
+  return plan;
 }

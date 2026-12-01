@@ -309,11 +309,17 @@ function BlockBracket({
   places,
   lastMatch,
   look = "sheet",
+  layout = "tree",
+  title,
 }: {
   block: TournamentPlayoffRound[];
   places?: Map<string, number>;
   lastMatch?: Map<string, string>;
   look?: "sheet" | "paper";
+  /** «tree» — сетка с линиями; «columns» — круги столбцами, как в двойной сетке. */
+  layout?: "tree" | "columns";
+  /** Своё название вместо «Основная сетка · места 1–N». */
+  title?: string;
 }) {
   // Есть встречи вне схемы: жеребьёвку переделывали, и пустые места схемы
   // могут быть их же следами. Тогда рисуем только заведённые встречи, и счёт
@@ -350,9 +356,11 @@ function BlockBracket({
         )}
       >
         {look === "paper" ? (
-          <h3 className="font-serif text-[15px] font-semibold text-ink-900">{blockTitle(block)}</h3>
+          <h3 className="font-serif text-[15px] font-semibold text-ink-900">{title ?? blockTitle(block)}</h3>
         ) : (
-          <h3 className="font-display text-[12px] uppercase tracking-[0.14em] text-navy-900">{blockTitle(block)}</h3>
+          <h3 className="font-display text-[12px] uppercase tracking-[0.14em] text-navy-900">
+            {title ?? blockTitle(block)}
+          </h3>
         )}
         <span
           className={
@@ -388,6 +396,41 @@ function BlockBracket({
           ))}
         </div>
       )}
+      {layout === "columns" ? (
+        // Двойная сетка: круги идут столбцами, потому что в нижней сетке число
+        // встреч не уполовинивается от круга к кругу и линии не сходятся.
+        <div className="overflow-x-auto p-3">
+          <div
+            className="grid gap-3"
+            style={{ gridTemplateColumns: `repeat(${block.length}, minmax(180px, 1fr))` }}
+          >
+            {block.map((round) => (
+              <div key={`column:${round.place_from ?? 0}:${round.round}`} className="space-y-2">
+                <div
+                  className={
+                    look === "paper"
+                      ? "w-fit rounded-md border border-paper-line bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-600"
+                      : "pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-graphite-500"
+                  }
+                >
+                  {round.label}
+                </div>
+                <div className="space-y-2">
+                  {roundCardList(round).map((shown) => (
+                    <MatchCard
+                      key={shown.id}
+                      match={shown}
+                      places={places}
+                      lastMatch={lastMatch}
+                      look={look}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
       <div className={cn("overflow-x-auto p-3", look === "paper" && "hidden sm:block")}>
         <div
           className="grid"
@@ -430,6 +473,7 @@ function BlockBracket({
           })}
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -439,6 +483,8 @@ export function BracketView({
   places,
   className,
   look = "sheet",
+  layout = "tree",
+  title,
 }: {
   rounds: TournamentPlayoffRound[];
   /** Занятые места по id спортсмена: подписываются во встрече, где место решилось. */
@@ -446,6 +492,10 @@ export function BracketView({
   className?: string;
   /** «paper» — тёплые карточки страницы турнира; по умолчанию прежний вид. */
   look?: "sheet" | "paper";
+  /** «columns» — круги столбцами: так показываются верхняя и нижняя сетки. */
+  layout?: "tree" | "columns";
+  /** Название блока: у двойной сетки это «Верхняя сетка» и подобные. */
+  title?: string;
 }) {
   const blocks = groupBlocks(rounds);
   if (blocks.length === 0) return null;
@@ -459,6 +509,8 @@ export function BracketView({
           places={places}
           lastMatch={lastMatch}
           look={look}
+          layout={layout}
+          title={title}
         />
       ))}
     </div>

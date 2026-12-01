@@ -211,7 +211,7 @@ function bracketRounds(group: EventBoardGroup, bestOf: number): TournamentPlayof
   if (group.rounds?.length) {
     const used = new Set<EventMatch>();
     const rounds = [...group.rounds]
-      .sort((a, b) => a.place_from - b.place_from || a.round - b.round)
+      .sort((a, b) => (a.place_from ?? 0) - (b.place_from ?? 0) || a.round - b.round)
       .map((meta) => ({
         round: meta.round,
         place_from: meta.place_from,
@@ -221,7 +221,7 @@ function bracketRounds(group: EventBoardGroup, bestOf: number): TournamentPlayof
         matches: group.matches
           .filter((match) => {
             const hit =
-              (match.place_from ?? 1) === meta.place_from && match.round === meta.round;
+              (match.place_from ?? null) === (meta.place_from ?? null) && match.round === meta.round;
             if (hit) used.add(match);
             return hit;
           })
@@ -889,6 +889,60 @@ function DrawTab({
     }
   };
 
+  const makeDouble = async () => {
+    if (
+      stages.length > 0 &&
+      !window.confirm(
+        "Двойная олимпийская система заменит текущие этапы и сыгранные встречи. Продолжить?",
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      const result = await api.admin.events.double(event.id);
+      toast.success(`Двойная сетка: участников ${result.qualifiers}`);
+      reload();
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError ? error.message : "Не удалось построить двойную сетку",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doubleStage = stages.find(
+    (stage) => stage.kind === "bracket" && stage.params.format === "double",
+  );
+
+  if (doubleStage) {
+    return (
+      <div className="space-y-4">
+        <AdminCard>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-lg normal-case tracking-normal">Двойная олимпийская система</h3>
+            <span className="text-[11px] uppercase tracking-wider text-graphite-500">
+              верхняя и нижняя сетки
+            </span>
+          </div>
+          <p className="mt-2 text-sm leading-relaxed text-graphite-600">
+            Участники разведены по рейтингу. Проигравший в верхней сетке не выбывает: он уходит в
+            нижнюю и может дойти до гранд-финала. Если нижний выиграл первый финал, играется
+            решающая встреча.
+          </p>
+          {canEdit && (
+            <button type="button" className="btn btn-outline btn-sm mt-3" onClick={makeDouble} disabled={busy}>
+              <Trophy size={14} aria-hidden="true" /> Перестроить двойную сетку
+            </button>
+          )}
+          <p className="mt-3 text-xs text-graphite-500">
+            Перестроение разведёт участников заново по рейтингу и заменит все встречи.
+          </p>
+        </AdminCard>
+      </div>
+    );
+  }
+
   if (olympic) {
     return (
       <div className="space-y-4">
@@ -986,6 +1040,25 @@ function DrawTab({
         )}
       </AdminCard>
 
+      <AdminCard>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-lg normal-case tracking-normal">Двойная олимпийская система</h3>
+          <span className="text-[11px] uppercase tracking-wider text-graphite-500">
+            верхняя и нижняя сетки
+          </span>
+        </div>
+        <p className="mt-2 text-sm leading-relaxed text-graphite-600">
+          Одно поражение не выбивает: проигравший в верхней сетке уходит в нижнюю и получает второй шанс.
+          Победитель верхней встречается с победителем нижней в гранд-финале. Если нижний выиграл финал,
+          играется решающая встреча.
+        </p>
+        <div className="mt-3">
+          <button type="button" className="btn btn-outline btn-sm" onClick={makeDouble} disabled={busy || !canEdit}>
+            Создать двойную сетку
+          </button>
+        </div>
+      </AdminCard>
+
       {preview && (
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {preview.map((group) => (
@@ -1031,6 +1104,8 @@ function SchemeTab({
     try {
       if (option.id === "bracket" || option.id === "bracket_all") {
         await api.admin.events.bracket(event.id, { advance: 2 });
+      } else if (option.id === "double") {
+        await api.admin.events.double(event.id);
       } else if (option.id === "groups_bracket") {
         await api.admin.events.drawApply(event.id, { groups: Math.max(1, option.group_count), mode: "snake" });
         await api.admin.events.bracket(event.id, { advance: 2 });
@@ -1255,6 +1330,8 @@ function EventResults({
                             key={`scheme-${group.no}`}
                             rounds={rounds}
                             places={placesByEntrant}
+                            layout={stage.params.format === "double" ? "columns" : "tree"}
+                            title={stage.params.format === "double" ? group.title : undefined}
                           />
                         );
                       })}

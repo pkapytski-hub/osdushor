@@ -734,8 +734,9 @@ export interface EventBoardGroup {
   matches: EventMatch[];
   /** Полная схема сетки: все блоки и круги, даже где пары ещё не известны. */
   rounds?: Array<{
-    place_from: number;
-    place_to: number;
+    /** Диапазон мест блока; у двойной сетки его нет — части сетки разделены группой. */
+    place_from: number | null;
+    place_to: number | null;
     round: number;
     matches: number;
     order: number;
@@ -778,6 +779,8 @@ export interface PublicEventView {
     ordinal: number;
     kind: "groups" | "bracket";
     title: string;
+    /** Формат сетки: у двойной олимпийской — "double". */
+    format?: string | null;
     groups: Array<{
       no: number;
       title: string;
@@ -817,8 +820,8 @@ export interface PublicEventView {
       /** Полная схема сетки: все круги и блоки мест, даже без известных пар. */
       rounds: Array<{
         round: number;
-        place_from: number;
-        place_to: number;
+        place_from: number | null;
+        place_to: number | null;
         label: string;
         matches: number;
       }>;

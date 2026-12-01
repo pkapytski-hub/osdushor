@@ -40,6 +40,14 @@ function peopleLabel(count: number): string {
   return `${count} ${word}`;
 }
 
+/** «1 встреча», «2 встречи», «5 встреч» — для сетки, где в блоке считают встречи. */
+function matchesLabel(count: number): string {
+  const rest = count % 100;
+  const tail = rest >= 11 && rest <= 14 ? 0 : count % 10;
+  const word = tail === 1 ? "встреча" : tail >= 2 && tail <= 4 ? "встречи" : "встреч";
+  return `${count} ${word}`;
+}
+
 /**
  * Шахматка группы разряда: серверная выдача хранит линии по фамилиям, поэтому
  * имя и служит ключом строки. Номер в шапке — занятое место в группе.
@@ -132,7 +140,7 @@ function eventBracketRounds(group: EventGroup, bestOf: number): TournamentPlayof
   if (scheme.length > 0) {
     const used = new Set<EventMatch>();
     const rounds = [...scheme]
-      .sort((a, b) => a.place_from - b.place_from || a.round - b.round)
+      .sort((a, b) => (a.place_from ?? 0) - (b.place_from ?? 0) || a.round - b.round)
       .map((meta) =>
         make(
           meta.round,
@@ -141,7 +149,8 @@ function eventBracketRounds(group: EventGroup, bestOf: number): TournamentPlayof
           meta.label,
           meta.matches,
           group.matches.filter((match) => {
-            const hit = (match.place_from ?? 1) === meta.place_from && match.round === meta.round;
+            const hit =
+              (match.place_from ?? null) === (meta.place_from ?? null) && match.round === meta.round;
             if (hit) used.add(match);
             return hit;
           }),
@@ -266,7 +275,11 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                   <h3 className="font-serif text-xl font-semibold normal-case text-ink-900">{stage.title}</h3>
                   <span className="text-[11px] uppercase tracking-[0.12em] text-ink-400">
-                    {stage.kind === "groups" ? "Групповой этап" : "Сетка"}
+                    {stage.kind === "groups"
+                      ? "Групповой этап"
+                      : stage.format === "double"
+                        ? "Верхняя и нижняя сетки"
+                        : "Сетка"}
                   </span>
                 </div>
                 {stage.groups.map((group) => {
@@ -281,7 +294,9 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                           <h4 className="font-serif text-base font-semibold normal-case text-ink-900">{group.title}</h4>
                           <span className="text-[12.5px] text-ink-400">
-                            {peopleLabel(group.standings.length || group.matches.length)}
+                            {stage.kind === "bracket"
+                              ? matchesLabel(group.matches.length)
+                              : peopleLabel(group.standings.length)}
                           </span>
                         </div>
                         {group.matches.length > 0 && (
@@ -349,7 +364,13 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                       </div>
                     )}
                     {stage.kind === "bracket" && (
-                      <BracketView rounds={rounds} places={placeMap} look="paper" />
+                      <BracketView
+                        rounds={rounds}
+                        places={placeMap}
+                        look="paper"
+                        layout={stage.format === "double" ? "columns" : "tree"}
+                        title={stage.format === "double" ? group.title : undefined}
+                      />
                     )}
                     {group.matches.length > 0 && stage.kind === "groups" && (
                       <div className="divide-y divide-paper-line rounded-xl border border-paper-line bg-white">

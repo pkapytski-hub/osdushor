@@ -10,6 +10,7 @@ import {
   autoSchedule,
   createEventTournament,
   drawBracket,
+  drawDouble,
   drawGroups,
   finishEvent,
   listEntrants,
@@ -362,6 +363,25 @@ async function bracketRoute(
   }
 }
 
+async function doubleRoute(
+  env: Env,
+  user: SessionUser,
+  eventId: string,
+): Promise<Response> {
+  const event = await eventOrThrow(env, eventId);
+  try {
+    const result = await drawDouble(env, event);
+    await audit(env, user, "update", "event_double", eventId, `участников: ${result.qualifiers}`);
+    return ok({ ...result, item: await loadBoard(env, event) });
+  } catch (error) {
+    throw new ApiProblem(
+      400,
+      "double_failed",
+      error instanceof Error ? error.message : "Не удалось построить двойную сетку.",
+    );
+  }
+}
+
 async function optionsRoute(env: Env, eventId: string): Promise<Response> {
   const event = await eventOrThrow(env, eventId);
   const tournament = await tournamentRow(env, event.tournament_id);
@@ -559,6 +579,7 @@ export async function handleEventsAdmin(
     if (action === "draw" && extra === "preview" && method === "POST") return drawPreviewRoute(env, id, request);
     if (action === "draw" && extra === "apply" && method === "POST") return drawApplyRoute(env, user, id, request);
     if (action === "bracket" && method === "POST") return bracketRoute(env, user, id, request);
+    if (action === "double" && method === "POST") return doubleRoute(env, user, id);
     if (action === "options" && isRead) return optionsRoute(env, id);
     if (action === "finish" && method === "POST") return finishRoute(env, user, id);
     if (action === "protocol" && isRead) return protocolRoute(env, id);

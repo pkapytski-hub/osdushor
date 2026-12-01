@@ -530,6 +530,13 @@ export const api = {
           "POST",
           payload,
         ),
+      /** Двойная олимпийская: верхняя и нижняя сетки, гранд-финал. */
+      double: (id: string) =>
+        mutate<{ matches: number; qualifiers: number; item: { stages: EventBoardStage[] } }>(
+          `/api/admin/events/events/${encodeURIComponent(id)}/double`,
+          "POST",
+          {},
+        ),
       options: (id: string, signal?: AbortSignal) =>
         get<{ items: SchemeOption[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/options`, signal),
       score: (matchId: string, games: Array<{ a: number; b: number }>) =>
