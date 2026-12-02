@@ -367,6 +367,12 @@ export interface Tournament {
   winner?: string | null;
   /** Все победители: у схемы «Группы 5–6» их столько, сколько групп. */
   winners?: string[];
+  /** Сколько разрядов заведено: больше нуля — турнир собран в «Соревнованиях». */
+  events?: number;
+  /** Участники всех разрядов: у такого турнира вместо participants. */
+  entrants?: number;
+  /** Стадия соревнования с разрядами: draft, running, finished. */
+  event_status?: string;
   /** Схема конструктора: round_robin, bracket, groups_bracket … Пусто у турниров прежних форматов. */
   scheme_id?: string | null;
   /** Короткое название схемы: «Группы + сетка». */

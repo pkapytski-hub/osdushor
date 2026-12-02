@@ -1665,7 +1665,7 @@ export default function EventBoardPage() {
   if (detail.error || !tournament) {
     return (
       <div className="space-y-4">
-        <Link to="/admin/events" className="btn btn-outline btn-sm">
+        <Link to="/admin/tournaments" className="btn btn-outline btn-sm">
           <ArrowLeft size={14} aria-hidden="true" /> К списку
         </Link>
         <p className="text-sm text-accent-700">{detail.error ?? "Соревнование не найдено."}</p>
@@ -1677,7 +1677,7 @@ export default function EventBoardPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/admin/events" className="inline-flex items-center gap-1 text-xs uppercase tracking-wider text-graphite-500 hover:text-navy-900">
+      <Link to="/admin/tournaments" className="inline-flex items-center gap-1 text-xs uppercase tracking-wider text-graphite-500 hover:text-navy-900">
         <ArrowLeft size={13} aria-hidden="true" /> Все соревнования
       </Link>
       <AdminPageHeader

@@ -51,8 +51,7 @@ const NAV_GROUPS: { title: string; items: { to: string; label: string; icon: typ
     items: [
       { to: "/admin/news", label: "Новости", icon: Newspaper },
       { to: "/admin/competitions", label: "Соревнования", icon: CalendarDays },
-      { to: "/admin/events", label: "Собрать турнир", icon: Trophy },
-      { to: "/admin/tournaments", label: "Старые турниры", icon: Trophy },
+      { to: "/admin/tournaments", label: "Турниры", icon: Trophy },
       { to: "/admin/athletes", label: "Спортсмены", icon: Users },
       { to: "/admin/ratings", label: "Рейтинги", icon: Gauge },
       { to: "/admin/achievements", label: "Достижения", icon: Medal },

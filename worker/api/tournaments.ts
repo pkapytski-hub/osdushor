@@ -542,9 +542,28 @@ async function listAdminTournaments(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
     // Список общий для обоих редакторов: турнир конструктора считается по этапам,
      // турнир прежнего формата — по tournament_matches, поэтому счётчики и победитель
-     // складываются из обеих моделей.
+     // складываются из обеих моделей. У турнира с разрядами участники и встречи
+     // лежат в своих таблицах, поэтому счётчики считаются отдельно.
      `SELECT t.*,
        (SELECT COUNT(*) FROM tournament_participants p WHERE p.tournament_id = t.id) AS participants,
+       (SELECT COUNT(*) FROM tournament_events e WHERE e.tournament_id = t.id) AS events,
+       -- Участники считаются по людям: один спортсмен в двух разрядах —
+       -- один участник. У команды берём её состав, у гостя без карточки — имя.
+       (SELECT COUNT(*) FROM (
+          SELECT en.athlete_id AS person
+            FROM event_entrants en JOIN tournament_events e ON e.id = en.event_id
+           WHERE e.tournament_id = t.id AND en.athlete_id IS NOT NULL
+          UNION
+          SELECT en.display_name
+            FROM event_entrants en JOIN tournament_events e ON e.id = en.event_id
+           WHERE e.tournament_id = t.id AND en.athlete_id IS NULL AND en.display_name <> ''
+          UNION
+          SELECT m.athlete_id
+            FROM entrant_members m
+            JOIN event_entrants en ON en.id = m.entrant_id
+            JOIN tournament_events e ON e.id = en.event_id
+           WHERE e.tournament_id = t.id
+        )) AS entrants,
        (SELECT COUNT(*) FROM tournament_matches m WHERE m.tournament_id = t.id)
          + (SELECT COUNT(*) FROM tournament_stage_matches m
               JOIN tournament_stages s ON s.id = m.stage_id

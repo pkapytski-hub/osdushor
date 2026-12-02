@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, GitBranch, Plus, Trash2, Trophy } from "lucide-react";
+import { CalendarDays, Layers, Plus, Trash2, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
@@ -10,39 +10,72 @@ import { cn, winnersLabel } from "@/lib/utils";
 import { TOURNAMENT_FORMATS, type Tournament } from "@/lib/types";
 import { schemeById } from "../../../worker/lib/schemes";
 
-/** Подпись схемы: у турнира конструктора — из справочника, у прежнего — по формату. */
-function formatLabel(item: Tournament): string {
+/** Чем ведётся турнир: разрядами, конструктором или прежним редактором. */
+type Kind = "events" | "constructor" | "classic";
+
+/** Всё, что нужно строке списка: вид турнира и то, что из него следует. */
+function describe(item: Tournament) {
+  const kind: Kind = (item.events ?? 0) > 0 ? "events" : item.scheme_id ? "constructor" : "classic";
+  const participants = kind === "events" ? item.entrants ?? 0 : item.participants ?? 0;
+  const finished =
+    Boolean(item.is_finished) ||
+    (kind === "events"
+      ? item.event_status === "finished"
+      : // У конструктора итоги — это записанные места: is_finished там не ставится.
+        kind === "constructor" && participants > 0 && (item.places ?? 0) >= participants);
   const scheme = schemeById(item.scheme_id ?? "");
-  if (scheme) return scheme.title;
-  return TOURNAMENT_FORMATS.find((format) => format.value === item.format)?.label ?? "Турнир";
+  return {
+    kind,
+    participants,
+    finished,
+    // Из строки открывается тот редактор, в котором турнир и ведётся.
+    href:
+      kind === "events"
+        ? `/admin/events/${encodeURIComponent(item.id)}`
+        : kind === "constructor"
+          ? `/admin/konstruktor?id=${encodeURIComponent(item.id)}`
+          : `/admin/tournaments/${item.id}`,
+    label:
+      kind === "events"
+        ? `Разряды: ${item.events ?? 0}`
+        : scheme
+          ? `${scheme.title} · конструктор`
+          : (TOURNAMENT_FORMATS.find((format) => format.value === item.format)?.label ?? "Турнир"),
+    status: finished
+      ? "Итоги подведены"
+      : kind === "events" && item.event_status === "running"
+        ? "Идёт"
+        : item.is_published
+          ? "Опубликован"
+          : "Черновик",
+  };
 }
 
-/** Турнир конструктора продолжается в конструкторе, прежний — в старом редакторе. */
-function editorHref(item: Tournament): string {
-  return item.scheme_id
-    ? `/admin/konstruktor?id=${encodeURIComponent(item.id)}`
-    : `/admin/tournaments/${item.id}`;
-}
+type Row = ReturnType<typeof describe>;
 
-function isFinished(item: Tournament): boolean {
-  if (item.is_finished) return true;
-  // У конструктора итоги — это записанные места: is_finished там не ставится.
-  const participants = item.participants ?? 0;
-  return Boolean(item.scheme_id) && participants > 0 && (item.places ?? 0) >= participants;
+function deleteText(item: Tournament, view: Row): string {
+  if (view.kind === "events") {
+    const revert = view.finished
+      ? " Рейтинги, начисленные за итоги, вернутся к значениям до турнира."
+      : "";
+    return `Турнир «${item.title}» будет удалён вместе с разрядами, составом, встречами и местами.${revert} Восстановить его не получится.`;
+  }
+  return `Турнир «${item.title}» будет удалён вместе с участниками, встречами и итоговыми местами, без возможности восстановления.`;
 }
 
 export default function TournamentsAdminPage() {
   const list = useAsync((signal) => api.admin.tournaments.list(signal), []);
   const items = list.data?.items ?? [];
-  const courses = items.filter((item) => item.scheme_id).length;
-  const [toDelete, setToDelete] = useState<Tournament | null>(null);
+  const [toDelete, setToDelete] = useState<{ item: Tournament; view: Row } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const confirmDelete = async () => {
     if (!toDelete) return;
     setBusy(true);
     try {
-      await api.admin.tournaments.remove(toDelete.id);
+      // Турнир с разрядами удаляется своим путём: он же возвращает рейтинги.
+      if (toDelete.view.kind === "events") await api.admin.events.removeTournament(toDelete.item.id);
+      else await api.admin.tournaments.remove(toDelete.item.id);
       toast.success("Турнир удалён");
       setToDelete(null);
       list.reload();
@@ -58,7 +91,7 @@ export default function TournamentsAdminPage() {
       <AdminPageHeader
         eyebrow="Соревнования"
         title="Турниры"
-        description="Один список для всех турниров школы: новые собираются в разделе «Собрать турнир», турниры прежнего формата открываются в старом редакторе, где подводятся итоги и пересчитывается рейтинг."
+        description="Один список всех турниров школы. Из строки открывается тот редактор, в котором турнир ведётся: разряды, конструктор или прежний редактор с подведением итогов и пересчётом рейтинга."
         actions={
           <Link to="/admin/events" className="btn btn-primary btn-sm">
             <Plus size={15} aria-hidden="true" /> Собрать турнир
@@ -106,19 +139,21 @@ export default function TournamentsAdminPage() {
               </thead>
               <tbody className="divide-y divide-navy-100">
                 {items.map((item) => {
-                  const finished = isFinished(item);
+                  const view = describe(item);
+                  // У турниров прежних редакторов сначала отменяют итоги,
+                  // удаление турнира с разрядами само возвращает рейтинги.
+                  const locked = view.finished && view.kind !== "events";
                   return (
                     <tr key={item.id} className="hover:bg-mist/50">
                       <td className="px-4 py-3">
                         <span className="block font-medium text-navy-900">{item.title}</span>
                         <span className="mt-0.5 flex items-center gap-1.5 text-xs text-graphite-500">
-                          {item.scheme_id && <GitBranch size={12} aria-hidden="true" />}
-                          {formatLabel(item)}
-                          {item.scheme_id ? " · конструктор" : ""}
+                          {view.kind === "events" && <Layers size={12} aria-hidden="true" />}
+                          {view.label}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-graphite-600">{formatDate(item.held_on)}</td>
-                      <td className="px-4 py-3 text-right text-graphite-600">{item.participants ?? 0}</td>
+                      <td className="px-4 py-3 text-right text-graphite-600">{view.participants}</td>
                       <td className="px-4 py-3 text-graphite-600">
                         {winnersLabel(item.winners, item.winner) ? (
                           <span className="inline-flex items-center gap-1.5 text-accent-700">
@@ -132,26 +167,26 @@ export default function TournamentsAdminPage() {
                         <span
                           className={cn(
                             "badge",
-                            finished
+                            view.finished
                               ? "border border-emerald-600/30 bg-emerald-50 text-emerald-800"
                               : "border border-graphite-300 bg-mist text-graphite-500",
                           )}
                         >
-                          {finished ? "Итоги подведены" : item.is_published ? "Опубликован" : "Черновик"}
+                          {view.status}
                         </span>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-2">
-                          <Link to={editorHref(item)} className="btn btn-outline btn-sm">
+                          <Link to={view.href} className="btn btn-outline btn-sm">
                             Открыть
                           </Link>
                           <button
                             type="button"
                             className="flex h-8 w-8 items-center justify-center text-graphite-500 hover:bg-accent-50 hover:text-accent-700 disabled:cursor-not-allowed disabled:text-graphite-300 disabled:hover:bg-transparent disabled:hover:text-graphite-300"
-                            onClick={() => setToDelete(item)}
-                            disabled={Boolean(item.is_finished)}
+                            onClick={() => setToDelete({ item, view })}
+                            disabled={locked}
                             aria-label={`Удалить турнир: ${item.title}`}
-                            title={item.is_finished ? "Сначала отмените итоги турнира" : "Удалить"}
+                            title={locked ? "Сначала отмените итоги турнира" : "Удалить"}
                           >
                             <Trash2 size={16} aria-hidden="true" />
                           </button>
@@ -168,9 +203,9 @@ export default function TournamentsAdminPage() {
 
       <p className="flex items-start gap-2 border-l-2 border-navy-300 bg-white px-4 py-3 text-xs leading-relaxed text-graphite-500">
         <CalendarDays size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-        Турнир виден на сайте после публикации — кнопка в открытом турнире. Турниры конструктора
-        ({courses}) считают итоговые места по этапам; турнир прежнего формата можно завести в старом
-        редакторе, если нужен пересчёт рейтинга.{" "}
+        Турнир виден на сайте после публикации — кнопка в открытом турнире. Турнир с разрядами считает
+        места по разрядам, конструктор — по этапам. Если нужен пересчёт рейтинга, турнир заводят в
+        прежнем редакторе:{" "}
         <Link to="/admin/tournaments/new" className="text-navy-800 underline decoration-navy-300 underline-offset-2 hover:text-accent-600">
           Турнир прежнего формата
         </Link>
@@ -179,7 +214,7 @@ export default function TournamentsAdminPage() {
       <ConfirmDialog
         open={Boolean(toDelete)}
         title="Удалить турнир?"
-        text={`Турнир «${toDelete?.title ?? ""}» будет удалён вместе с участниками, встречами и итоговыми местами, без возможности восстановления.`}
+        text={toDelete ? deleteText(toDelete.item, toDelete.view) : ""}
         busy={busy}
         onCancel={() => setToDelete(null)}
         onConfirm={confirmDelete}

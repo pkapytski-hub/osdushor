@@ -20,12 +20,12 @@ import LoginPage from "./LoginPage";
 import SetupPage from "./SetupPage";
 
 /**
- * Старый адрес конструктора. Без турнира ведёт в мастер разрядов, а с ?id=…
+ * Старый адрес конструктора. Без турнира ведёт в список турниров, а с ?id=…
  * открывает турнир прежнего конструктора: такие турниры остаются доступными.
  */
 function KonstruktorEntry() {
   const [params] = useSearchParams();
-  return params.get("id") ? <ConstructorPage /> : <Navigate to="/admin/events" replace />;
+  return params.get("id") ? <ConstructorPage /> : <Navigate to="/admin/tournaments" replace />;
 }
 
 const RESOURCE_ROUTES = [

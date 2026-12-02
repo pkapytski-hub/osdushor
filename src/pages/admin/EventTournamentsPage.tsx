@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Trash2, Trophy, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
-import { useAsync } from "@/hooks/useAsync";
-import { formatDate } from "@/lib/format";
-import { AdminCard, AdminPageHeader, ConfirmDialog } from "./admin-ui";
+import { AdminCard, AdminPageHeader } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
 import { cn } from "@/lib/utils";
-import type { EventTournamentSummary } from "@/lib/types";
 
 interface DraftEvent {
   title: string;
@@ -31,21 +28,10 @@ const EMPTY_EVENT: DraftEvent = {
   best_of: 5,
 };
 
-function statusLabel(item: EventTournamentSummary): string {
-  if (item.is_finished) return "Завершено";
-  if (item.played_count > 0) return "Идёт";
-  if (item.event_count > 0) return "Черновик";
-  return "Без разрядов";
-}
-
 export default function EventTournamentsPage() {
   const { user } = useAdmin();
   const canEdit = user.role !== "viewer";
-  const list = useAsync((signal) => api.admin.events.tournaments(signal), []);
-  const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [toDelete, setToDelete] = useState<EventTournamentSummary | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [form, setForm] = useState({
     title: "",
@@ -108,7 +94,7 @@ export default function EventTournamentsPage() {
       const id = String(result.item.tournament.id ?? "");
       toast.success("Соревнование создано");
       if (id) window.location.assign(`/admin/events/${id}`);
-      else list.reload();
+      else window.location.assign("/admin/tournaments");
     } catch (error) {
       if (error instanceof ApiError) {
         setErrors(error.fields);
@@ -121,38 +107,29 @@ export default function EventTournamentsPage() {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!toDelete) return;
-    setDeleting(true);
-    try {
-      await api.admin.events.removeTournament(toDelete.id);
-      toast.success("Турнир удалён");
-      setToDelete(null);
-      list.reload();
-    } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "Не удалось удалить турнир");
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <AdminPageHeader
         eyebrow="Соревнования"
         title="Собрать турнир"
-        description="Мастер заводит турнир и его разряды. Дальше — состав, жеребьёвка, группы, сетки, счёт и протокол. Турниры прежнего формата остались в разделе «Старые турниры»."
+        description="Мастер заводит турнир и его разряды. Дальше — состав, жеребьёвка, группы, сетки, счёт и протокол. Все турниры школы собраны в разделе «Турниры»."
         actions={
-          canEdit ? (
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating((value) => !value)}>
-              {creating ? <X size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
-              {creating ? "Закрыть" : "Создать соревнование"}
-            </button>
-          ) : null
+          <Link to="/admin/tournaments" className="btn btn-outline btn-sm">
+            К списку турниров
+          </Link>
         }
       />
 
-      {creating && canEdit && (
+      {!canEdit && (
+        <AdminCard>
+          <p className="text-sm leading-relaxed text-graphite-500">
+            У вас только просмотр: турниры заводит редактор. Список турниров — в разделе
+            «Турниры».
+          </p>
+        </AdminCard>
+      )}
+
+      {canEdit && (
         <AdminCard>
           <h2 className="text-lg normal-case tracking-normal">Новое соревнование</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -356,87 +333,6 @@ export default function EventTournamentsPage() {
         </AdminCard>
       )}
 
-      <AdminCard className="p-0">
-        {list.loading ? (
-          <p className="p-6 text-sm text-graphite-500">Загружаем…</p>
-        ) : list.error ? (
-          <p className="p-6 text-sm text-accent-700">{list.error}</p>
-        ) : (list.data?.items ?? []).length === 0 ? (
-          <div className="p-10 text-center">
-            <Trophy size={28} className="mx-auto text-graphite-300" aria-hidden="true" />
-            <p className="mt-3 text-sm text-graphite-500">Соревнований пока нет. Создайте первое.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="table-excel">
-              <thead>
-                <tr>
-                  <th>Соревнование</th>
-                  <th>Дата</th>
-                  <th className="text-right">Разряды</th>
-                  <th className="text-right">Участники</th>
-                  <th className="text-right">Встречи</th>
-                  <th>Статус</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {(list.data?.items ?? []).map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <Link to={`/admin/events/${item.id}`} className="font-medium text-navy-900 hover:text-accent-700">
-                        {item.title}
-                      </Link>
-                      {item.venue && <p className="text-xs text-graphite-500">{item.venue}</p>}
-                    </td>
-                    <td className="whitespace-nowrap">{formatDate(item.held_on)}</td>
-                    <td className="text-right">{item.event_count}</td>
-                    <td className="text-right">{item.entrant_count}</td>
-                    <td className="text-right">
-                      {item.played_count} / {item.match_count}
-                    </td>
-                    <td>
-                      <span className={cn("badge", item.is_published ? "badge-green" : "badge-muted")}>
-                        {item.is_published ? "На сайте" : "Черновик"}
-                      </span>
-                      <span className="ml-2 text-xs text-graphite-500">{statusLabel(item)}</span>
-                    </td>
-                    <td>
-                      <div className="flex justify-end gap-2">
-                        <Link to={`/admin/events/${item.id}`} className="btn btn-outline btn-sm">
-                          Открыть
-                        </Link>
-                        {canEdit && (
-                          <button
-                            type="button"
-                            className="flex h-8 w-8 items-center justify-center text-graphite-500 hover:bg-accent-50 hover:text-accent-700 disabled:cursor-not-allowed disabled:text-graphite-300 disabled:hover:bg-transparent disabled:hover:text-graphite-300"
-                            onClick={() => setToDelete(item)}
-                            aria-label={`Удалить турнир: ${item.title}`}
-                            title="Удалить"
-                          >
-                            <Trash2 size={16} aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </AdminCard>
-
-      <ConfirmDialog
-        open={Boolean(toDelete)}
-        title="Удалить турнир?"
-        text={`Турнир «${toDelete?.title ?? ""}» будет удалён вместе с разрядами, составом, встречами и местами.${
-          toDelete?.is_finished ? " Рейтинги, начисленные за итоги, вернутся к значениям до турнира." : ""
-        } Восстановить его не получится.`}
-        busy={deleting}
-        onCancel={() => setToDelete(null)}
-        onConfirm={confirmDelete}
-      />
     </div>
   );
 }

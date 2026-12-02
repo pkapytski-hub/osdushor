@@ -33,7 +33,6 @@ import type {
   Tournament,
   TournamentDetail,
   TournamentListResponse,
-  EventTournamentSummary,
   EventAdmin,
   EventEntrant,
   EventBoardStage,
@@ -366,8 +365,6 @@ export const api = {
       /** Настоящий список спортсменов школы для выбора участников. */
       athletes: (signal?: AbortSignal) =>
         get<{ items: ConstructorAthlete[] }>("/api/admin/constructor/athletes", signal),
-      list: (signal?: AbortSignal) =>
-        get<{ items: ConstructorTournament[] }>("/api/admin/constructor/tournaments", signal),
       create: (payload: {
         title: string;
         held_on: string;
@@ -462,8 +459,6 @@ export const api = {
         ),
     },
     events: {
-      tournaments: (signal?: AbortSignal) =>
-        get<{ items: EventTournamentSummary[] }>("/api/admin/events/tournaments", signal),
       tournament: (id: string, signal?: AbortSignal) =>
         get<{ item: { tournament: Record<string, unknown>; events: EventAdmin[] } }>(
           `/api/admin/events/tournaments/${encodeURIComponent(id)}`,

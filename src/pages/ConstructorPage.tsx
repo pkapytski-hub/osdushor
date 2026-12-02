@@ -23,12 +23,10 @@ import {
 import {
   api,
   ApiError,
-  type ConstructorAthlete,
   type ConstructorRating,
   type ConstructorRecord,
   type ConstructorRedraw,
   type ConstructorRedrawMatch,
-  type ConstructorTournament,
 } from "@/lib/api";
 import { CrossTable } from "@/components/CrossTable";
 import { formatDate, plural } from "@/lib/format";
@@ -42,7 +40,6 @@ import {
   hasGroupSize,
   SCHEMES,
   schemeById,
-  type SchemeId,
 } from "../../worker/lib/schemes";
 import {
   bracketRounds,
@@ -81,11 +78,9 @@ function messageOf(error: unknown): string {
 }
 
 export default function ConstructorPage() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const openId = params.get("id") ?? "";
 
-  const [athletes, setAthletes] = useState<ConstructorAthlete[]>([]);
-  const [list, setList] = useState<ConstructorTournament[]>([]);
   const [record, setRecord] = useState<ConstructorRecord | null>(null);
   // Разряды турнира, собранного в «Соревнованиях»: конструктор их только показывает.
   const [eventRows, setEventRows] = useState<EventAdmin[]>([]);
@@ -96,17 +91,6 @@ export default function ConstructorPage() {
   const [finalizing, setFinalizing] = useState(false);
   const [savingMatch, setSavingMatch] = useState("");
 
-  const [title, setTitle] = useState("Турнир школы");
-  const [heldOn, setHeldOn] = useState(today);
-  const [schemeId, setSchemeId] = useState<SchemeId>("groups_bracket");
-  const [groupSize, setGroupSize] = useState(6);
-  // Схема «Группы + финальные группы»: сколько выходит и сколько будет финалов.
-  const [advance, setAdvance] = useState(2);
-  const [finals, setFinals] = useState(2);
-  const [bestOf, setBestOf] = useState(5);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [query, setQuery] = useState("");
-  const [genderFilter, setGenderFilter] = useState<"all" | "m" | "f">("all");
 
   // Правка сведений идущего турнира и добавление спортсмена прямо в его составе.
   const [editing, setEditing] = useState(false);
@@ -125,38 +109,6 @@ export default function ConstructorPage() {
   const [savingParticipant, setSavingParticipant] = useState(false);
   // План пересборки от сервера: показывается до подтверждения добавления.
   const [redraw, setRedraw] = useState<ConstructorRedraw | null>(null);
-
-  async function reloadList() {
-    try {
-      const response = await api.admin.constructor.list();
-      setList(response.items);
-    } catch {
-      // Список — подсказка: ошибка загрузки не должна мешать работать с турниром.
-    }
-  }
-
-  useEffect(() => {
-    let alive = true;
-    api.admin.constructor
-      .athletes()
-      .then((response) => {
-        if (alive) setAthletes(response.items);
-      })
-      .catch((cause) => {
-        if (alive) setError(messageOf(cause));
-      });
-    api.admin.constructor
-      .list()
-      .then((response) => {
-        if (alive) setList(response.items);
-      })
-      .catch(() => {
-        /* список необязателен */
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   async function openTournament(id: string) {
     setLoading(true);
@@ -183,49 +135,6 @@ export default function ConstructorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId]);
 
-  const visibleAthletes = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return athletes.filter((athlete) => {
-      if (genderFilter !== "all" && (athlete.gender || "") !== genderFilter) return false;
-      if (!needle) return true;
-      return athlete.full_name.toLowerCase().includes(needle);
-    });
-  }, [athletes, query, genderFilter]);
-
-  function toggle(athleteId: string) {
-    setSelected((current) =>
-      current.includes(athleteId)
-        ? current.filter((id) => id !== athleteId)
-        : [...current, athleteId],
-    );
-  }
-
-  async function create() {
-    setBusy(true);
-    setError("");
-    try {
-      const response = await api.admin.constructor.create({
-        title: title.trim(),
-        held_on: heldOn,
-        scheme_id: schemeId,
-        group_size: groupSize,
-        advance,
-        finals,
-        best_of: bestOf,
-        athlete_ids: selected,
-      });
-      if (!response.item) throw new ApiError("Сервер не вернул турнир.", "empty_response");
-      setRecord(response.item);
-      setParams({ id: response.item.tournament.id });
-      toast.success("Турнир сохранён в базу");
-      void reloadList();
-    } catch (cause) {
-      setError(messageOf(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function publishTournament(published: boolean) {
     if (!record) return;
     setPublishing(true);
@@ -233,7 +142,6 @@ export default function ConstructorPage() {
       const response = await api.admin.constructor.publish(record.tournament.id, published);
       if (response.item) setRecord(response.item);
       toast.success(published ? "Турнир опубликован на сайте" : "Турнир снят с публикации");
-      void reloadList();
     } catch (cause) {
       toast.error(messageOf(cause));
     } finally {
@@ -253,7 +161,6 @@ export default function ConstructorPage() {
       const response = await api.admin.constructor.finalize(record.tournament.id);
       if (response.item) setRecord(response.item);
       toast.success("Итоги подведены, рейтинг пересчитан");
-      void reloadList();
     } catch (cause) {
       toast.error(messageOf(cause));
     } finally {
@@ -272,7 +179,6 @@ export default function ConstructorPage() {
       const response = await api.admin.constructor.reopen(record.tournament.id);
       if (response.item) setRecord(response.item);
       toast.success("Итоги отменены, рейтинги возвращены");
-      void reloadList();
     } catch (cause) {
       toast.error(messageOf(cause));
     } finally {
@@ -344,7 +250,6 @@ export default function ConstructorPage() {
       if (response.item) setRecord(response.item);
       setEditing(false);
       toast.success("Сведения турнира сохранены");
-      void reloadList();
     } catch (cause) {
       toast.error(messageOf(cause));
     } finally {
@@ -384,12 +289,6 @@ export default function ConstructorPage() {
       setAdding(false);
       setRedraw(null);
       toast.success("Спортсмен добавлен в турнир");
-      // Новый спортсмен появился в общем списке школы.
-      api.admin.constructor
-        .athletes()
-        .then((listResponse) => setAthletes(listResponse.items))
-        .catch(() => undefined);
-      void reloadList();
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === "redraw_required" && cause.details) {
         setRedraw(cause.details as ConstructorRedraw);
@@ -412,7 +311,6 @@ export default function ConstructorPage() {
         scoreB,
       );
       if (response.item) setRecord(response.item);
-      void reloadList();
     } catch (cause) {
       toast.error(messageOf(cause));
     } finally {
@@ -511,302 +409,6 @@ export default function ConstructorPage() {
         <p className="border-l-2 border-accent-600 bg-white px-4 py-3 text-sm text-accent-700" role="alert">
           {error}
         </p>
-      )}
-
-      {!openId && (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <AdminCard>
-            <h2 className="text-lg">Новый турнир</h2>
-            <p className="mt-1 text-sm leading-relaxed text-graphite-500">
-              Выберите схему и участников из списка спортсменов. Жеребьёвка и встречи сохранятся
-              в базу сразу — турнир не потеряется при перезагрузке.
-            </p>
-
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className={LABEL}>Название</span>
-                <input
-                  className={INPUT}
-                  value={title}
-                  maxLength={200}
-                  onChange={(event) => setTitle(event.target.value)}
-                  placeholder="Первенство школы"
-                />
-              </label>
-              <label className="block">
-                <span className={LABEL}>Дата</span>
-                <input
-                  className={INPUT}
-                  type="date"
-                  value={heldOn}
-                  onChange={(event) => setHeldOn(event.target.value)}
-                />
-              </label>
-            </div>
-
-            <p className={cn(LABEL, "mt-6")}>Схема проведения</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
-              {SCHEMES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSchemeId(item.id)}
-                  className={cn(
-                    "border p-3 text-left transition-colors",
-                    item.id === schemeId
-                      ? "border-navy-900 bg-navy-900 text-white"
-                      : "border-navy-100 bg-white hover:border-navy-300",
-                  )}
-                  aria-pressed={item.id === schemeId}
-                >
-                  <span
-                    className={cn(
-                      "text-[10px] uppercase tracking-[0.14em]",
-                      item.id === schemeId ? "text-accent-300" : "text-accent-600",
-                    )}
-                  >
-                    {item.flow}
-                  </span>
-                  <span className="mt-1 block font-display text-sm uppercase leading-tight">
-                    {item.title}
-                  </span>
-                  <span
-                    className={cn(
-                      "mt-1 block text-[12px] leading-snug",
-                      item.id === schemeId ? "text-navy-100" : "text-graphite-500",
-                    )}
-                  >
-                    {item.description}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <p className={LABEL}>Участники</p>
-                  <div className="flex gap-3 text-[11px] uppercase tracking-[0.1em]">
-                    <button
-                      type="button"
-                      className="text-graphite-500 hover:text-accent-600"
-                      onClick={() => setSelected(athletes.map((athlete) => athlete.id))}
-                    >
-                      Выбрать всех
-                    </button>
-                    <button
-                      type="button"
-                      className="text-graphite-500 hover:text-accent-600"
-                      onClick={() => setSelected([])}
-                    >
-                      Снять
-                    </button>
-                  </div>
-                </div>
-                <div className="mt-1 flex items-center gap-2 border border-navy-200 bg-white px-2">
-                  <Search size={14} className="shrink-0 text-graphite-400" aria-hidden="true" />
-                  <input
-                    className="h-9 w-full border-0 bg-transparent text-sm outline-none"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Поиск по фамилии"
-                    aria-label="Поиск спортсмена"
-                  />
-                </div>
-                <div className="mt-2 flex gap-2">
-                  {([
-                    ["all", "Все"],
-                    ["m", "Юноши"],
-                    ["f", "Девушки"],
-                  ] as const).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={cn("chip", genderFilter === value && "chip-active")}
-                      onClick={() => setGenderFilter(value)}
-                      aria-pressed={genderFilter === value}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-2 max-h-64 divide-y divide-navy-100 overflow-y-auto panel">
-                  {visibleAthletes.map((athlete) => (
-                    <label
-                      key={athlete.id}
-                      className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-mist"
-                    >
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 shrink-0"
-                        checked={selected.includes(athlete.id)}
-                        onChange={() => toggle(athlete.id)}
-                      />
-                      <span className="min-w-0 flex-1 truncate text-navy-900">{athlete.full_name}</span>
-                      {athlete.is_archived && (
-                        <span className="shrink-0 border border-graphite-300 px-1.5 py-0.5 text-[10px] uppercase tracking-[0.08em] text-graphite-500">
-                          архив
-                        </span>
-                      )}
-                      <span className="shrink-0 text-xs text-graphite-500">
-                        {Math.round(athlete.rating)}
-                      </span>
-                    </label>
-                  ))}
-                  {visibleAthletes.length === 0 && (
-                    <p className="px-3 py-4 text-sm text-graphite-500">
-                      {athletes.length === 0 ? "Список спортсменов пуст." : "Никого не найдено."}
-                    </p>
-                  )}
-                </div>
-                <p className="mt-2 text-xs text-graphite-500">
-                  Выбрано {selected.length} из {athletes.length}. Рейтинг показан справа.
-                </p>
-                {schemeById(schemeId)?.splitByGender && (
-                  <p className="mt-1 text-xs text-graphite-500">
-                    Для этой схемы нужно минимум по два юноши и две девушки — у каждого должен
-                    быть указан пол.
-                  </p>
-                )}
-              </div>
-
-              <div>
-                {hasGroupSize(schemeById(schemeId)) && (
-                  <div className="mb-5">
-                    <p className={LABEL}>Размер группы</p>
-                    <div className="mt-2 flex gap-2">
-                      {GROUP_SIZE_OPTIONS.map((value) => (
-                        <button
-                          key={value}
-                          type="button"
-                          className={cn("chip", value === groupSize && "chip-active")}
-                          onClick={() => {
-                            setGroupSize(value);
-                            setAdvance((current) => Math.min(current, value - 1));
-                          }}
-                          aria-pressed={value === groupSize}
-                        >
-                          {value} человек
-                        </button>
-                      ))}
-                    </div>
-                    <p className="mt-2 text-xs leading-relaxed text-graphite-500">
-                      Участники делятся подряд по рейтингу: первая группа — сильнейшие.
-                    </p>
-                  </div>
-                )}
-                {hasFinalGroups(schemeById(schemeId)) && (
-                  <div className="mb-5 space-y-4">
-                    <div>
-                      <p className={LABEL}>Выходит из группы</p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {Array.from({ length: Math.max(1, groupSize - 1) }, (_, index) => index + 1).map(
-                          (value) => (
-                            <button
-                              key={value}
-                              type="button"
-                              className={cn("chip", value === advance && "chip-active")}
-                              onClick={() => setAdvance(value)}
-                              aria-pressed={value === advance}
-                            >
-                              {value}
-                            </button>
-                          ),
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <p className={LABEL}>Финальных групп</p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {FINAL_GROUPS_OPTIONS.map((value) => (
-                          <button
-                            key={value}
-                            type="button"
-                            className={cn("chip", value === finals && "chip-active")}
-                            onClick={() => setFinals(value)}
-                            aria-pressed={value === finals}
-                          >
-                            {value}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <p className="text-xs leading-relaxed text-graphite-500">
-                      Первые места групп играют в финале А, вторые — в финале Б и так далее.
-                      Кто не вышел, получает место по таблице своей группы.
-                    </p>
-                  </div>
-                )}
-                <p className={LABEL}>Партии во встрече</p>
-                <div className="mt-2 flex gap-2">
-                  {BEST_OF.map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={cn("chip", value === bestOf && "chip-active")}
-                      onClick={() => setBestOf(value)}
-                    >
-                      до {value}
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-graphite-500">
-                  <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                  Счёт вводится по партиям: при встрече до {bestOf} партий победитель берёт{" "}
-                  {setsToWin(bestOf)}.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-navy-100 pt-4">
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => void create()}
-                disabled={busy || selected.length < 2 || title.trim().length < 2}
-              >
-                {busy ? (
-                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                ) : null}
-                Создать турнир и провести жеребьёвку
-              </button>
-              {selected.length < 2 && (
-                <span className="text-xs text-graphite-500">Нужны хотя бы два участника.</span>
-              )}
-            </div>
-          </AdminCard>
-
-          <AdminCard className="h-fit">
-            <h2 className="text-lg">Сохранённые турниры</h2>
-            {list.length === 0 ? (
-              <p className="mt-3 text-sm leading-relaxed text-graphite-500">
-                Пока пусто. Создайте турнир — он появится здесь и откроется после перезагрузки
-                страницы.
-              </p>
-            ) : (
-              <ul className="mt-3 divide-y divide-navy-100">
-                {list.map((item) => (
-                  <li key={item.id}>
-                    <Link
-                      to={`/admin/konstruktor?id=${encodeURIComponent(item.id)}`}
-                      className="-mx-2 block px-2 py-3 hover:bg-mist"
-                    >
-                      <span className="block font-medium text-navy-900">{item.title}</span>
-                      <span className="mt-0.5 block text-xs text-graphite-500">
-                        {formatDate(item.held_on)} ·{" "}
-                        {schemeById(item.scheme_id)?.short ?? item.scheme_id}
-                      </span>
-                      <span className="mt-1 block text-xs text-graphite-500">
-                        встреч {item.played} из {item.matches} · мест в базе {item.places} ·{" "}
-                        {item.is_published ? "на сайте" : "черновик"}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </AdminCard>
-        </div>
       )}
 
       {openId && loading && (
