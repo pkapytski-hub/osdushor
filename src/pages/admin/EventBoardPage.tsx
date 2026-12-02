@@ -1792,6 +1792,9 @@ export default function EventBoardPage() {
           {tab === "scheme" && <SchemeTab event={event} canEdit={canEdit} reload={reloadEvent} />}
           {tab === "results" && (
             <ResultsTab
+              // При смене разряда поля настроек берут значения заново: без key
+              // вкладка не пересоздаётся и хранит числа прошлого разряда.
+              key={eventId}
               tournamentId={id}
               events={events}
               canEdit={canEdit}
