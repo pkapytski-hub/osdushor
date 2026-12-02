@@ -8,13 +8,15 @@ export async function ensureSchema(env: Env): Promise<void> {
   if (!schemaPromise) {
     schemaPromise = (async () => {
       // D1 exec разбивает SQL по строкам, поэтому применяем statements через batch.
-      const sql = schemaSql.replace(/^\s*--.*$/gm, "").replace(/^\s*PRAGMA[^;]+;/gim, "");
-      const statements = sql
-        .split(";")
-        .map((part) => part.trim())
-        .filter(Boolean)
-        .map((statement) => env.DB.prepare(statement));
-      await env.DB.batch(statements);
+      const schemaStatements = () => {
+        const sql = schemaSql.replace(/^\s*--.*$/gm, "").replace(/^\s*PRAGMA[^;]+;/gim, "");
+        return sql
+          .split(";")
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .map((statement) => env.DB.prepare(statement));
+      };
+      await env.DB.batch(schemaStatements());
       // Колонка появилась позже самой таблицы: на уже развёрнутой базе
       // добавляем её отдельно, ошибку «duplicate column» просто пропускаем.
       try {
@@ -147,37 +149,36 @@ export async function ensureSchema(env: Env): Promise<void> {
       const historySql = await env.DB
         .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'rating_history'")
         .first<{ sql: string }>();
-      if (historySql?.sql && !historySql.sql.includes("ON DELETE SET NULL")) {
-        await env.DB.batch([
-          env.DB.prepare("DROP TABLE IF EXISTS _rating_history_next"),
-          env.DB.prepare(
-            `CREATE TABLE _rating_history_next (
-               id TEXT PRIMARY KEY,
-               athlete_id TEXT NOT NULL REFERENCES athletes(id) ON DELETE CASCADE,
-               tournament_id TEXT REFERENCES tournaments(id) ON DELETE SET NULL,
-               held_on TEXT NOT NULL,
-               rating_before REAL NOT NULL,
-               rating_after REAL NOT NULL,
-               delta REAL NOT NULL,
-               reason TEXT NOT NULL DEFAULT '',
-               created_at TEXT NOT NULL DEFAULT (datetime('now'))
-             )`,
-          ),
-          env.DB.prepare(
-            `INSERT INTO _rating_history_next
-               (id, athlete_id, tournament_id, held_on, rating_before, rating_after, delta, reason, created_at)
-             SELECT id, athlete_id, tournament_id, held_on, rating_before, rating_after, delta, reason, created_at
-               FROM rating_history`,
-          ),
-          env.DB.prepare("DROP TABLE rating_history"),
-          env.DB.prepare("ALTER TABLE _rating_history_next RENAME TO rating_history"),
-          env.DB.prepare(
-            "CREATE INDEX IF NOT EXISTS idx_rating_history_athlete ON rating_history(athlete_id, held_on DESC)",
-          ),
-          env.DB.prepare(
-            "CREATE INDEX IF NOT EXISTS idx_rating_history_tournament ON rating_history(tournament_id)",
-          ),
-        ]);
+      const historyDdl = historySql?.sql?.replace(/\s+/g, " ").toUpperCase() ?? "";
+      if (historyDdl && !historyDdl.includes("ON DELETE SET NULL")) {
+        // Старую таблицу переименовываем, а новую берём из schema.sql: так
+        // описание остаётся в одном месте. Индексы переименованной таблицы
+        // сохраняют имена и не дали бы создать новые, поэтому удаляем их —
+        // schema.sql создаст свои заново.
+        try {
+          await env.DB.batch([
+            env.DB.prepare("ALTER TABLE rating_history RENAME TO _rating_history_old"),
+            env.DB.prepare("DROP INDEX IF EXISTS idx_rating_history_athlete"),
+            env.DB.prepare("DROP INDEX IF EXISTS idx_rating_history_tournament"),
+            ...schemaStatements(),
+            env.DB.prepare(
+              `INSERT INTO rating_history
+                 (id, athlete_id, tournament_id, held_on, rating_before, rating_after, delta, reason, created_at)
+               SELECT id, athlete_id, tournament_id, held_on, rating_before, rating_after, delta, reason, created_at
+                 FROM _rating_history_old`,
+            ),
+            env.DB.prepare("DROP TABLE _rating_history_old"),
+          ]);
+        } catch (error) {
+          // Пересборка не должна ронять сайт: пишем в лог и пробуем вернуть
+          // прежнюю таблицу, если пачка успела дойти до переименования.
+          console.error("rating_history_rebuild_failed", error);
+          try {
+            await env.DB.prepare("ALTER TABLE _rating_history_old RENAME TO rating_history").run();
+          } catch {
+            /* старая таблица уже пересобрана или удалена */
+          }
+        }
       }
       // Ноль — нижняя граница рейтинга. Старые расчёты оставили минусы не
       // только в карточках, но и в истории и составах турниров: без этого
@@ -230,7 +231,8 @@ export async function ensureSchema(env: Env): Promise<void> {
       const tournamentsSql = await env.DB
         .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tournaments'")
         .first<{ sql: string }>();
-      if (tournamentsSql?.sql && !tournamentsSql.sql.includes("'olympic'")) {
+      const tournamentsDdl = tournamentsSql?.sql?.replace(/\s+/g, " ") ?? "";
+      if (tournamentsSql?.sql && !tournamentsDdl.includes("'olympic'")) {
         await env.DB.batch([
           env.DB.prepare("DROP TABLE IF EXISTS _backup_participants"),
           env.DB.prepare("DROP TABLE IF EXISTS _backup_matches"),
@@ -243,7 +245,7 @@ export async function ensureSchema(env: Env): Promise<void> {
           env.DB.prepare("DROP TABLE rating_history"),
           env.DB.prepare("DROP TABLE tournaments"),
         ]);
-        await env.DB.batch(statements);
+        await env.DB.batch(schemaStatements());
         await env.DB.batch([
           env.DB.prepare("INSERT INTO tournament_participants SELECT * FROM _backup_participants"),
           env.DB.prepare("INSERT INTO tournament_matches SELECT * FROM _backup_matches"),
