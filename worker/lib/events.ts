@@ -1206,6 +1206,16 @@ export function stageWaveNumbers(matches: WaveShape[]): Map<string, number> {
   return result;
 }
 
+/** Место, которое уже занято другим разрядом: стол и отрезок времени. */
+export interface ScheduleBusySlot {
+  /** Начало чужой встречи: ГГГГ-ММ-ДДTЧЧ:ММ. */
+  scheduled_at: string;
+  /** Сколько минут эта встреча держит стол. */
+  minutes: number;
+  /** Номер стола. */
+  table_no: number;
+}
+
 /** Настройки раскладки: день, окно времени, столы, встреча и отдых. */
 export interface ScheduleSettings {
   /** День турнира: ГГГГ-ММ-ДД. */
@@ -1220,6 +1230,8 @@ export interface ScheduleSettings {
   minutes: number;
   /** Отдых между волнами в минутах; 0 — волны вплотную. */
   restMinutes: number;
+  /** Столы, уже занятые другими разрядами: раскладка их обойдёт. */
+  busy?: ScheduleBusySlot[];
 }
 
 export interface SchedulePlacement {
@@ -1286,20 +1298,49 @@ export function planSchedule(matches: ScheduleMatchInput[], settings: ScheduleSe
   const minutes = Math.max(1, Math.round(settings.minutes));
   const rest = Math.max(0, Math.round(settings.restMinutes));
 
+  // Занятые места на этот же день: стол и отрезок времени.
+  const busy = new Map<number, Array<[number, number]>>();
+  for (const slot of settings.busy ?? []) {
+    const at = String(slot.scheduled_at ?? "");
+    if (!at.startsWith(settings.date)) continue;
+    const from = parseClock(at.slice(11, 16));
+    if (from == null) continue;
+    const length = Math.max(1, Math.round(slot.minutes || minutes));
+    const list = busy.get(slot.table_no) ?? [];
+    list.push([from, from + length]);
+    busy.set(slot.table_no, list);
+  }
+
   let ready = start;
   let closed = false;
+  let shifted = 0;
   for (const wave of [...waves.keys()].sort((left, right) => left - right)) {
     const list = waves.get(wave) ?? [];
     const length = Math.ceil(list.length / tables) * minutes;
-    if (closed || ready + length > end) {
+    // Если столы заняты другим разрядом, волна ждёт конца занятого отрезка:
+    // не сдвигается на всю встречу и не дальше, чем нужно.
+    let waveStart = ready;
+    while (waveStart + length <= end) {
+      let next = waveStart;
+      for (let index = 0; index < list.length; index += 1) {
+        const at = waveStart + Math.floor(index / tables) * minutes;
+        for (const [from, to] of busy.get((index % tables) + 1) ?? []) {
+          if (at < to && from < at + minutes) next = Math.max(next, to);
+        }
+      }
+      if (next === waveStart) break;
+      waveStart = next;
+    }
+    if (closed || waveStart + length > end) {
       closed = true;
       result.unscheduled.push(...list.map((match) => match.id));
       continue;
     }
+    if (waveStart !== ready) shifted += 1;
     list.forEach((match, index) => {
       result.placements.push({
         id: match.id,
-        scheduled_at: `${settings.date}T${formatClock(ready + Math.floor(index / tables) * minutes)}`,
+        scheduled_at: `${settings.date}T${formatClock(waveStart + Math.floor(index / tables) * minutes)}`,
         table_no: (index % tables) + 1,
       });
     });
@@ -1321,7 +1362,15 @@ export function planSchedule(matches: ScheduleMatchInput[], settings: ScheduleSe
       );
     }
 
-    ready += length + rest;
+    ready = waveStart + length + rest;
+  }
+
+  // Сдвиг виден в отчёте: иначе два разряда на одних столах выглядят
+  // как ошибка раскладки.
+  if (shifted > 0) {
+    result.warnings.push(
+      `Столы занимают другие разряды: ${shifted} ${shifted === 1 ? "волна сдвинута" : "волн сдвинуто"} позже.`,
+    );
   }
 
   return result;

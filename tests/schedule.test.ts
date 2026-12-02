@@ -276,3 +276,50 @@ test("на реальных планах у каждого спортсмена 
     }
   }
 });
+
+test("встречи не встают на столы, занятые другим разрядом", () => {
+  const first = toInputs(groupMatchPlan(field(4)), { event: "e1", stage: "s1", kind: "groups" });
+  const planA = planSchedule(first, { ...SETTINGS, tables: 2 });
+  assert.equal(planA.unscheduled.length, 0);
+  const busy = planA.placements.map((slot) => ({
+    scheduled_at: slot.scheduled_at,
+    minutes: SETTINGS.minutes,
+    table_no: slot.table_no,
+  }));
+
+  // Второй разряд в то же время на тех же столах, но с другими участниками.
+  const second = toInputs(groupMatchPlan(field(4)), { event: "e2", stage: "s2", kind: "groups" }).map(
+    (match) => ({ ...match, a: `x${match.a}`, b: `x${match.b}` }),
+  );
+  const planB = planSchedule(second, { ...SETTINGS, tables: 2, busy });
+
+  assert.equal(planB.unscheduled.length, 0, "после сдвига всё должно поместиться");
+  const taken = new Set(planA.placements.map((slot) => `${slot.scheduled_at}#${slot.table_no}`));
+  for (const slot of planB.placements) {
+    assert.equal(
+      taken.has(`${slot.scheduled_at}#${slot.table_no}`),
+      false,
+      `стол ${slot.table_no} в ${slot.scheduled_at} занят другим разрядом`,
+    );
+  }
+  const firstStart = planB.placements.find((slot) => slot.id === "s2-0")?.scheduled_at;
+  assert.notEqual(firstStart, "2026-05-16T10:00", "первая волна сдвинулась с занятого времени");
+  assert.ok(
+    planB.warnings.some((warning) => warning.includes("другие разряды")),
+    "в отчёте есть предупреждение про занятые столы",
+  );
+});
+
+test("сдвиг только до конца занятого отрезка", () => {
+  const inputs = toInputs(groupMatchPlan(field(4)), { event: "e1", stage: "s1", kind: "groups" });
+  // Чужой стол занят 10:00–10:35: волна ждёт его конца, а не сетки по 15 минут.
+  const plan = planSchedule(inputs, {
+    ...SETTINGS,
+    tables: 1,
+    busy: [{ scheduled_at: "2026-05-16T10:00", minutes: 35, table_no: 1 }],
+  });
+
+  assert.equal(plan.unscheduled.length, 0);
+  const first = plan.placements.find((slot) => slot.id === "s1-0");
+  assert.equal(first?.scheduled_at, "2026-05-16T10:35", "волна ждёт только занятое время");
+});
