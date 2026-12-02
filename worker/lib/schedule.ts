@@ -72,7 +72,7 @@ export function isLocalDateTime(value: string): boolean {
 }
 
 /** Минуты от полуночи → «10:30». */
-function formatClock(total: number): string {
+export function formatClock(total: number): string {
   const minutes = ((Math.round(total) % 1440) + 1440) % 1440;
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarClock, Check, Download, Plus, Trash2, Trophy, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { api, ApiError, type ConstructorAthlete } from "@/lib/api";
+import { api, ApiError, type ConstructorAthlete, type ScheduleRun } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
 import { cn, formatRating } from "@/lib/utils";
@@ -1356,22 +1356,30 @@ function ResultsTab({
   events,
   canEdit,
   onSaved,
+  settings,
+  report,
+  onReport,
 }: {
   tournamentId: string;
   events: EventAdmin[];
   canEdit: boolean;
   onSaved: () => void;
+  /** Сохранённые настройки турнира: панель показывает их, а не константы. */
+  settings: { start: string; tables: number; minutes: number; rest: number };
+  /** Итог последней раскладки; null — ещё не раскладывали. */
+  report: ScheduleRun | null;
+  onReport: (report: ScheduleRun) => void;
 }) {
-  const [start, setStart] = useState("10:00");
-  const [tables, setTables] = useState(8);
-  const [minutes, setMinutes] = useState(15);
+  const [start, setStart] = useState(settings.start);
+  const [tables, setTables] = useState(settings.tables);
+  const [minutes, setMinutes] = useState(settings.minutes);
+  const [rest, setRest] = useState(settings.rest);
   const [busy, setBusy] = useState(false);
 
   const schedule = async () => {
     setBusy(true);
     try {
-      const result = await api.admin.events.schedule(tournamentId, { start, tables, minutes });
-      toast.success(`Расставлено встреч: ${result.scheduled}`);
+      onReport(await api.admin.events.schedule(tournamentId, { start, tables, minutes, rest }));
       onSaved();
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Не удалось разложить расписание");
@@ -1411,10 +1419,34 @@ function ResultsTab({
                 onChange={(e) => setMinutes(Number(e.target.value) || 15)}
               />
             </label>
+            <label className="field">
+              <span className="field-label">Отдых, минут</span>
+              <input
+                type="number"
+                min={0}
+                max={120}
+                className="input w-28"
+                value={rest}
+                onChange={(e) => setRest(Number(e.target.value) || 0)}
+              />
+            </label>
             <button type="button" className="btn btn-outline btn-sm" onClick={schedule} disabled={busy}>
               <CalendarClock size={14} aria-hidden="true" /> Разложить расписание
             </button>
           </div>
+          {report && (
+            <div className="mt-3 space-y-1 text-sm leading-relaxed">
+              <p className="text-graphite-600">Расставлено встреч: {report.scheduled}.</p>
+              {report.unscheduled.length > 0 && (
+                <p className="text-accent-700">Не влезло в день: {report.unscheduled.length}.</p>
+              )}
+              {report.warnings.map((warning) => (
+                <p key={warning} className="text-accent-700">
+                  {warning}
+                </p>
+              ))}
+            </div>
+          )}
         </AdminCard>
       )}
       <p className="text-sm leading-relaxed text-graphite-600">
@@ -1564,10 +1596,16 @@ export default function EventBoardPage() {
   const [addingEvent, setAddingEvent] = useState(false);
   const [newEventTitle, setNewEventTitle] = useState("");
   const [publishing, setPublishing] = useState(false);
+  // Отчёт раскладки живёт здесь, а не во вкладке: вкладка размонтируется при
+  // переключении, а итог последнего запуска должен остаться на экране.
+  const [scheduleReport, setScheduleReport] = useState<ScheduleRun | null>(null);
 
   const tournament = detail.data?.item.tournament as Record<string, unknown> | undefined;
   const events = detail.data?.item.events ?? [];
   const eventId = activeEvent || events[0]?.id || "";
+
+  // Отчёт раскладки относится к одному разряду: при смене разряда он больше не нужен.
+  useEffect(() => setScheduleReport(null), [eventId]);
 
   const eventDetail = useAsync(
     (signal) => api.admin.events.event(eventId, signal),
@@ -1753,7 +1791,20 @@ export default function EventBoardPage() {
           )}
           {tab === "scheme" && <SchemeTab event={event} canEdit={canEdit} reload={reloadEvent} />}
           {tab === "results" && (
-            <ResultsTab tournamentId={id} events={events} canEdit={canEdit} onSaved={reloadEvent} />
+            <ResultsTab
+              tournamentId={id}
+              events={events}
+              canEdit={canEdit}
+              onSaved={reloadEvent}
+              report={scheduleReport}
+              onReport={setScheduleReport}
+              settings={{
+                start: String(tournament.time_start ?? "10:00"),
+                tables: Number(tournament.schedule_tables ?? 8),
+                minutes: Number(tournament.schedule_minutes ?? 15),
+                rest: Number(tournament.rest_minutes ?? 10),
+              }}
+            />
           )}
           {tab === "places" && (
             <PlacesTab event={event} entrants={entrants} places={places} canEdit={canEdit} reload={reloadEvent} />

@@ -5,6 +5,7 @@
 // жеребьёвки. Встречи считаются по выигранным партиям (sets_a / sets_b),
 // места — по правилам из worker/lib/tournament.ts.
 
+import { formatClock, parseClock } from "./schedule";
 import { finalGroupSizes } from "./stages";
 import {
   bracketOrder,
@@ -1070,22 +1071,7 @@ export function doubleEliminationPlan(
   }
 
   // Порядок игры: круг верхней, затем круги нижней, которые он открывает.
-  const order: Array<[DoubleSection, number]> = [];
-  for (let round = 1; round <= depth; round += 1) {
-    order.push(["upper", round]);
-    if (depth < 2) continue;
-    if (round === 1) order.push(["lower", 1]);
-    else if (round < depth) {
-      order.push(["lower", 2 * round - 2]);
-      order.push(["lower", 2 * round - 1]);
-    } else {
-      order.push(["lower", 2 * depth - 2]);
-    }
-  }
-  if (depth >= 2) {
-    order.push(["final", 1]);
-    order.push(["final", 2]);
-  }
+  const order = doubleWaveList(depth);
   const stageOf = new Map<string, number>();
   order.forEach(([section, round], index) => stageOf.set(`${section}:${round}`, index));
   matches.sort(
@@ -1116,4 +1102,227 @@ export function doubleEliminationPlan(
   });
 
   return plan;
+}
+
+// ---------------------------------------------------------------- расписание
+
+/**
+ * Волны двойной сетки в порядке игры: пары «часть сетки, круг».
+ *
+ * Это тот же список, из которого получается `rounds[].order` в плане. Он
+ * нужен там, где плана под рукой нет: в базе у встречи есть только часть
+ * сетки и номер круга, а номера у верхней и нижней повторяются.
+ */
+export function doubleWaveList(depth: number): Array<[DoubleSection, number]> {
+  const order: Array<[DoubleSection, number]> = [];
+  for (let round = 1; round <= depth; round += 1) {
+    order.push(["upper", round]);
+    if (depth < 2) continue;
+    if (round === 1) order.push(["lower", 1]);
+    else if (round < depth) {
+      order.push(["lower", 2 * round - 2]);
+      order.push(["lower", 2 * round - 1]);
+    } else {
+      order.push(["lower", 2 * depth - 2]);
+    }
+  }
+  if (depth >= 2) {
+    order.push(["final", 1]);
+    order.push(["final", 2]);
+  }
+  return order;
+}
+
+/** Встреча для раскладки: где она стоит в сетке и кто играет. */
+export interface ScheduleMatchInput {
+  id: string;
+  /** Разряд: волны разных разрядов идут параллельно. */
+  event: string;
+  /** Этап: внутри разряда этапы идут один за другим. */
+  stage: string;
+  kind: "groups" | "bracket";
+  /** Формат сетки: `double` — двойная система. */
+  format?: string | null;
+  /** Размер верхней сетки двойной системы. */
+  size?: number | null;
+  group_no: number | null;
+  round: number;
+  a: string;
+  b: string;
+}
+
+type WaveShape = Pick<ScheduleMatchInput, "id" | "kind" | "format" | "size" | "group_no" | "round">;
+
+/**
+ * Номера волн внутри одного этапа, с 1.
+ *
+ * Волна — все встречи одного круга одной части сетки, в круговой — одного
+ * круга одной группы. Двойную сетку считает `doubleWaveList`: номера кругов
+ * у верхней и нижней повторяются, и простая сортировка их путает.
+ */
+export function stageWaveNumbers(matches: WaveShape[]): Map<string, number> {
+  const result = new Map<string, number>();
+  const first = matches[0];
+  if (!first) return result;
+
+  if (first.format === "double") {
+    const upper = matches.filter((match) => (match.group_no ?? 1) === DOUBLE_SECTION_NO.upper);
+    const depth =
+      first.size && first.size >= 2
+        ? Math.round(Math.log2(first.size))
+        : Math.max(1, ...upper.map((match) => match.round));
+    const spot = new Map(
+      doubleWaveList(depth).map(([part, no], index) => [`${part}:${no}`, index + 1]),
+    );
+    for (const match of matches) {
+      const no = match.group_no ?? DOUBLE_SECTION_NO.upper;
+      const section: DoubleSection =
+        no === DOUBLE_SECTION_NO.lower ? "lower" : no === DOUBLE_SECTION_NO.final ? "final" : "upper";
+      // Незнакомый круг не теряем: ставим его после плана.
+      result.set(match.id, spot.get(`${section}:${match.round}`) ?? 1000 + no * 100 + match.round);
+    }
+    return result;
+  }
+
+  // Круговой этап сначала идёт группами, сетка — кругами: в сетке первые
+  // круги разных блоков мест играются вместе, в группах так нельзя.
+  const groups = first.kind === "groups";
+  const point = (match: WaveShape): [number, number] => {
+    const no = match.group_no ?? 1;
+    return groups ? [no, match.round] : [match.round, no];
+  };
+  const keys = new Map<string, [number, number]>();
+  for (const match of matches) {
+    const [a, b] = point(match);
+    keys.set(`${a}:${b}`, [a, b]);
+  }
+  const sorted = [...keys.entries()].sort(
+    (left, right) => left[1][0] - right[1][0] || left[1][1] - right[1][1],
+  );
+  const waveOf = new Map(sorted.map(([key], index) => [key, index + 1]));
+  for (const match of matches) {
+    result.set(match.id, waveOf.get(point(match).join(":")) ?? 1);
+  }
+  return result;
+}
+
+/** Настройки раскладки: день, окно времени, столы, встреча и отдых. */
+export interface ScheduleSettings {
+  /** День турнира: ГГГГ-ММ-ДД. */
+  date: string;
+  /** Начало первой волны: ЧЧ:ММ. */
+  start: string;
+  /** Конец дня: волна, которая не успевает до него, не ставится. */
+  timeEnd: string;
+  /** Сколько столов занято одновременно. */
+  tables: number;
+  /** Длительность встречи в минутах. */
+  minutes: number;
+  /** Отдых между волнами в минутах; 0 — волны вплотную. */
+  restMinutes: number;
+}
+
+export interface SchedulePlacement {
+  id: string;
+  scheduled_at: string;
+  table_no: number;
+}
+
+export interface ScheduleResult {
+  placements: SchedulePlacement[];
+  /** Встречи, которым не хватило дня. */
+  unscheduled: string[];
+  warnings: string[];
+}
+
+/**
+ * Раскладывает встречи по волнам и столам.
+ *
+ * Волна занимает `ceil(встреч / столов) · минуты`: встречи внутри идут рядами
+ * по столам. Между волнами — `restMinutes` отдыха. Волна, которая не успевает
+ * до конца дня, не ставится: её встречи попадают в `unscheduled`.
+ *
+ * Модуль чистый: ни базы, ни сети, поэтому раскладку можно проверить тестом.
+ */
+export function planSchedule(matches: ScheduleMatchInput[], settings: ScheduleSettings): ScheduleResult {
+  const result: ScheduleResult = { placements: [], unscheduled: [], warnings: [] };
+  if (matches.length === 0) return result;
+
+  // Этапы одного разряда идут по очереди, разные разряды — параллельно:
+  // номер волны считается от начала своего разряда.
+  const stagesByEvent = new Map<string, string[]>();
+  for (const match of matches) {
+    const stages = stagesByEvent.get(match.event) ?? [];
+    if (!stages.includes(match.stage)) stages.push(match.stage);
+    stagesByEvent.set(match.event, stages);
+  }
+  const waveOf = new Map<string, number>();
+  for (const [event, stages] of stagesByEvent) {
+    let offset = 0;
+    for (const stage of stages) {
+      const list = matches.filter((match) => match.event === event && match.stage === stage);
+      const local = stageWaveNumbers(list);
+      let last = 0;
+      for (const match of list) {
+        const wave = (local.get(match.id) ?? 1) + offset;
+        waveOf.set(match.id, wave);
+        if (wave > last) last = wave;
+      }
+      offset = last;
+    }
+  }
+
+  const waves = new Map<number, ScheduleMatchInput[]>();
+  for (const match of matches) {
+    const wave = waveOf.get(match.id) ?? 1;
+    const list = waves.get(wave) ?? [];
+    list.push(match);
+    waves.set(wave, list);
+  }
+
+  const start = parseClock(settings.start) ?? 600;
+  const end = parseClock(settings.timeEnd) ?? 1439;
+  const tables = Math.max(1, Math.floor(settings.tables));
+  const minutes = Math.max(1, Math.round(settings.minutes));
+  const rest = Math.max(0, Math.round(settings.restMinutes));
+
+  let ready = start;
+  let closed = false;
+  for (const wave of [...waves.keys()].sort((left, right) => left - right)) {
+    const list = waves.get(wave) ?? [];
+    const length = Math.ceil(list.length / tables) * minutes;
+    if (closed || ready + length > end) {
+      closed = true;
+      result.unscheduled.push(...list.map((match) => match.id));
+      continue;
+    }
+    list.forEach((match, index) => {
+      result.placements.push({
+        id: match.id,
+        scheduled_at: `${settings.date}T${formatClock(ready + Math.floor(index / tables) * minutes)}`,
+        table_no: (index % tables) + 1,
+      });
+    });
+
+    // Один спортсмен в двух разрядах может попасть в одну волну: считаем и
+    // предупреждаем. Чинить это раскладка не берётся.
+    const seen = new Set<string>();
+    const twice = new Set<string>();
+    for (const match of list) {
+      for (const who of [match.a, match.b]) {
+        if (!who) continue;
+        if (seen.has(who)) twice.add(who);
+        else seen.add(who);
+      }
+    }
+    if (twice.size > 0) {
+      result.warnings.push(
+        `Волна ${wave}: у ${twice.size} ${twice.size === 1 ? "участника" : "участников"} две встречи.`,
+      );
+    }
+
+    ready += length + rest;
+  }
+
+  return result;
 }

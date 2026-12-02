@@ -57,6 +57,7 @@ export default function EventTournamentsPage() {
     time_end: "18:00",
     tables: 8,
     minutes: 15,
+    rest_minutes: 10,
   });
   const [events, setEvents] = useState<DraftEvent[]>([{ ...EMPTY_EVENT, title: "Одиночный разряд" }]);
   const listRef = useRef<HTMLDivElement>(null);
@@ -211,6 +212,17 @@ export default function EventTournamentsPage() {
                 className={INPUT}
                 value={form.minutes}
                 onChange={(event) => setForm({ ...form, minutes: Number(event.target.value) || 15 })}
+              />
+            </label>
+            <label className="field min-w-0">
+              <span className="field-label">Отдых, минут</span>
+              <input
+                type="number"
+                min={0}
+                max={120}
+                className={INPUT}
+                value={form.rest_minutes}
+                onChange={(event) => setForm({ ...form, rest_minutes: Number(event.target.value) || 0 })}
               />
             </label>
             <label className="field min-w-0">

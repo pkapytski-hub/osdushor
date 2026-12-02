@@ -40,6 +40,13 @@ import type {
   EventPlaceRow,
 } from "./types";
 
+/** Итог раскладки: что встало, что не влезло в день и о чём предупредить. */
+export interface ScheduleRun {
+  scheduled: number;
+  unscheduled: string[];
+  warnings: string[];
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -472,6 +479,7 @@ export const api = {
         time_end: string;
         tables: number;
         minutes: number;
+        rest_minutes: number;
         events: Array<{
           title: string;
           discipline: string;
@@ -487,8 +495,12 @@ export const api = {
         mutate<{ deleted: boolean }>(`/api/admin/events/tournaments/${encodeURIComponent(id)}`, "DELETE"),
       addEvent: (id: string, payload: Record<string, unknown>) =>
         mutate<{ id: string }>(`/api/admin/events/tournaments/${encodeURIComponent(id)}/events`, "POST", payload),
-      schedule: (id: string, payload: { start: string; tables: number; minutes: number }) =>
-        mutate<{ scheduled: number }>(`/api/admin/events/tournaments/${encodeURIComponent(id)}/schedule`, "POST", payload),
+      schedule: (id: string, payload: { start: string; tables: number; minutes: number; rest: number }) =>
+        mutate<ScheduleRun>(
+          `/api/admin/events/tournaments/${encodeURIComponent(id)}/schedule`,
+          "POST",
+          payload,
+        ),
       event: (id: string, signal?: AbortSignal) =>
         get<{
           item: {

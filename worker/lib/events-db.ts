@@ -14,6 +14,7 @@ import {
   groupStandings,
   groupTitle,
   matchWinner,
+  planSchedule,
   previewGroups,
   scoreProblem,
   seedOrder,
@@ -25,6 +26,7 @@ import {
   type DrawEntrant,
   type DrawnEntrant,
   type ExistingBracketMatch,
+  type ScheduleMatchInput,
 } from "./events";
 import { roundLabel } from "./events";
 import { normalizePersonName } from "./names";
@@ -1659,40 +1661,80 @@ async function rebuildDoubleStage(env: Env, stageId: string): Promise<void> {
 export async function autoSchedule(
   env: Env,
   tournamentId: string,
-  options: { start: string; tables: number; minutes: number },
-): Promise<number> {
-  const rows = await env.DB.prepare(
-    `SELECT m.id, m.round, m.manual_schedule, e.best_of
+  options: { start: string; tables: number; minutes: number; restMinutes: number },
+): Promise<{ scheduled: number; unscheduled: string[]; warnings: string[] }> {
+  const { results } = await env.DB.prepare(
+    `SELECT m.id, m.group_no, m.round, m.entrant_a, m.entrant_b,
+            s.id AS stage_id, s.kind, s.params, e.id AS event_id,
+            t.held_on, t.time_end
        FROM event_stage_matches m
        JOIN event_stages s ON s.id = m.stage_id
        JOIN tournament_events e ON e.id = s.event_id
+       JOIN tournaments t ON t.id = e.tournament_id
       WHERE e.tournament_id = ? AND m.sets_a IS NULL AND m.manual_schedule = 0
         AND m.entrant_b IS NOT NULL
-      ORDER BY s.ordinal, m.group_no, m.round, m.slot`,
+      ORDER BY e.ordinal, s.ordinal, m.group_no, m.round, m.slot`,
   )
     .bind(tournamentId)
-    .all<{ id: string; round: number; best_of: number }>();
-  const [hour, minute] = options.start.split(":").map((value) => Number.parseInt(value, 10));
-  const start = (Number.isFinite(hour) ? hour : 10) * 60 + (Number.isFinite(minute) ? minute : 0);
-  const tables = Math.max(1, options.tables);
-  const minutes = Math.max(5, options.minutes);
-  const statements = (rows.results ?? []).map((row, index) => {
-    const slot = Math.floor(index / tables);
-    const table = (index % tables) + 1;
-    const at = new Date();
-    at.setHours(0, 0, 0, 0);
-    const total = start + slot * minutes;
-    const iso = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(
-      at.getDate(),
-    ).padStart(2, "0")}T${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(
-      total % 60,
-    ).padStart(2, "0")}:00`;
-    return env.DB.prepare(
-      "UPDATE event_stage_matches SET scheduled_at = ?, table_no = ? WHERE id = ?",
-    ).bind(iso, table, row.id);
+    .all<{
+      id: string;
+      group_no: number | null;
+      round: number;
+      entrant_a: string;
+      entrant_b: string;
+      stage_id: string;
+      kind: string;
+      params: string;
+      event_id: string;
+      held_on: string;
+      time_end: string;
+    }>();
+  const rows = results ?? [];
+  if (rows.length === 0) return { scheduled: 0, unscheduled: [], warnings: [] };
+
+  // День и конец дня берём из строки турнира, остальные настройки — из панели.
+  const matches: ScheduleMatchInput[] = rows.map((row) => {
+    const params = parseParams(row.params);
+    return {
+      id: row.id,
+      event: row.event_id,
+      stage: row.stage_id,
+      kind: row.kind === "bracket" ? "bracket" : "groups",
+      format: params.format ? String(params.format) : null,
+      size: params.size ? Number(params.size) : null,
+      group_no: row.group_no,
+      round: row.round,
+      a: row.entrant_a,
+      b: row.entrant_b,
+    };
   });
+  const plan = planSchedule(matches, {
+    date: String(rows[0].held_on ?? ""),
+    start: options.start,
+    timeEnd: String(rows[0].time_end ?? "18:00"),
+    tables: options.tables,
+    minutes: options.minutes,
+    restMinutes: options.restMinutes,
+  });
+
+  const statements = plan.placements.map((slot) =>
+    env.DB.prepare(
+      "UPDATE event_stage_matches SET scheduled_at = ?, table_no = ? WHERE id = ?",
+    ).bind(slot.scheduled_at, slot.table_no, slot.id),
+  );
+  for (const id of plan.unscheduled) {
+    statements.push(
+      env.DB.prepare(
+        "UPDATE event_stage_matches SET scheduled_at = NULL, table_no = NULL WHERE id = ?",
+      ).bind(id),
+    );
+  }
   await run(env, statements);
-  return statements.length;
+  return {
+    scheduled: plan.placements.length,
+    unscheduled: plan.unscheduled,
+    warnings: plan.warnings,
+  };
 }
 
 export async function patchMatch(

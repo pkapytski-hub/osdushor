@@ -408,15 +408,17 @@ async function scheduleRoute(
   const start = hours(body.start ?? row.time_start, "start", "10:00");
   const tables = Math.min(64, Math.max(1, int(body.tables ?? row.schedule_tables, 8)));
   const minutes = Math.min(120, Math.max(5, int(body.minutes ?? row.schedule_minutes, 15)));
-  const count = await autoSchedule(env, tournamentId, { start, tables, minutes });
+  const rest = Math.min(120, Math.max(0, int(body.rest ?? row.rest_minutes, 10)));
+  const plan = await autoSchedule(env, tournamentId, { start, tables, minutes, restMinutes: rest });
   await updateTournament(env, tournamentId, {
     time_start: start,
     schedule_tables: tables,
     schedule_minutes: minutes,
+    rest_minutes: rest,
     event_status: "running",
   });
-  await audit(env, user, "update", "event_schedule", tournamentId, `встреч: ${count}`);
-  return ok({ scheduled: count });
+  await audit(env, user, "update", "event_schedule", tournamentId, `встреч: ${plan.scheduled}`);
+  return ok(plan);
 }
 
 async function scoreRoute(
