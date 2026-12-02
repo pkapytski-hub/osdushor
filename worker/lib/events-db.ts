@@ -1861,10 +1861,20 @@ export async function finishEvent(
   // получает по формуле школы, проигравший теряет вдвое меньше.
   if (event.discipline === "singles") {
     // Коэффициент соревнования задаётся в его карточке, по умолчанию — 0,5.
-    const coefficientRow = await env.DB.prepare("SELECT coefficient FROM tournaments WHERE id = ?")
+    const coefficientRow = await env.DB.prepare("SELECT coefficient, held_on FROM tournaments WHERE id = ?")
       .bind(event.tournament_id)
-      .first<{ coefficient: number }>();
+      .first<{ coefficient: number; held_on: string }>();
     const coefficient = Number(coefficientRow?.coefficient ?? 0.5) || 0.5;
+    // Итог разряда по каждому участнику: карточка спортсмена показывает
+    // рейтинг после турнира из rating_history, поэтому туда пишем одну
+    // строку на человека, а не строку на встречу.
+    const totals = new Map<string, { athlete_id: string; before: number; delta: number }>();
+    const addTotal = (entrant: EntrantRow, delta: number): void => {
+      if (!entrant.athlete_id) return;
+      const current = totals.get(entrant.athlete_id);
+      if (current) current.delta += delta;
+      else totals.set(entrant.athlete_id, { athlete_id: entrant.athlete_id, before: entrant.rating_at_draw, delta });
+    };
     for (const stage of stages) {
       const matches = await loadMatches(env, stage.id);
       for (const match of matches) {
@@ -1876,6 +1886,9 @@ export async function finishEvent(
         if (!winner) continue;
         const loser = winner.id === a.id ? b : a;
         const delta = winnerDelta(winner.rating_at_draw, loser.rating_at_draw, coefficient);
+        const loss = loserDelta(winner.rating_at_draw, loser.rating_at_draw, coefficient);
+        addTotal(winner, delta);
+        addTotal(loser, loss);
         statements.push(
           env.DB.prepare(
             `UPDATE athletes SET rating = MAX(0, rating + ?), updated_at = datetime('now')
@@ -1884,7 +1897,7 @@ export async function finishEvent(
           env.DB.prepare(
             `UPDATE athletes SET rating = MAX(0, rating + ?), updated_at = datetime('now')
               WHERE id = ?`,
-          ).bind(loserDelta(winner.rating_at_draw, loser.rating_at_draw, coefficient), loser.athlete_id),
+          ).bind(loss, loser.athlete_id),
           env.DB.prepare(
             `INSERT INTO rating_changes (id, athlete_id, kind, before, after, delta, source, event_id, reason, actor_id, effective_on)
              VALUES (?, ?, 'club', ?, ?, ?, 'tournament', ?, ?, ?, date('now'))`,
@@ -1900,6 +1913,24 @@ export async function finishEvent(
           ),
         );
       }
+    }
+    // Рейтинг после разряда — для графика в карточке спортсмена. Строка
+    // появляется только у тех, кто провёл хотя бы одну встречу.
+    for (const total of totals.values()) {
+      statements.push(
+        env.DB.prepare(
+          `INSERT INTO rating_history (id, athlete_id, tournament_id, held_on, rating_before, rating_after, delta)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(
+          uuid(),
+          total.athlete_id,
+          event.tournament_id,
+          coefficientRow?.held_on ?? "",
+          total.before,
+          Math.max(0, total.before + total.delta),
+          total.delta,
+        ),
+      );
     }
   }
 
@@ -1964,6 +1995,9 @@ export async function revertEventRatings(env: Env, tournamentId: string): Promis
         WHERE source = 'tournament'
           AND event_id IN (SELECT id FROM tournament_events WHERE tournament_id = ?)`,
     ).bind(tournamentId),
+    // Строки истории рейтинга пишет только новый формат (finishEvent), у
+    // прежнего редактора своя таблица — поэтому удаление по турниру точное.
+    env.DB.prepare("DELETE FROM rating_history WHERE tournament_id = ?").bind(tournamentId),
   );
   await run(env, statements);
 }
