@@ -162,6 +162,38 @@ export async function getSessionUser(request: Request, env: Env): Promise<Sessio
   };
 }
 
+// Сессия скользящая: пока панелью пользуются, срок сдвигается ещё на 12 часов,
+// поэтому вход слетает только после 12 часов простоя. Срок двигаем, когда до
+// конца осталось меньше 11 часов: база и cookie обновляются не чаще раза в час.
+const RENEW_BEFORE_HOURS = SESSION_HOURS - 1;
+
+export async function renewSession(
+  request: Request,
+  env: Env,
+  response: Response,
+): Promise<Response> {
+  // Вход, выход, настройка и смена пароля ставят cookie сами — их ответ не трогаем.
+  if (response.headers.has("Set-Cookie")) return response;
+  const token = parseCookies(request)[SESSION_COOKIE];
+  if (!token) return response;
+  const now = Date.now();
+  const expires = new Date(now + SESSION_HOURS * 3_600_000);
+  const result = await env.DB.prepare(
+    "UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ? AND expires_at < ?",
+  )
+    .bind(
+      expires.toISOString(),
+      await sha256Hex(token),
+      nowIso(),
+      new Date(now + RENEW_BEFORE_HOURS * 3_600_000).toISOString(),
+    )
+    .run();
+  if (!result.meta.changes) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Set-Cookie", sessionCookie(token, expires, env));
+  return new Response(response.body, { status: response.status, headers });
+}
+
 export async function requireUser(request: Request, env: Env): Promise<SessionUser> {
   const user = await getSessionUser(request, env);
   if (!user) throw new ApiProblem(401, "login_required", "Требуется вход в панель управления.");

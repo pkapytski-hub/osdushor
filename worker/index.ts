@@ -25,6 +25,7 @@ import { handleAdmin } from "./api/admin";
 import { getTournament, listRating, listTournaments } from "./api/tournaments";
 import { serveFile } from "./api/files";
 import { serveSpa } from "./meta";
+import { renewSession } from "./lib/auth";
 import { syncFiles } from "./lib/backup";
 import { robots, sitemap } from "./sitemap";
 
@@ -158,7 +159,12 @@ export default {
     const requestId = crypto.randomUUID().slice(0, 8);
     try {
       await ensureSchema(env);
-      return await route(request, env);
+      const url = new URL(request.url);
+      const response = await route(request, env);
+      // Продлеваем вход только на страницах и в API: картинки и стили не должны
+      // писать в базу на каждую загрузку.
+      if (hasFileExtension(url.pathname)) return response;
+      return await renewSession(request, env, response);
     } catch (error) {
       if (isApiProblem(error)) {
         return fail(error.status, error.code, error.message, error.fields);
