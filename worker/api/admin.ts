@@ -986,6 +986,10 @@ async function handleRatings(
 ): Promise<Response> {
   const [id, action] = rest;
   const isRead = request.method === "GET" || request.method === "HEAD";
+  // Сверка истории с рейтингом: только чтение, ничего не меняет.
+  if (id === "check") {
+    return isRead ? ratingCheck(env) : fail(405, "method_not_allowed", "Метод не поддерживается.");
+  }
   if (!id) {
     if (!isRead) return fail(405, "method_not_allowed", "Метод не поддерживается.");
     return listAdminRatings(env, url);
@@ -993,6 +997,42 @@ async function handleRatings(
   if (isRead && (!action || action === "history")) return ratingHistory(env, id);
   if (action === "adjust" && request.method === "POST") return adjustRating(env, user, id, request);
   return fail(404, "not_found", "Действие не найдено.");
+}
+
+/**
+ * Сверка: у кого последняя запись истории не совпадает с текущим рейтингом.
+ * История берётся по опубликованным турнирам и в том же порядке, что у
+ * карточки на сайте, — сверяем ровно то, что видит посетитель. Спортсмены
+ * без истории в список не попадают: сравнивать не с чем.
+ */
+async function ratingCheck(env: Env): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `WITH last AS (
+       SELECT h.athlete_id, h.tournament_id, h.held_on, h.rating_after,
+              ROW_NUMBER() OVER (
+                PARTITION BY h.athlete_id
+                ORDER BY h.held_on DESC, t.created_at DESC
+              ) AS rn
+         FROM rating_history h
+         JOIN tournaments t ON t.id = h.tournament_id
+        WHERE t.is_published = 1
+     )
+     SELECT a.id, a.full_name, a.rating, l.rating_after AS history_rating,
+            l.held_on, t.title AS tournament_title
+       FROM last l
+       JOIN athletes a ON a.id = l.athlete_id
+       JOIN tournaments t ON t.id = l.tournament_id
+      WHERE l.rn = 1 AND ABS(a.rating - l.rating_after) > 0.001
+      ORDER BY ABS(a.rating - l.rating_after) DESC, a.full_name`,
+  ).all<{
+    id: string;
+    full_name: string;
+    rating: number;
+    history_rating: number;
+    held_on: string;
+    tournament_title: string;
+  }>();
+  return ok({ items: results ?? [] });
 }
 
 async function exportData(env: Env): Promise<Response> {

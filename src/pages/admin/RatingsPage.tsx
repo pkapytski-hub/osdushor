@@ -50,6 +50,8 @@ export default function RatingsPage() {
         description="Клубный рейтинг считается по встречам турниров, внешний — загружается из книги федерации. Место в общем списке и среди своего пола считается по клубному рейтингу. Ручная правка сохраняется в истории с причиной."
       />
 
+      <RatingCheckPanel />
+
       <AdminCard className="space-y-4">
         <div className="flex flex-wrap items-end gap-4">
           <Field label="Список" htmlFor="rating-gender">
@@ -187,6 +189,73 @@ export default function RatingsPage() {
 
       {historyFor && <RatingHistoryPanel row={historyFor} onClose={() => setHistoryFor(null)} />}
     </div>
+  );
+}
+
+/**
+ * Сверка истории с рейтингом: показывает тех, у кого последняя запись истории
+ * не совпадает с текущим рейтингом. Нужна, чтобы расхождения было видно без
+ * запросов к базе.
+ */
+function RatingCheckPanel() {
+  const check = useAsync((signal) => api.admin.ratings.check(signal), []);
+  const items = check.data?.items ?? [];
+
+  return (
+    <AdminCard className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg normal-case tracking-normal">Сверка с историей</h2>
+          <p className="mt-1 text-sm text-graphite-600">
+            Спортсмены, у которых последняя запись истории не совпадает с текущим рейтингом. Сверяются только опубликованные турниры — их и показывает карточка на сайте. Разница считается как «сейчас минус история».
+          </p>
+        </div>
+        <button type="button" className="btn btn-outline btn-sm" onClick={check.reload} disabled={check.loading}>
+          {check.loading ? "Проверяем…" : "Обновить"}
+        </button>
+      </div>
+
+      {check.error && <FormAlert>{check.error}</FormAlert>}
+
+      {!check.loading && !check.error && items.length === 0 && (
+        <p className="text-sm text-graphite-500">Расхождений нет: у всех, у кого есть история, она сходится с рейтингом.</p>
+      )}
+
+      {items.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="table-excel min-w-[680px] text-sm">
+            <thead>
+              <tr className="border-b border-navy-100 text-left text-xs uppercase tracking-[0.08em] text-graphite-500">
+                <th className="px-3 py-3">Спортсмен</th>
+                <th className="px-3 py-3 text-right">Сейчас</th>
+                <th className="px-3 py-3 text-right">В истории</th>
+                <th className="px-3 py-3 text-right">Разница</th>
+                <th className="px-3 py-3">Последняя запись</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-navy-100">
+              {items.map((row) => {
+                const diff = row.rating - row.history_rating;
+                return (
+                  <tr key={row.id} className="hover:bg-mist/40 text-graphite-800">
+                    <td className="px-3 py-2.5 font-medium text-navy-900">{row.full_name}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{ratingText(row.rating)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{ratingText(row.history_rating)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      {diff > 0 ? `+${ratingText(diff)}` : ratingText(diff)}
+                    </td>
+                    <td className="px-3 py-2.5 text-graphite-600">
+                      {formatDate(row.held_on)}
+                      <span className="ml-1 text-xs text-graphite-400">{row.tournament_title}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </AdminCard>
   );
 }
 

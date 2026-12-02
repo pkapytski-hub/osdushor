@@ -25,6 +25,7 @@ import type {
   NewsItem,
   PageSeo,
   RatingChangeRow,
+  RatingCheckRow,
   RatingResponse,
   ScheduleEntry,
   SiteSettings,
@@ -351,6 +352,8 @@ export const api = {
           "POST",
           payload,
         ),
+      /** Сверка: у кого последняя запись истории не совпадает с рейтингом. */
+      check: (signal?: AbortSignal) => get<{ items: RatingCheckRow[] }>("/api/admin/ratings/check", signal),
     },
     constructor: {
       /** Настоящий список спортсменов школы для выбора участников. */

@@ -311,6 +311,18 @@ export interface RatingChangeRow {
   created_at: string;
 }
 
+/** Строка сверки: последняя запись истории против текущего рейтинга. */
+export interface RatingCheckRow {
+  id: string;
+  full_name: string;
+  rating: number;
+  /** Значение из последней записи истории рейтинга. */
+  history_rating: number;
+  /** Дата турнира, к которому относится эта запись. */
+  held_on: string;
+  tournament_title: string;
+}
+
 export interface AthleteRating extends Athlete {
   /** Место в общем рейтинге; null — спортсмен в архиве и места не занимает. */
   place: number | null;
