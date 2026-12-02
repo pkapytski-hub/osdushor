@@ -109,6 +109,53 @@ export async function ensureSchema(env: Env): Promise<void> {
           /* колонка уже есть */
         }
       }
+      // Причина записи истории рейтинга: откат турнира дописывает обратную
+      // строку и не стирает прежние, поэтому у строки появилась пометка.
+      try {
+        await env.DB.prepare("ALTER TABLE rating_history ADD COLUMN reason TEXT NOT NULL DEFAULT ''").run();
+      } catch {
+        /* колонка уже есть */
+      }
+      // След отката не должен исчезать вместе с турниром: прежний внешний
+      // ключ удалял историю каскадом, и у спортсмена оставался рейтинг без
+      // записей. Теперь при удалении турнира ссылка обнуляется
+      // (ON DELETE SET NULL). SQLite не меняет правило внешнего ключа на
+      // месте, поэтому таблицу пересобираем один раз — по виду её схемы.
+      const historySql = await env.DB
+        .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'rating_history'")
+        .first<{ sql: string }>();
+      if (historySql?.sql && !historySql.sql.includes("ON DELETE SET NULL")) {
+        await env.DB.batch([
+          env.DB.prepare("DROP TABLE IF EXISTS _rating_history_next"),
+          env.DB.prepare(
+            `CREATE TABLE _rating_history_next (
+               id TEXT PRIMARY KEY,
+               athlete_id TEXT NOT NULL REFERENCES athletes(id) ON DELETE CASCADE,
+               tournament_id TEXT REFERENCES tournaments(id) ON DELETE SET NULL,
+               held_on TEXT NOT NULL,
+               rating_before REAL NOT NULL,
+               rating_after REAL NOT NULL,
+               delta REAL NOT NULL,
+               reason TEXT NOT NULL DEFAULT '',
+               created_at TEXT NOT NULL DEFAULT (datetime('now'))
+             )`,
+          ),
+          env.DB.prepare(
+            `INSERT INTO _rating_history_next
+               (id, athlete_id, tournament_id, held_on, rating_before, rating_after, delta, reason, created_at)
+             SELECT id, athlete_id, tournament_id, held_on, rating_before, rating_after, delta, reason, created_at
+               FROM rating_history`,
+          ),
+          env.DB.prepare("DROP TABLE rating_history"),
+          env.DB.prepare("ALTER TABLE _rating_history_next RENAME TO rating_history"),
+          env.DB.prepare(
+            "CREATE INDEX IF NOT EXISTS idx_rating_history_athlete ON rating_history(athlete_id, held_on DESC)",
+          ),
+          env.DB.prepare(
+            "CREATE INDEX IF NOT EXISTS idx_rating_history_tournament ON rating_history(tournament_id)",
+          ),
+        ]);
+      }
       // Ноль — нижняя граница рейтинга. Старые расчёты оставили минусы не
       // только в карточках, но и в истории и составах турниров: без этого
       // в прошедших турнирах «было / стало / + −» и график показывали минус.

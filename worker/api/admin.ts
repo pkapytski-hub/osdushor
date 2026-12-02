@@ -1009,19 +1009,20 @@ async function ratingCheck(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
     `WITH last AS (
        SELECT h.athlete_id, h.tournament_id, h.held_on, h.rating_after,
+              COALESCE(t.title, '') AS tournament_title,
               ROW_NUMBER() OVER (
                 PARTITION BY h.athlete_id
-                ORDER BY h.held_on DESC, t.created_at DESC
+                ORDER BY h.held_on DESC, COALESCE(t.created_at, h.created_at) DESC,
+                         h.created_at DESC, h.rowid DESC
               ) AS rn
          FROM rating_history h
-         JOIN tournaments t ON t.id = h.tournament_id
-        WHERE t.is_published = 1
+         LEFT JOIN tournaments t ON t.id = h.tournament_id
+        WHERE h.tournament_id IS NULL OR t.is_published = 1
      )
      SELECT a.id, a.full_name, a.rating, l.rating_after AS history_rating,
-            l.held_on, t.title AS tournament_title
+            l.held_on, l.tournament_title
        FROM last l
        JOIN athletes a ON a.id = l.athlete_id
-       JOIN tournaments t ON t.id = l.tournament_id
       WHERE l.rn = 1 AND ABS(a.rating - l.rating_after) > 0.001
       ORDER BY ABS(a.rating - l.rating_after) DESC, a.full_name`,
   ).all<{

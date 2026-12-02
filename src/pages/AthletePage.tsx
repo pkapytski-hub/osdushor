@@ -182,9 +182,11 @@ function RatingHistoryChart({ items }: { items: AthleteProfileRating[] }) {
               >
                 {point.item && (
                   <title>
-                    {`${formatDate(point.item.held_on)} · ${point.item.tournament_title}: ${ratingFormat.format(
+                    {`${formatDate(point.item.held_on)} · ${point.item.tournament_title || "Турнир удалён"}: ${ratingFormat.format(
                       point.item.rating_before,
-                    )} → ${ratingFormat.format(point.item.rating_after)} (${signedRating(point.item.delta)})`}
+                    )} → ${ratingFormat.format(point.item.rating_after)} (${signedRating(point.item.delta)})${
+                      point.item.reason ? ` · ${point.item.reason}` : ""
+                    }`}
                   </title>
                 )}
               </circle>

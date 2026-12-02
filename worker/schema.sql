@@ -615,11 +615,16 @@ CREATE TABLE IF NOT EXISTS backup_runs (
 CREATE TABLE IF NOT EXISTS rating_history (
   id TEXT PRIMARY KEY,
   athlete_id TEXT NOT NULL REFERENCES athletes(id) ON DELETE CASCADE,
-  tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+  -- Турнир может исчезнуть: в конструкторе откат итогов — это удаление
+  -- турнира. Ссылка тогда обнуляется, чтобы история рейтинга оставалась.
+  tournament_id TEXT REFERENCES tournaments(id) ON DELETE SET NULL,
   held_on TEXT NOT NULL,
   rating_before REAL NOT NULL,
   rating_after REAL NOT NULL,
   delta REAL NOT NULL,
+  -- Откат турнира не стирает прежние строки, а дописывает обратную: без
+  -- пометки в карточке не понять, почему рейтинг шагнул назад.
+  reason TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_rating_history_athlete ON rating_history(athlete_id, held_on DESC);

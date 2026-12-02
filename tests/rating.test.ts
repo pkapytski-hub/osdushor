@@ -11,7 +11,8 @@ import {
   type MatchInput,
   type ParticipantInput,
 } from "../worker/lib/tournament.ts";
-import { applyRatings } from "../worker/lib/rating.ts";
+import { applyRatings, revertRatings } from "../worker/lib/rating.ts";
+import { revertEventRatings } from "../worker/lib/events-db.ts";
 
 function participant(id: string, rating: number): ParticipantInput {
   return {
@@ -40,7 +41,7 @@ function match(id: string, a: string, b: string, scoreA: number, scoreB: number)
 }
 
 /** Подставной D1: запоминает SQL и значения, ничего не исполняет. */
-function fakeEnv(): { env: Env; statements: Array<{ sql: string; values: unknown[] }> } {
+function fakeEnv(rows: unknown[] = []): { env: Env; statements: Array<{ sql: string; values: unknown[] }> } {
   const statements: Array<{ sql: string; values: unknown[] }> = [];
   const make = (sql: string) => {
     const statement = {
@@ -51,7 +52,7 @@ function fakeEnv(): { env: Env; statements: Array<{ sql: string; values: unknown
         return statement;
       },
       first: async () => null,
-      all: async () => ({ results: [] }),
+      all: async () => ({ results: rows }),
       run: async () => ({ success: true }),
     };
     return statement;
@@ -164,4 +165,47 @@ test("новый спортсмен записывается в историю �
     assert.equal(before, 0);
     assert.ok((after as number) >= 0);
   }
+});
+
+test("откат турнира дописывает обратную запись в историю и не стирает прежние", async () => {
+  const { env, statements } = fakeEnv([
+    { athlete_id: "a", rating_before: 10, rating_after: 15, current_rating: 15, held_on: "2026-11-23" },
+  ]);
+
+  await revertRatings(env, "t1");
+
+  assert.ok(
+    !statements.some((statement) => statement.sql.includes("DELETE FROM rating_history")),
+    "прежние строки истории должны остаться",
+  );
+  const history = statements.filter((statement) => statement.sql.includes("INSERT INTO rating_history"));
+  assert.equal(history.length, 1);
+  const [, athleteId, tournamentId, heldOn, before, after, delta, reason] = history[0].values;
+  assert.equal(athleteId, "a");
+  assert.equal(tournamentId, "t1");
+  assert.equal(heldOn, "2026-11-23");
+  assert.equal(before, 15);
+  assert.equal(after, 10);
+  assert.equal(delta, -5);
+  assert.equal(reason, "откат турнира");
+});
+
+test("обратная запись при удалении турнира остаётся без ссылки на турнир", async () => {
+  const { env, statements } = fakeEnv([
+    { athlete_id: "a", delta: 5, current_rating: 15, held_on: "2026-11-23" },
+  ]);
+
+  await revertEventRatings(env, "t1");
+
+  const history = statements.filter((statement) => statement.sql.includes("INSERT INTO rating_history"));
+  assert.equal(history.length, 1);
+  const [, athleteId, tournamentId, heldOn, before, after, delta, reason] = history[0].values;
+  assert.equal(athleteId, "a");
+  // Турнир удаляют следом: ссылка на него обнулила бы запись каскадом.
+  assert.equal(tournamentId, null);
+  assert.equal(heldOn, "2026-11-23");
+  assert.equal(before, 15);
+  assert.equal(after, 10);
+  assert.equal(delta, -5);
+  assert.equal(reason, "откат турнира");
 });

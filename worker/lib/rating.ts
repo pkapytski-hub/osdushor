@@ -94,23 +94,54 @@ export async function applyRatings(env: Env, input: RatingFinalizeInput): Promis
 /**
  * Откат итогов: рейтинг возвращается к точному значению «до турнира» —
  * вычитать округлённую сумму из рейтинга нельзя, остался бы дробный хвост.
- * Записи истории турнира удаляются, места участников сбрасываются.
+ * Прежние строки истории не стираются: рядом встаёт обратная запись с причиной
+ * «откат турнира», иначе по карточке не понять, куда исчезли очки. Места
+ * участников сбрасываются, дельты встреч — тоже.
  */
 export async function revertRatings(env: Env, tournamentId: string): Promise<void> {
   const { results } = await env.DB.prepare(
-    `SELECT athlete_id, rating_before, rating_after FROM tournament_participants
-      WHERE tournament_id = ? AND rating_after IS NOT NULL`,
+    `SELECT p.athlete_id, p.rating_before, p.rating_after, a.rating AS current_rating, t.held_on
+       FROM tournament_participants p
+       JOIN athletes a ON a.id = p.athlete_id
+       JOIN tournaments t ON t.id = p.tournament_id
+      WHERE p.tournament_id = ? AND p.rating_after IS NOT NULL`,
   )
     .bind(tournamentId)
-    .all<{ athlete_id: string; rating_before: number; rating_after: number }>();
-  const statements = (results ?? []).map((row) =>
-    env.DB.prepare("UPDATE athletes SET rating = ROUND(rating - ?, 2), updated_at = datetime('now') WHERE id = ?").bind(
-      Number(row.rating_after) - Number(row.rating_before),
-      row.athlete_id,
-    ),
-  );
+    .all<{
+      athlete_id: string;
+      rating_before: number;
+      rating_after: number;
+      current_rating: number;
+      held_on: string;
+    }>();
+  const statements: D1PreparedStatement[] = [];
+  for (const row of results ?? []) {
+    // Сколько турнир добавил (или снял) — считаем по «было / стало» самого
+    // турнира, а не по сумме дельт встреч: дробный хвост так не копится.
+    const earned = Math.round((Number(row.rating_after) - Number(row.rating_before)) * 100) / 100;
+    const before = Math.round(Number(row.current_rating) * 100) / 100;
+    const after = Math.max(0, Math.round((before - earned) * 100) / 100);
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO rating_history (id, athlete_id, tournament_id, held_on, rating_before, rating_after, delta, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        uuid(),
+        row.athlete_id,
+        tournamentId,
+        row.held_on,
+        before,
+        after,
+        Math.round((after - before) * 100) / 100,
+        "откат турнира",
+      ),
+      env.DB.prepare("UPDATE athletes SET rating = ?, updated_at = datetime('now') WHERE id = ?").bind(
+        after,
+        row.athlete_id,
+      ),
+    );
+  }
   statements.push(
-    env.DB.prepare("DELETE FROM rating_history WHERE tournament_id = ?").bind(tournamentId),
     env.DB.prepare(
       "UPDATE tournament_participants SET rating_after = NULL, place = NULL, wins = 0, losses = 0 WHERE tournament_id = ?",
     ).bind(tournamentId),

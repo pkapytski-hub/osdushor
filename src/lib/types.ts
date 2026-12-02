@@ -596,6 +596,9 @@ export interface AthleteProfileRating {
   rating_before: number;
   rating_after: number;
   delta: number;
+  /** Пусто у итогов турнира, «откат турнира» у обратной записи. */
+  reason: string;
+  /** Пусто, если турнир удалён: история рейтинга остаётся без него. */
   tournament_title: string;
 }
 

@@ -411,14 +411,15 @@ export async function getAthlete(env: Env, id: string): Promise<Response> {
     .bind(id)
     .all<Record<string, unknown>>();
   // Рейтинг после каждого турнира школы, от старого к новому: по нему в
-  // карточке строится график. Неопубликованные турниры не показываем.
+  // карточке строится график. Неопубликованные турниры не показываем, а
+  // записи без турнира — след отката после удаления — показываем всегда.
   const { results: ratingHistory } = await env.DB.prepare(
-    `SELECT h.id, h.held_on, h.rating_before, h.rating_after, h.delta,
-            t.title AS tournament_title
+    `SELECT h.id, h.held_on, h.rating_before, h.rating_after, h.delta, h.reason,
+            COALESCE(t.title, '') AS tournament_title
      FROM rating_history h
-     JOIN tournaments t ON t.id = h.tournament_id
-     WHERE h.athlete_id = ? AND t.is_published = 1
-     ORDER BY h.held_on, t.created_at`,
+     LEFT JOIN tournaments t ON t.id = h.tournament_id
+     WHERE h.athlete_id = ? AND (h.tournament_id IS NULL OR t.is_published = 1)
+     ORDER BY h.held_on, COALESCE(t.created_at, h.created_at), h.created_at, h.rowid`,
   )
     .bind(id)
     .all<Record<string, unknown>>();
