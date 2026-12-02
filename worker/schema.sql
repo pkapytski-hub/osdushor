@@ -446,6 +446,11 @@ CREATE TABLE IF NOT EXISTS tournament_events (
   birth_year_to INTEGER,
   scheme_id TEXT,
   best_of INTEGER NOT NULL DEFAULT 5 CHECK (best_of IN (3,5,7)),
+  -- Свои параметры раскладки: разряды могут идти в разное время и на разных столах.
+  time_start TEXT NOT NULL DEFAULT '10:00',
+  schedule_tables INTEGER NOT NULL DEFAULT 8,
+  schedule_minutes INTEGER NOT NULL DEFAULT 15,
+  rest_minutes INTEGER NOT NULL DEFAULT 10,
   max_entries INTEGER,
   status TEXT NOT NULL DEFAULT 'draft'
     CHECK (status IN ('draft','entry','draw','running','finished','archived')),

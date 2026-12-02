@@ -26,6 +26,7 @@ import {
   type DrawEntrant,
   type DrawnEntrant,
   type ExistingBracketMatch,
+  type ScheduleBusySlot,
   type ScheduleMatchInput,
 } from "./events";
 import { roundLabel } from "./events";
@@ -64,6 +65,10 @@ export interface EventRow {
   birth_year_to: number | null;
   scheme_id: string | null;
   best_of: number;
+  time_start: string;
+  schedule_tables: number;
+  schedule_minutes: number;
+  rest_minutes: number;
   max_entries: number | null;
   status: string;
 }
@@ -229,7 +234,8 @@ export async function listEventTournaments(env: Env): Promise<EventTournamentRow
 export async function loadTournamentEvents(env: Env, tournamentId: string): Promise<EventRow[]> {
   const { results } = await env.DB.prepare(
     `SELECT id, tournament_id, ordinal, title, discipline, gender, birth_year_from,
-            birth_year_to, scheme_id, best_of, max_entries, status
+            birth_year_to, scheme_id, best_of, max_entries, status,
+            time_start, schedule_tables, schedule_minutes, rest_minutes
        FROM tournament_events WHERE tournament_id = ? ORDER BY ordinal`,
   )
     .bind(tournamentId)
@@ -245,6 +251,10 @@ export async function loadTournamentEvents(env: Env, tournamentId: string): Prom
     birth_year_to: numberOrNull(row.birth_year_to),
     scheme_id: row.scheme_id == null ? null : String(row.scheme_id),
     best_of: Number(row.best_of ?? 5),
+    time_start: String(row.time_start ?? "10:00"),
+    schedule_tables: Number(row.schedule_tables ?? 8),
+    schedule_minutes: Number(row.schedule_minutes ?? 15),
+    rest_minutes: Number(row.rest_minutes ?? 10),
     max_entries: numberOrNull(row.max_entries),
     status: String(row.status ?? "draft"),
   }));
@@ -253,7 +263,8 @@ export async function loadTournamentEvents(env: Env, tournamentId: string): Prom
 export async function loadEvent(env: Env, eventId: string): Promise<EventRow | null> {
   const row = await env.DB.prepare(
     `SELECT id, tournament_id, ordinal, title, discipline, gender, birth_year_from,
-            birth_year_to, scheme_id, best_of, max_entries, status
+            birth_year_to, scheme_id, best_of, max_entries, status,
+            time_start, schedule_tables, schedule_minutes, rest_minutes
        FROM tournament_events WHERE id = ?`,
   )
     .bind(eventId)
@@ -270,6 +281,10 @@ export async function loadEvent(env: Env, eventId: string): Promise<EventRow | n
     birth_year_to: numberOrNull(row.birth_year_to),
     scheme_id: row.scheme_id == null ? null : String(row.scheme_id),
     best_of: Number(row.best_of ?? 5),
+    time_start: String(row.time_start ?? "10:00"),
+    schedule_tables: Number(row.schedule_tables ?? 8),
+    schedule_minutes: Number(row.schedule_minutes ?? 15),
+    rest_minutes: Number(row.rest_minutes ?? 10),
     max_entries: numberOrNull(row.max_entries),
     status: String(row.status ?? "draft"),
   };
@@ -326,8 +341,9 @@ export async function createEventTournament(
   const statements = input.events.map((event, index) =>
     env.DB.prepare(
       `INSERT INTO tournament_events (id, tournament_id, ordinal, title, discipline, gender,
-         birth_year_from, birth_year_to, best_of, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'entry')`,
+         birth_year_from, birth_year_to, best_of, time_start, schedule_tables,
+         schedule_minutes, rest_minutes, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'entry')`,
     ).bind(
       uuid(),
       id,
@@ -338,6 +354,10 @@ export async function createEventTournament(
       event.birth_year_from,
       event.birth_year_to,
       event.best_of,
+      input.timeStart,
+      input.tables,
+      input.minutes,
+      input.restMinutes,
     ),
   );
   await run(env, statements);
@@ -354,6 +374,10 @@ export async function addEvent(
     birth_year_from: number | null;
     birth_year_to: number | null;
     best_of: number;
+    timeStart: string;
+    tables: number;
+    minutes: number;
+    restMinutes: number;
   },
 ): Promise<string> {
   const order = await env.DB.prepare(
@@ -364,8 +388,9 @@ export async function addEvent(
   const id = uuid();
   await env.DB.prepare(
     `INSERT INTO tournament_events (id, tournament_id, ordinal, title, discipline, gender,
-       birth_year_from, birth_year_to, best_of, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'entry')`,
+       birth_year_from, birth_year_to, best_of, time_start, schedule_tables,
+       schedule_minutes, rest_minutes, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'entry')`,
   )
     .bind(
       id,
@@ -377,6 +402,10 @@ export async function addEvent(
       input.birth_year_from,
       input.birth_year_to,
       input.best_of,
+      input.timeStart,
+      input.tables,
+      input.minutes,
+      input.restMinutes,
     )
     .run();
   return id;
@@ -396,6 +425,10 @@ export async function updateEvent(
     "best_of",
     "status",
     "max_entries",
+    "time_start",
+    "schedule_tables",
+    "schedule_minutes",
+    "rest_minutes",
   ];
   const sets: string[] = [];
   const values: unknown[] = [];
@@ -1660,7 +1693,7 @@ async function rebuildDoubleStage(env: Env, stageId: string): Promise<void> {
 
 export async function autoSchedule(
   env: Env,
-  tournamentId: string,
+  eventId: string,
   options: { start: string; tables: number; minutes: number; restMinutes: number },
 ): Promise<{ scheduled: number; unscheduled: string[]; warnings: string[] }> {
   const { results } = await env.DB.prepare(
@@ -1671,11 +1704,11 @@ export async function autoSchedule(
        JOIN event_stages s ON s.id = m.stage_id
        JOIN tournament_events e ON e.id = s.event_id
        JOIN tournaments t ON t.id = e.tournament_id
-      WHERE e.tournament_id = ? AND m.sets_a IS NULL AND m.manual_schedule = 0
+      WHERE e.id = ? AND m.sets_a IS NULL AND m.manual_schedule = 0
         AND m.entrant_b IS NOT NULL
       ORDER BY e.ordinal, s.ordinal, m.group_no, m.round, m.slot`,
   )
-    .bind(tournamentId)
+    .bind(eventId)
     .all<{
       id: string;
       group_no: number | null;
@@ -1692,7 +1725,26 @@ export async function autoSchedule(
   const rows = results ?? [];
   if (rows.length === 0) return { scheduled: 0, unscheduled: [], warnings: [] };
 
-  // День и конец дня берём из строки турнира, остальные настройки — из панели.
+  // Столы, занятые в этот день другими разрядами: раскладка их обойдёт.
+  // Свои встречи тоже считаем, если они уже стоят вручную или сыграны.
+  const { results: busyRows } = await env.DB.prepare(
+    `SELECT m.scheduled_at, m.table_no, e.schedule_minutes
+       FROM event_stage_matches m
+       JOIN event_stages s ON s.id = m.stage_id
+       JOIN tournament_events e ON e.id = s.event_id
+      WHERE e.tournament_id = (SELECT tournament_id FROM tournament_events WHERE id = ?)
+        AND m.scheduled_at IS NOT NULL AND m.table_no IS NOT NULL
+        AND (s.event_id <> ? OR m.sets_a IS NOT NULL OR m.manual_schedule = 1)`,
+  )
+    .bind(eventId, eventId)
+    .all<{ scheduled_at: string; table_no: number; schedule_minutes: number }>();
+  const busy: ScheduleBusySlot[] = (busyRows ?? []).map((row) => ({
+    scheduled_at: String(row.scheduled_at),
+    minutes: Number(row.schedule_minutes ?? 15),
+    table_no: Number(row.table_no),
+  }));
+
+  // День и конец дня берём из строки турнира, остальные настройки — у разряда.
   const matches: ScheduleMatchInput[] = rows.map((row) => {
     const params = parseParams(row.params);
     return {
@@ -1715,6 +1767,7 @@ export async function autoSchedule(
     tables: options.tables,
     minutes: options.minutes,
     restMinutes: options.restMinutes,
+    busy,
   });
 
   const statements = plan.placements.map((slot) =>

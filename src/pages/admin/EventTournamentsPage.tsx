@@ -245,6 +245,10 @@ export default function EventTournamentsPage() {
             </label>
           </div>
 
+          <p className="mt-3 text-xs text-graphite-500">
+            Начало, столы, длина встречи и отдых получат все разряды — у каждого их можно поменять отдельно.
+          </p>
+
           <div className="mt-6 flex items-center justify-between">
             <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">Разряды</h3>
             <button type="button" className="btn btn-outline btn-sm" onClick={addEvent}>

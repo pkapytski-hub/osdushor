@@ -100,6 +100,23 @@ export async function ensureSchema(env: Env): Promise<void> {
       } catch {
         /* колонка уже есть */
       }
+      // Настройки раскладки стали своими у каждого разряда. У старых разрядов
+      // значения переносим из соревнования, где они жили раньше.
+      for (const [name, type] of [
+        ["time_start", "TEXT NOT NULL DEFAULT '10:00'"],
+        ["schedule_tables", "INTEGER NOT NULL DEFAULT 8"],
+        ["schedule_minutes", "INTEGER NOT NULL DEFAULT 15"],
+        ["rest_minutes", "INTEGER NOT NULL DEFAULT 10"],
+      ]) {
+        try {
+          await env.DB.prepare(`ALTER TABLE tournament_events ADD COLUMN ${name} ${type}`).run();
+        } catch {
+          continue;
+        }
+        await env.DB.prepare(
+          `UPDATE tournament_events SET ${name} = (SELECT t.${name} FROM tournaments t WHERE t.id = tournament_id)`,
+        ).run();
+      }
       // Карточка спортсмена из «Книги учащихся»: полная дата рождения
       // (нужна для блока «Сегодня день рождения»), разряд, группа, тренер.
       for (const column of ["birth_date", "notion_id", "sport_rank", "group_name", "coach", "athlete_status"]) {

@@ -209,9 +209,15 @@ async function addEventRoute(
   tournamentId: string,
   request: Request,
 ): Promise<Response> {
-  await tournamentRow(env, tournamentId);
+  const tournament = await tournamentRow(env, tournamentId);
   const payload = eventPayload(await readJson(request));
-  const id = await addEvent(env, tournamentId, payload);
+  const id = await addEvent(env, tournamentId, {
+    ...payload,
+    timeStart: String(tournament.time_start ?? "10:00"),
+    tables: Number(tournament.schedule_tables ?? 8),
+    minutes: Number(tournament.schedule_minutes ?? 15),
+    restMinutes: Number(tournament.rest_minutes ?? 10),
+  });
   await audit(env, user, "create", "event", id, payload.title);
   return ok({ id });
 }
@@ -233,6 +239,10 @@ async function patchEventRoute(
   if ("birth_year_from" in body) fields.birth_year_from = body.birth_year_from == null || body.birth_year_from === "" ? null : int(body.birth_year_from);
   if ("birth_year_to" in body) fields.birth_year_to = body.birth_year_to == null || body.birth_year_to === "" ? null : int(body.birth_year_to);
   if ("max_entries" in body) fields.max_entries = body.max_entries == null || body.max_entries === "" ? null : Math.max(2, int(body.max_entries, 128));
+  if ("time_start" in body) fields.time_start = hours(body.time_start, "time_start", "10:00");
+  if ("schedule_tables" in body) fields.schedule_tables = Math.min(64, Math.max(1, int(body.schedule_tables, 8)));
+  if ("schedule_minutes" in body) fields.schedule_minutes = Math.min(120, Math.max(5, int(body.schedule_minutes, 15)));
+  if ("rest_minutes" in body) fields.rest_minutes = Math.min(120, Math.max(0, int(body.rest_minutes, 10)));
   if ("gender" in body) {
     const gender = str(body.gender, 10);
     if (!GENDERS.has(gender)) throw new ApiProblem(400, "validation_failed", "Неизвестный пол.");
@@ -388,10 +398,10 @@ async function optionsRoute(env: Env, eventId: string): Promise<Response> {
   const entrants = await listEntrants(env, eventId);
   const options = schemeOptions({
     entrants: Math.max(2, entrants.filter((entrant) => entrant.status !== "withdrawn").length),
-    tables: Number(tournament.schedule_tables ?? 8),
-    start: String(tournament.time_start ?? "10:00"),
+    tables: event.schedule_tables,
+    start: event.time_start,
     end: String(tournament.time_end ?? "18:00"),
-    minutes: Number(tournament.schedule_minutes ?? 15),
+    minutes: event.schedule_minutes,
     bestOf: event.best_of,
   });
   return ok({ items: options });
@@ -400,24 +410,26 @@ async function optionsRoute(env: Env, eventId: string): Promise<Response> {
 async function scheduleRoute(
   env: Env,
   user: SessionUser,
-  tournamentId: string,
+  eventId: string,
   request: Request,
 ): Promise<Response> {
-  const row = await tournamentRow(env, tournamentId);
+  const event = await eventOrThrow(env, eventId);
   const body = request.headers.get("content-length") === "0" ? {} : await readJson(request);
-  const start = hours(body.start ?? row.time_start, "start", "10:00");
-  const tables = Math.min(64, Math.max(1, int(body.tables ?? row.schedule_tables, 8)));
-  const minutes = Math.min(120, Math.max(5, int(body.minutes ?? row.schedule_minutes, 15)));
-  const rest = Math.min(120, Math.max(0, int(body.rest ?? row.rest_minutes, 10)));
-  const plan = await autoSchedule(env, tournamentId, { start, tables, minutes, restMinutes: rest });
-  await updateTournament(env, tournamentId, {
+  const start = hours(body.start ?? event.time_start, "start", "10:00");
+  const tables = Math.min(64, Math.max(1, int(body.tables ?? event.schedule_tables, 8)));
+  const minutes = Math.min(120, Math.max(5, int(body.minutes ?? event.schedule_minutes, 15)));
+  const rest = Math.min(120, Math.max(0, int(body.rest ?? event.rest_minutes, 10)));
+  // Раскладывается только этот разряд: у каждого свои начало, столы и отдых.
+  const plan = await autoSchedule(env, eventId, { start, tables, minutes, restMinutes: rest });
+  await updateEvent(env, eventId, {
     time_start: start,
     schedule_tables: tables,
     schedule_minutes: minutes,
     rest_minutes: rest,
-    event_status: "running",
+    status: "running",
   });
-  await audit(env, user, "update", "event_schedule", tournamentId, `встреч: ${plan.scheduled}`);
+  await updateTournament(env, event.tournament_id, { event_status: "running" });
+  await audit(env, user, "update", "event_schedule", eventId, `встреч: ${plan.scheduled}`);
   return ok(plan);
 }
 
@@ -565,7 +577,6 @@ export async function handleEventsAdmin(
       return fail(405, "method_not_allowed", "Метод не поддерживается.");
     }
     if (action === "events" && method === "POST") return addEventRoute(env, user, id, request);
-    if (action === "schedule" && method === "POST") return scheduleRoute(env, user, id, request);
     return fail(404, "not_found", "Действие соревнования не найдено.");
   }
 
@@ -583,6 +594,7 @@ export async function handleEventsAdmin(
     if (action === "bracket" && method === "POST") return bracketRoute(env, user, id, request);
     if (action === "double" && method === "POST") return doubleRoute(env, user, id);
     if (action === "options" && isRead) return optionsRoute(env, id);
+    if (action === "schedule" && method === "POST") return scheduleRoute(env, user, id, request);
     if (action === "finish" && method === "POST") return finishRoute(env, user, id);
     if (action === "protocol" && isRead) return protocolRoute(env, id);
     return fail(404, "not_found", "Действие разряда не найдено.");

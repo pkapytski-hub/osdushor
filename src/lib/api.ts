@@ -497,7 +497,7 @@ export const api = {
         mutate<{ id: string }>(`/api/admin/events/tournaments/${encodeURIComponent(id)}/events`, "POST", payload),
       schedule: (id: string, payload: { start: string; tables: number; minutes: number; rest: number }) =>
         mutate<ScheduleRun>(
-          `/api/admin/events/tournaments/${encodeURIComponent(id)}/schedule`,
+          `/api/admin/events/events/${encodeURIComponent(id)}/schedule`,
           "POST",
           payload,
         ),

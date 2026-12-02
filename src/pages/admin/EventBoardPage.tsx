@@ -1352,7 +1352,7 @@ function EventResults({
 }
 
 function ResultsTab({
-  tournamentId,
+  eventId,
   events,
   canEdit,
   onSaved,
@@ -1360,11 +1360,11 @@ function ResultsTab({
   report,
   onReport,
 }: {
-  tournamentId: string;
+  eventId: string;
   events: EventAdmin[];
   canEdit: boolean;
   onSaved: () => void;
-  /** Сохранённые настройки турнира: панель показывает их, а не константы. */
+  /** Сохранённые настройки разряда: панель показывает их, а не константы. */
   settings: { start: string; tables: number; minutes: number; rest: number };
   /** Итог последней раскладки; null — ещё не раскладывали. */
   report: ScheduleRun | null;
@@ -1379,7 +1379,7 @@ function ResultsTab({
   const schedule = async () => {
     setBusy(true);
     try {
-      onReport(await api.admin.events.schedule(tournamentId, { start, tables, minutes, rest }));
+      onReport(await api.admin.events.schedule(eventId, { start, tables, minutes, rest }));
       onSaved();
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Не удалось разложить расписание");
@@ -1795,17 +1795,17 @@ export default function EventBoardPage() {
               // При смене разряда поля настроек берут значения заново: без key
               // вкладка не пересоздаётся и хранит числа прошлого разряда.
               key={eventId}
-              tournamentId={id}
+              eventId={event.id}
               events={events}
               canEdit={canEdit}
               onSaved={reloadEvent}
               report={scheduleReport}
               onReport={setScheduleReport}
               settings={{
-                start: String(tournament.time_start ?? "10:00"),
-                tables: Number(tournament.schedule_tables ?? 8),
-                minutes: Number(tournament.schedule_minutes ?? 15),
-                rest: Number(tournament.rest_minutes ?? 10),
+                start: String(event.time_start ?? "10:00"),
+                tables: Number(event.schedule_tables ?? 8),
+                minutes: Number(event.schedule_minutes ?? 15),
+                rest: Number(event.rest_minutes ?? 10),
               }}
             />
           )}

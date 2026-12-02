@@ -670,6 +670,11 @@ export interface EventAdmin {
   scheme_id: string | null;
   best_of: number;
   max_entries: number | null;
+  /** Настройки раскладки этого разряда: у разных разрядов своё время и столы. */
+  time_start: string;
+  schedule_tables: number;
+  schedule_minutes: number;
+  rest_minutes: number;
   status: string;
   entrants?: number;
   matches?: number;
