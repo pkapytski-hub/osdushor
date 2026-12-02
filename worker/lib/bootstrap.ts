@@ -113,9 +113,15 @@ export async function ensureSchema(env: Env): Promise<void> {
         } catch {
           continue;
         }
-        await env.DB.prepare(
-          `UPDATE tournament_events SET ${name} = (SELECT t.${name} FROM tournaments t WHERE t.id = tournament_id)`,
-        ).run();
+        // Перенос не должен валить весь старт: если у старой базы нет колонки
+        // в соревновании, остаётся значение по умолчанию.
+        try {
+          await env.DB.prepare(
+            `UPDATE tournament_events SET ${name} = (SELECT t.${name} FROM tournaments t WHERE t.id = tournament_id)`,
+          ).run();
+        } catch {
+          /* перенести нечего */
+        }
       }
       // Карточка спортсмена из «Книги учащихся»: полная дата рождения
       // (нужна для блока «Сегодня день рождения»), разряд, группа, тренер.
