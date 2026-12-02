@@ -140,6 +140,12 @@ export default function TournamentsAdminPage() {
               <tbody className="divide-y divide-navy-100">
                 {items.map((item) => {
                   const view = describe(item);
+                  // У турнира с разрядами победителей столько, сколько разрядов.
+                  const podium = winnersLabel(
+                    item.winners,
+                    item.winner,
+                    view.kind === "events" ? "разрядов" : undefined,
+                  );
                   // У турниров прежних редакторов сначала отменяют итоги,
                   // удаление турнира с разрядами само возвращает рейтинги.
                   const locked = view.finished && view.kind !== "events";
@@ -155,9 +161,9 @@ export default function TournamentsAdminPage() {
                       <td className="px-4 py-3 text-graphite-600">{formatDate(item.held_on)}</td>
                       <td className="px-4 py-3 text-right text-graphite-600">{view.participants}</td>
                       <td className="px-4 py-3 text-graphite-600">
-                        {winnersLabel(item.winners, item.winner) ? (
+                        {podium ? (
                           <span className="inline-flex items-center gap-1.5 text-accent-700">
-                            <Trophy size={13} aria-hidden="true" /> {winnersLabel(item.winners, item.winner)}
+                            <Trophy size={13} aria-hidden="true" /> {podium}
                           </span>
                         ) : (
                           "—"

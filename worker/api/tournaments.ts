@@ -523,10 +523,45 @@ function placesByTournament(rows: PlaceRow[]): Map<string, PlaceRow[]> {
 }
 
 /**
- * Победитель один у сетки и круговой, а у схемы «Группы 5–6» — в каждой группе,
- * у сетки по полу — в каждой сетке (юноши и девушки).
+ * Победители разрядов: по одному на каждый разряд, где подведены итоги.
+ * Места разрядов лежат в event_places, а не в tournament_places, поэтому
+ * турниру с разрядами нужна отдельная выборка.
  */
-function winnerList(row: Record<string, unknown>, places: PlaceRow[]): string[] {
+async function loadEventWinners(
+  env: Env,
+  filter?: { where: string[]; params: unknown[] },
+): Promise<Map<string, string[]>> {
+  const where = filter && filter.where.length > 0 ? `AND ${filter.where.join(" AND ")}` : "";
+  const { results } = await env.DB.prepare(
+    `SELECT e.tournament_id, COALESCE(NULLIF(en.display_name, ''), a.full_name) AS full_name
+       FROM event_places p
+       JOIN tournament_events e ON e.id = p.event_id
+       JOIN event_entrants en ON en.id = p.entrant_id
+       LEFT JOIN athletes a ON a.id = en.athlete_id
+       JOIN tournaments t ON t.id = e.tournament_id
+      WHERE p.place = 1 ${where}
+      ORDER BY e.tournament_id, e.ordinal`,
+  )
+    .bind(...(filter?.params ?? []))
+    .all<{ tournament_id: string; full_name: string | null }>();
+  const map = new Map<string, string[]>();
+  for (const row of results ?? []) {
+    const name = String(row.full_name ?? "").trim();
+    if (!name) continue;
+    const list = map.get(row.tournament_id);
+    if (list) list.push(name);
+    else map.set(row.tournament_id, [name]);
+  }
+  return map;
+}
+
+/**
+ * Победитель один у сетки и круговой, а у схемы «Группы 5–6» — в каждой группе,
+ * у сетки по полу — в каждой сетке (юноши и девушки). У турнира с разрядами
+ * победитель — в каждом разряде, и эти имена приходят готовыми.
+ */
+function winnerList(row: Record<string, unknown>, places: PlaceRow[], eventWinners: string[] = []): string[] {
+  if (eventWinners.length > 0) return eventWinners;
   const scheme = String(row.scheme_id ?? "");
   if (scheme === "groups" || scheme === "bracket_split_gender") {
     const names =
@@ -588,11 +623,12 @@ async function listAdminTournaments(env: Env): Promise<Response> {
       ORDER BY p.tournament_id, p.place`,
   ).all<PlaceRow>();
   const tournamentPlaces = placesByTournament(places.results ?? []);
+  const eventWinners = await loadEventWinners(env);
   return ok({
     items: (results ?? []).map((row) => ({
       ...mapTournament(row),
       ...row,
-      winners: winnerList(row, tournamentPlaces.get(String(row.id)) ?? []),
+      winners: winnerList(row, tournamentPlaces.get(String(row.id)) ?? [], eventWinners.get(String(row.id)) ?? []),
       is_published: Boolean(row.is_published),
       is_finished: Boolean(row.is_finished),
     })),
@@ -1239,10 +1275,31 @@ export async function listTournaments(env: Env, url: URL): Promise<Response> {
     where.push("substr(t.held_on, 1, 4) = ?");
     params.push(year);
   }
-  const [tournaments, years, places] = await Promise.all([
+  const [tournaments, years, places, eventWinners] = await Promise.all([
     env.DB.prepare(
       `SELECT t.*,
        (SELECT COUNT(*) FROM tournament_participants p WHERE p.tournament_id = t.id) AS participants,
+       (SELECT COUNT(*) FROM tournament_events e WHERE e.tournament_id = t.id) AS events,
+       -- Разряд с итогами — тот, у которого записаны места.
+       (SELECT COUNT(DISTINCT e.id) FROM tournament_events e
+          JOIN event_places p ON p.event_id = e.id
+         WHERE e.tournament_id = t.id) AS events_done,
+       -- У турнира с разрядами участники лежат в заявках разрядов, а не в participants.
+       (SELECT COUNT(*) FROM (
+          SELECT en.athlete_id AS person
+            FROM event_entrants en JOIN tournament_events e ON e.id = en.event_id
+           WHERE e.tournament_id = t.id AND en.athlete_id IS NOT NULL
+          UNION
+          SELECT en.display_name
+            FROM event_entrants en JOIN tournament_events e ON e.id = en.event_id
+           WHERE e.tournament_id = t.id AND en.athlete_id IS NULL AND en.display_name <> ''
+          UNION
+          SELECT m.athlete_id
+            FROM entrant_members m
+            JOIN event_entrants en ON en.id = m.entrant_id
+            JOIN tournament_events e ON e.id = en.event_id
+           WHERE e.tournament_id = t.id
+        )) AS entrants,
        (SELECT COUNT(*) FROM tournament_matches m WHERE m.tournament_id = t.id)
          + (SELECT COUNT(*) FROM tournament_stage_matches m
               JOIN tournament_stages s ON s.id = m.stage_id
@@ -1272,26 +1329,35 @@ export async function listTournaments(env: Env, url: URL): Promise<Response> {
     )
       .bind(...params)
       .all<PlaceRow>(),
+    loadEventWinners(env, { where, params }),
   ]);
   const tournamentPlaces = placesByTournament(places.results ?? []);
   return ok({
     items: (tournaments.results ?? []).map((row) => {
       const schemeId = row.scheme_id == null ? "" : String(row.scheme_id);
       const participants = Number(row.participants ?? 0);
+      const events = Number(row.events ?? 0);
       // У турнира конструктора итог — записанные места: панель пишет их, когда
       // схема доиграна, и отдельного флага «завершён» там нет.
       const finishedByPlaces =
         schemeId !== "" && Number(row.stage_places ?? 0) > 0 && Number(row.stage_places ?? 0) === participants;
+      // У турнира с разрядами итоги подведены, когда места есть в каждом разряде.
+      const finishedByEvents = events > 0 && Number(row.events_done ?? 0) === events;
       return {
         ...mapTournament(row),
         scheme_id: schemeId || null,
         scheme_title: schemeId ? schemeById(schemeId)?.short ?? null : null,
-        participants,
+        participants: events > 0 ? Number(row.entrants ?? 0) : participants,
         matches: Number(row.matches ?? 0),
+        events,
         winner: row.winner ? String(row.winner) : null,
-        winners: winnerList(row, tournamentPlaces.get(String(row.id)) ?? []),
+        winners: winnerList(
+          row,
+          tournamentPlaces.get(String(row.id)) ?? [],
+          eventWinners.get(String(row.id)) ?? [],
+        ),
         is_published: true,
-        is_finished: Boolean(row.is_finished) || finishedByPlaces,
+        is_finished: Boolean(row.is_finished) || finishedByPlaces || finishedByEvents,
       };
     }),
     years: (years.results ?? []).map((row) => row.year),

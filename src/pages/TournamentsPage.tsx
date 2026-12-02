@@ -12,12 +12,13 @@ import { useState } from "react";
 /** Победителей групп бывает больше пяти — столбиком они не растягивают строку подписи. */
 function Winners({
   winners,
-  winner,
+  groupWord = "групп",
 }: {
+  /** Одиночный победитель тоже приходит списком: сервер всегда отдаёт winners. */
   winners?: string[] | null;
-  winner?: string | null;
+  groupWord?: string;
 }) {
-  const names = winnerNames(winners, winner);
+  const names = winnerNames(winners);
   if (names.length === 0) return null;
   if (names.length === 1) {
     return (
@@ -30,7 +31,7 @@ function Winners({
     <div className="mt-2 flex items-start gap-1.5 text-sm text-accent-700">
       <Trophy size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
       <div>
-        <p>Победители групп:</p>
+        <p>Победители {groupWord}:</p>
         <ul className="mt-1 space-y-0.5">
           {names.map((name) => (
             <li key={name}>{name}</li>
@@ -133,7 +134,10 @@ export default function TournamentsPage() {
                                   </span>
                                   {!item.is_finished && <span className="text-xs text-graphite-500">Итоги не подведены</span>}
                                 </div>
-                                <Winners winners={item.winners} winner={item.winner} />
+                                <Winners
+                                  winners={item.winners}
+                                  groupWord={item.events ? "разрядов" : "групп"}
+                                />
                               </div>
                               <div className="flex shrink-0 flex-wrap gap-2">
                                 <Link to={`/turniry/${item.id}`} className="btn btn-primary btn-sm">
