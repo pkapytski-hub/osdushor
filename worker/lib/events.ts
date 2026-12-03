@@ -157,6 +157,11 @@ export function groupTitle(no: number): string {
   return `Группа ${GROUP_LETTERS[no - 1] ?? no}`;
 }
 
+/** Подпись финальной группы: первое место первого этапа играет в финале А. */
+export function finalGroupTitle(no: number): string {
+  return `Финал ${GROUP_LETTERS[no - 1] ?? no}`;
+}
+
 export function previewGroups(
   entrants: DrawEntrant[],
   assignment: Map<string, number>,

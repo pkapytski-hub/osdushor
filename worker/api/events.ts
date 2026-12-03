@@ -11,6 +11,7 @@ import {
   createEventTournament,
   drawBracket,
   drawDouble,
+  drawFinalGroups,
   drawGroups,
   finishEvent,
   listEntrants,
@@ -392,6 +393,36 @@ async function doubleRoute(
   }
 }
 
+async function finalGroupsRoute(
+  env: Env,
+  user: SessionUser,
+  eventId: string,
+  request: Request,
+): Promise<Response> {
+  const body = await readJson(request);
+  const event = await eventOrThrow(env, eventId);
+  const advance = Math.min(8, Math.max(1, int(body.advance, 2)));
+  const finals = Math.min(8, Math.max(1, int(body.finals, 2)));
+  try {
+    const result = await drawFinalGroups(env, event, advance, finals);
+    await audit(
+      env,
+      user,
+      "update",
+      "event_final_groups",
+      eventId,
+      `вышли: ${result.qualifiers}`,
+    );
+    return ok({ ...result, item: await loadBoard(env, event) });
+  } catch (error) {
+    throw new ApiProblem(
+      400,
+      "final_groups_failed",
+      error instanceof Error ? error.message : "Не удалось построить финальные группы.",
+    );
+  }
+}
+
 async function optionsRoute(env: Env, eventId: string): Promise<Response> {
   const event = await eventOrThrow(env, eventId);
   const tournament = await tournamentRow(env, event.tournament_id);
@@ -592,6 +623,8 @@ export async function handleEventsAdmin(
     if (action === "draw" && extra === "preview" && method === "POST") return drawPreviewRoute(env, id, request);
     if (action === "draw" && extra === "apply" && method === "POST") return drawApplyRoute(env, user, id, request);
     if (action === "bracket" && method === "POST") return bracketRoute(env, user, id, request);
+    if (action === "final-groups" && method === "POST")
+      return finalGroupsRoute(env, user, id, request);
     if (action === "double" && method === "POST") return doubleRoute(env, user, id);
     if (action === "options" && isRead) return optionsRoute(env, id);
     if (action === "schedule" && method === "POST") return scheduleRoute(env, user, id, request);

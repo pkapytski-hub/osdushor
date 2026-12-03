@@ -11,6 +11,7 @@ import {
   doubleSectionTitle,
   gameSets,
   groupMatchPlan,
+  finalGroupTitle,
   groupStandings,
   groupTitle,
   matchWinner,
@@ -32,6 +33,7 @@ import {
 import { roundLabel } from "./events";
 import { normalizePersonName } from "./names";
 import { setsToWin, winnerDelta, loserDelta } from "./tournament";
+import { finalGroupSizes } from "./stages";
 
 export interface EventTournamentRow {
   id: string;
@@ -1189,6 +1191,95 @@ export async function drawBracket(
 }
 
 /**
+ * Финальные группы: сильнейшие из групп первого этапа делятся на финалы —
+ * первые места играют в финале А, вторые в финале Б и так далее. Размеры
+ * финалов даёт finalGroupSizes: та же функция считает карточку подбора, иначе
+ * та обещала бы одно, а получалось другое.
+ */
+export async function drawFinalGroups(
+  env: Env,
+  event: EventRow,
+  advance: number,
+  finals: number,
+): Promise<{ matches: number; qualifiers: number }> {
+  const entrants = (await listEntrants(env, event.id)).filter(
+    (entrant) => entrant.status !== "withdrawn",
+  );
+  const stages = await loadStages(env, event.id);
+  const groupStage = stages.find((stage) => stage.kind === "groups");
+  if (!groupStage) throw new Error("Сначала проведите жеребьёвку по группам.");
+  const entries = await loadStageEntries(env, groupStage.id, entrants);
+  const matches = await loadMatches(env, groupStage.id);
+  const numbers = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
+  const take = Math.max(1, advance);
+  // Место в группе первого этапа решает, в какой финал человек попадёт.
+  const qualified: DrawnEntrant[] = [];
+  for (let place = 0; place < take; place += 1) {
+    for (const no of numbers) {
+      const table = groupStandings(
+        entries,
+        matches.map((match) => ({
+          group_no: match.group_no,
+          a: match.entrant_a ?? "",
+          b: match.entrant_b ?? "",
+          sets_a: match.sets_a,
+          sets_b: match.sets_b,
+          walkover_side: match.walkover_side,
+        })),
+        no,
+      );
+      const row = table[place];
+      if (!row) continue;
+      const entry = entries.find((item) => item.id === row.athlete_id);
+      if (entry && !qualified.some((item) => item.id === entry.id)) qualified.push(entry);
+    }
+  }
+  if (qualified.length < 2) throw new Error("Из групп выходит меньше двух участников.");
+  const groupSizes = numbers.map(
+    (no) => entries.filter((entry) => (entry.group_no ?? 1) === no).length,
+  );
+  const sizes = finalGroupSizes(groupSizes, take, finals);
+  if (sizes.length === 0) throw new Error("Для финальных групп нужно хотя бы два участника.");
+
+  const finalEntries: DrawnEntrant[] = [];
+  let index = 0;
+  sizes.forEach((size, groupIndex) => {
+    const slice = qualified.slice(index, index + size);
+    index += size;
+    slice.forEach((entry, position) => {
+      finalEntries.push({ ...entry, group_no: groupIndex + 1, seed: position + 1 });
+    });
+  });
+
+  // Второй этап заменяется, групповой остаётся: по его таблицам считаются
+  // места всех, кто в финалы не вышел.
+  await env.DB.prepare("DELETE FROM event_stages WHERE event_id = ? AND ordinal > ?")
+    .bind(event.id, groupStage.ordinal)
+    .run();
+  const plan = groupMatchPlan(finalEntries);
+  await insertStage(
+    env,
+    event.id,
+    groupStage.ordinal + 1,
+    "groups",
+    "Финальные группы",
+    { advance: take, finals: sizes.length, final_groups: true },
+    finalEntries.map((entry) => ({ id: entry.id, group_no: entry.group_no, seed: entry.seed })),
+    plan,
+  );
+  await env.DB.prepare(
+    "INSERT INTO draw_revisions (id, event_id, action, after) VALUES (?, ?, 'confirm', ?)",
+  )
+    .bind(
+      uuid(),
+      event.id,
+      JSON.stringify({ advance: take, finals: sizes.length, qualifiers: finalEntries.length }),
+    )
+    .run();
+  return { matches: plan.length, qualifiers: finalEntries.length };
+}
+
+/**
  * Двойная олимпийская система: верхняя и нижняя сетки, гранд-финал.
  * Все участники сеются сразу, групповой этап не используется.
  */
@@ -1356,7 +1447,13 @@ export async function loadBoard(env: Env, event: EventRow): Promise<{ stages: Bo
           );
       groups.push({
         no,
-        title: double ? doubleSectionTitle(no) : stage.kind === "groups" ? groupTitle(no) : `Финал ${no}`,
+        title: double
+          ? doubleSectionTitle(no)
+          : stage.kind === "groups"
+            ? stage.params.final_groups
+              ? finalGroupTitle(no)
+              : groupTitle(no)
+            : `Финал ${no}`,
         standings: rows.map((row) => ({
           entrant_id: row.athlete_id,
           name: row.full_name,
@@ -1845,6 +1942,12 @@ export async function finishEvent(
   }
   const bracketStage = stages.find((stage) => stage.kind === "bracket");
   const doubleStage = bracketStage?.params.format === "double" ? bracketStage : null;
+  const lastStage = stages[stages.length - 1];
+  // «Группы + финальные группы»: сетки нет, этапов два, последний — группы.
+  const finalStage =
+    !bracketStage && stages.length > 1 && stages[0].kind === "groups" && lastStage.kind === "groups"
+      ? lastStage
+      : null;
   const places = new Map<string, number>();
   const notes = new Map<string, string>();
 
@@ -1893,6 +1996,73 @@ export async function finishEvent(
           next += 1;
         }
       }
+    }
+  } else if (finalStage) {
+    // Сначала места в финалах: финал А выше финала Б, внутри финала — по
+    // таблице. Кто в финалы не вышел, получает место по таблице своей группы
+    // первого этапа.
+    const finalEntries = await loadStageEntries(env, finalStage.id, entrants);
+    const finalMatches = await loadMatches(env, finalStage.id);
+    const finalNumbers = [...new Set(finalEntries.map((entry) => entry.group_no ?? 1))].sort(
+      (a, b) => a - b,
+    );
+    let next = 1;
+    for (const no of finalNumbers) {
+      const table = groupStandings(
+        finalEntries,
+        finalMatches.map((match) => ({
+          group_no: match.group_no,
+          a: match.entrant_a ?? "",
+          b: match.entrant_b ?? "",
+          sets_a: match.sets_a,
+          sets_b: match.sets_b,
+          walkover_side: match.walkover_side,
+        })),
+        no,
+      );
+      for (const row of table) {
+        places.set(row.athlete_id, next);
+        notes.set(row.athlete_id, `Финал ${String.fromCharCode(64 + no)}`);
+        next += 1;
+      }
+    }
+    // Места ниже финалов — по таблицам первого этапа: сначала все третьи
+    // места групп, за ними четвёртые и так далее.
+    const groupStage = stages[0];
+    const groupEntries = await loadStageEntries(env, groupStage.id, entrants);
+    const groupMatches = await loadMatches(env, groupStage.id);
+    const numbers = [...new Set(groupEntries.map((entry) => entry.group_no ?? 1))].sort(
+      (a, b) => a - b,
+    );
+    const rest: Array<{ no: number; row: ReturnType<typeof groupStandings>[number] }> = [];
+    for (const no of numbers) {
+      const table = groupStandings(
+        groupEntries,
+        groupMatches.map((match) => ({
+          group_no: match.group_no,
+          a: match.entrant_a ?? "",
+          b: match.entrant_b ?? "",
+          sets_a: match.sets_a,
+          sets_b: match.sets_b,
+          walkover_side: match.walkover_side,
+        })),
+        no,
+      );
+      for (const row of table) {
+        if (!places.has(row.athlete_id)) rest.push({ no, row });
+      }
+    }
+    rest.sort(
+      (a, b) =>
+        a.row.place - b.row.place ||
+        b.row.points - a.row.points ||
+        b.row.diff - a.row.diff ||
+        a.row.seed - b.row.seed,
+    );
+    for (const { no, row } of rest) {
+      places.set(row.athlete_id, next);
+      notes.set(row.athlete_id, `Группа ${String.fromCharCode(64 + no)}`);
+      next += 1;
     }
   } else {
     const stage = stages[0];

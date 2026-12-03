@@ -1097,8 +1097,16 @@ function SchemeTab({
 }) {
   const options = useAsync((signal) => api.admin.events.options(event.id, signal), [event.id]);
   const [busy, setBusy] = useState("");
+  // Выход из группы и число финалов: по умолчанию — как в карточке подбора,
+  // но судья может поменять под состав.
+  const [finalAdvance, setFinalAdvance] = useState<number | null>(null);
+  const [finalFinals, setFinalFinals] = useState<number | null>(null);
 
-  const apply = async (option: { id: string; title: string; group_count: number }) => {
+  const apply = async (
+    option: { id: string; title: string; group_count: number },
+    advance = 2,
+    finals = 2,
+  ) => {
     if (!window.confirm(`Применить вариант «${option.title}»? Текущие этапы и сыгранные встречи будут заменены.`)) return;
     setBusy(option.id);
     try {
@@ -1109,6 +1117,9 @@ function SchemeTab({
       } else if (option.id === "groups_bracket") {
         await api.admin.events.drawApply(event.id, { groups: Math.max(1, option.group_count), mode: "snake" });
         await api.admin.events.bracket(event.id, { advance: 2 });
+      } else if (option.id === "groups_final_groups") {
+        await api.admin.events.drawApply(event.id, { groups: Math.max(1, option.group_count), mode: "snake" });
+        await api.admin.events.finalGroups(event.id, { advance, finals });
       } else {
         await api.admin.events.drawApply(event.id, {
           groups: option.id === "round_robin" ? 1 : Math.max(1, option.group_count),
@@ -1196,14 +1207,56 @@ function SchemeTab({
               </div>
               {canEdit &&
                 (option.id === "groups_final_groups" ? (
-                  <p className="mt-4 border-l-2 border-navy-100 pl-3 text-xs leading-relaxed text-graphite-500">
-                    Эта схема собирается в{" "}
-                    <Link to="/admin/konstruktor" className="underline hover:text-accent-600">
-                      конструкторе турнира
-                    </Link>
-                    : там выбирают выход из группы и число финалов, а финальные группы строятся
-                    сами после группового этапа.
-                  </p>
+                  <div className="mt-4 space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                      <label className="field">
+                        <span className="field-label">Выход из группы</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={8}
+                          className="input w-20"
+                          value={finalAdvance ?? option.advance ?? 2}
+                          onChange={(e) =>
+                            setFinalAdvance(Math.min(8, Math.max(1, Number(e.target.value) || 1)))
+                          }
+                          disabled={Boolean(busy)}
+                        />
+                      </label>
+                      <label className="field">
+                        <span className="field-label">Финальных групп</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={4}
+                          className="input w-20"
+                          value={finalFinals ?? option.finals ?? 2}
+                          onChange={(e) =>
+                            setFinalFinals(Math.min(4, Math.max(1, Number(e.target.value) || 1)))
+                          }
+                          disabled={Boolean(busy)}
+                        />
+                      </label>
+                    </div>
+                    <p className="text-xs leading-relaxed text-graphite-500">
+                      Первые места групп играют в финале А, вторые — в финале Б. Остальные места — по
+                      таблицам групп.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() =>
+                        apply(
+                          option,
+                          finalAdvance ?? option.advance ?? 2,
+                          finalFinals ?? option.finals ?? 2,
+                        )
+                      }
+                      disabled={Boolean(busy)}
+                    >
+                      {busy === option.id ? "Применяем…" : "Применить и развести"}
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"

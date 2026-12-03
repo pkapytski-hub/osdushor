@@ -540,6 +540,13 @@ export const api = {
           "POST",
           payload,
         ),
+      /** Группы + финальные группы: второй этап тоже группами. */
+      finalGroups: (id: string, payload: { advance: number; finals: number }) =>
+        mutate<{ matches: number; qualifiers: number; item: { stages: EventBoardStage[] } }>(
+          `/api/admin/events/events/${encodeURIComponent(id)}/final-groups`,
+          "POST",
+          payload,
+        ),
       /** Двойная олимпийская: верхняя и нижняя сетки, гранд-финал. */
       double: (id: string) =>
         mutate<{ matches: number; qualifiers: number; item: { stages: EventBoardStage[] } }>(
