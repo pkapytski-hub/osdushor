@@ -1102,11 +1102,13 @@ function SchemeTab({
   const [finalAdvance, setFinalAdvance] = useState<number | null>(null);
   const [finalFinals, setFinalFinals] = useState<number | null>(null);
 
-  const apply = async (
-    option: { id: string; title: string; group_count: number },
-    advance = 2,
-    finals = 2,
-  ) => {
+  const apply = async (option: {
+    id: string;
+    title: string;
+    group_count: number;
+    advance?: number;
+    finals?: number;
+  }) => {
     if (!window.confirm(`Применить вариант «${option.title}»? Текущие этапы и сыгранные встречи будут заменены.`)) return;
     setBusy(option.id);
     try {
@@ -1119,7 +1121,10 @@ function SchemeTab({
         await api.admin.events.bracket(event.id, { advance: 2 });
       } else if (option.id === "groups_final_groups") {
         await api.admin.events.drawApply(event.id, { groups: Math.max(1, option.group_count), mode: "snake" });
-        await api.admin.events.finalGroups(event.id, { advance, finals });
+        await api.admin.events.finalGroups(event.id, {
+          advance: finalAdvance ?? option.advance ?? 2,
+          finals: finalFinals ?? option.finals ?? 2,
+        });
       } else {
         await api.admin.events.drawApply(event.id, {
           groups: option.id === "round_robin" ? 1 : Math.max(1, option.group_count),
@@ -1245,13 +1250,7 @@ function SchemeTab({
                     <button
                       type="button"
                       className="btn btn-outline btn-sm"
-                      onClick={() =>
-                        apply(
-                          option,
-                          finalAdvance ?? option.advance ?? 2,
-                          finalFinals ?? option.finals ?? 2,
-                        )
-                      }
+                      onClick={() => apply(option)}
                       disabled={Boolean(busy)}
                     >
                       {busy === option.id ? "Применяем…" : "Применить и развести"}

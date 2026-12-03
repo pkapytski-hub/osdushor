@@ -1119,6 +1119,11 @@ export async function drawBracket(
     (entrant) => entrant.status !== "withdrawn",
   );
   const stages = await loadStages(env, event.id);
+  // Места в «группах + финальных группах» считаются без сетки: третий этап
+  // сбил бы итоги, поэтому лучше отказать, чем молча испортить места.
+  if (stages.some((stage) => stage.params.final_groups === true)) {
+    throw new Error("В разряде уже есть финальные группы: сетку к ним не добавляют.");
+  }
   const groupStage = stages.find((stage) => stage.kind === "groups");
   let selected: DrawnEntrant[] = [];
   let title = "Сетка";
@@ -1190,6 +1195,18 @@ export async function drawBracket(
   return { matches: plan.length, qualifiers: selected.length };
 }
 
+/** Встречи этапа в виде, который понимает таблица групп. */
+function tableMatches(matches: MatchRow[]) {
+  return matches.map((match) => ({
+    group_no: match.group_no,
+    a: match.entrant_a ?? "",
+    b: match.entrant_b ?? "",
+    sets_a: match.sets_a,
+    sets_b: match.sets_b,
+    walkover_side: match.walkover_side,
+  }));
+}
+
 /**
  * Финальные группы: сильнейшие из групп первого этапа делятся на финалы —
  * первые места играют в финале А, вторые в финале Б и так далее. Размеры
@@ -1197,13 +1214,15 @@ export async function drawBracket(
  * та обещала бы одно, а получалось другое.
  *
  * Строится по текущим таблицам групп — его же зовёт пересборка после правки
- * счёта первого этапа.
+ * счёта первого этапа. Тогда же keepIfSame: если расклад не поменялся, второй
+ * этап не трогаем, и записанное расписание остаётся на месте.
  */
-async function buildFinalGroups(
+export async function drawFinalGroups(
   env: Env,
   event: EventRow,
   advance: number,
   finals: number,
+  keepIfSame = false,
 ): Promise<{ matches: number; qualifiers: number }> {
   const entrants = (await listEntrants(env, event.id)).filter(
     (entrant) => entrant.status !== "withdrawn",
@@ -1217,20 +1236,10 @@ async function buildFinalGroups(
   const take = Math.max(1, advance);
   // Место в группе первого этапа решает, в какой финал человек попадёт.
   const qualified: DrawnEntrant[] = [];
+  const tableInput = tableMatches(matches);
   for (let place = 0; place < take; place += 1) {
     for (const no of numbers) {
-      const table = groupStandings(
-        entries,
-        matches.map((match) => ({
-          group_no: match.group_no,
-          a: match.entrant_a ?? "",
-          b: match.entrant_b ?? "",
-          sets_a: match.sets_a,
-          sets_b: match.sets_b,
-          walkover_side: match.walkover_side,
-        })),
-        no,
-      );
+      const table = groupStandings(entries, tableInput, no);
       const row = table[place];
       if (!row) continue;
       const entry = entries.find((item) => item.id === row.athlete_id);
@@ -1253,6 +1262,16 @@ async function buildFinalGroups(
       finalEntries.push({ ...entry, group_no: groupIndex + 1, seed: position + 1 });
     });
   });
+
+  const current = stages.find((stage) => stage.params.final_groups === true);
+  if (current && keepIfSame) {
+    const currentEntries = await loadStageEntries(env, current.id, entrants);
+    const key = (entry: DrawnEntrant): string => `${entry.group_no ?? 1}:${entry.id}`;
+    const was = currentEntries.map(key).sort().join("|");
+    if (was === finalEntries.map(key).sort().join("|")) {
+      return { matches: (await loadMatches(env, current.id)).length, qualifiers: finalEntries.length };
+    }
+  }
 
   // Второй этап заменяется, групповой остаётся: по его таблицам считаются
   // места всех, кто в финалы не вышел.
@@ -1280,16 +1299,6 @@ async function buildFinalGroups(
     )
     .run();
   return { matches: plan.length, qualifiers: finalEntries.length };
-}
-
-/** Финальные группы из текущих таблиц первого этапа. */
-export async function drawFinalGroups(
-  env: Env,
-  event: EventRow,
-  advance: number,
-  finals: number,
-): Promise<{ matches: number; qualifiers: number }> {
-  return buildFinalGroups(env, event, advance, finals);
 }
 
 /**
@@ -1580,7 +1589,7 @@ async function syncFinalGroups(env: Env, stageId: string): Promise<void> {
   if (!context) return;
   const event = await loadEvent(env, context.eventId);
   if (!event) return;
-  await buildFinalGroups(env, event, context.advance, context.finals);
+  await drawFinalGroups(env, event, context.advance, context.finals, true);
   // Пересборка помечает разряд как «жеребьёвка»: если он уже шёл, возвращаем статус.
   if (event.status === "running" || event.status === "finished") {
     await env.DB.prepare("UPDATE tournament_events SET status = ? WHERE id = ?")
@@ -2089,20 +2098,10 @@ export async function finishEvent(
     const finalNumbers = [...new Set(finalEntries.map((entry) => entry.group_no ?? 1))].sort(
       (a, b) => a - b,
     );
+    const finalTableInput = tableMatches(finalMatches);
     let next = 1;
     for (const no of finalNumbers) {
-      const table = groupStandings(
-        finalEntries,
-        finalMatches.map((match) => ({
-          group_no: match.group_no,
-          a: match.entrant_a ?? "",
-          b: match.entrant_b ?? "",
-          sets_a: match.sets_a,
-          sets_b: match.sets_b,
-          walkover_side: match.walkover_side,
-        })),
-        no,
-      );
+      const table = groupStandings(finalEntries, finalTableInput, no);
       for (const row of table) {
         places.set(row.athlete_id, next);
         notes.set(row.athlete_id, `Финал ${String.fromCharCode(64 + no)}`);
@@ -2117,20 +2116,10 @@ export async function finishEvent(
     const numbers = [...new Set(groupEntries.map((entry) => entry.group_no ?? 1))].sort(
       (a, b) => a - b,
     );
+    const groupTableInput = tableMatches(groupMatches);
     const rest: Array<{ no: number; row: ReturnType<typeof groupStandings>[number] }> = [];
     for (const no of numbers) {
-      const table = groupStandings(
-        groupEntries,
-        groupMatches.map((match) => ({
-          group_no: match.group_no,
-          a: match.entrant_a ?? "",
-          b: match.entrant_b ?? "",
-          sets_a: match.sets_a,
-          sets_b: match.sets_b,
-          walkover_side: match.walkover_side,
-        })),
-        no,
-      );
+      const table = groupStandings(groupEntries, groupTableInput, no);
       for (const row of table) {
         if (!places.has(row.athlete_id)) rest.push({ no, row });
       }
