@@ -674,7 +674,7 @@ export default function ConstructorPage() {
                   )}
                   {hasFinalGroups(scheme) && (
                     <div>
-                      <span className={LABEL}>Выходит из группы</span>
+                      <span className={LABEL}>Выход из группы</span>
                       <div className="mt-2 flex flex-wrap gap-2">
                         {Array.from(
                           { length: Math.max(1, editGroupSize - 1) },

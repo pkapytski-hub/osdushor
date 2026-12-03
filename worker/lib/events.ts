@@ -774,7 +774,7 @@ export function schemeOptions(input: {
     make(
       "groups_final_groups",
       "Группы + финальные группы",
-      `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)}, из каждой выходят ${advance}; дальше ${groupsWord(finalGroupCount)} ${groupSizePhrase(finalSizeMin, finalSizeMax)}.`,
+      `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)}; дальше ${groupsWord(finalGroupCount)} ${groupSizePhrase(finalSizeMin, finalSizeMax)} — место в группе решает, в какой финал человек попадёт.`,
       groupsPlanMatches + finalMatches,
       [groupSizeMin - 1, groupSizeMax - 1 + Math.max(0, finalSizeMax - 1)],
       groupRounds + finalRounds,

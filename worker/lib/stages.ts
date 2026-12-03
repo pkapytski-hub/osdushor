@@ -603,51 +603,75 @@ function bracketEntry(item: Qualifier, index: number, bracketNo: number, stageNo
 }
 
 /**
- * Размеры финальных групп: место в предварительной группе решает, в какой
- * финал человек попадёт. Группа из одного человека не играется, поэтому таких
- * добавляем к последнему финалу — иначе второй этап завис бы без встреч.
- * Этой же функцией считает карточка подбора, чтобы числа не расходились.
+ * Кто играет в какой финальной группе. Финал А — занявшие места 1…`advance`
+ * в своих группах, финал Б — следующие `advance` мест и так далее. Так все
+ * места разыгрываются в финалах, как в бумажном протоколе.
+ * Группа из одного человека не играется, поэтому такого добавляем к
+ * последнему финалу — иначе этап завис бы без встреч.
+ */
+export function finalGroupTiers<T>(
+  tables: Array<{ groupNo: number; rows: T[] }>,
+  advance: number,
+  finals: number,
+): Array<Array<{ groupNo: number; row: T }>> {
+  const step = Math.max(1, Math.floor(advance));
+  const count = Math.max(1, Math.floor(finals));
+  const tiers = Array.from({ length: count }, (_, index) => {
+    const from = index * step + 1;
+    const to = from + step - 1;
+    const list: Array<{ groupNo: number; row: T }> = [];
+    for (let place = from; place <= to; place += 1) {
+      for (const table of tables) {
+        const row = table.rows[place - 1];
+        if (row !== undefined) list.push({ groupNo: table.groupNo, row });
+      }
+    }
+    return list;
+  });
+  const real = tiers.filter((tier) => tier.length >= 2);
+  const lonely = tiers.filter((tier) => tier.length < 2);
+  if (real.length === 0) {
+    const all = lonely.flat();
+    return all.length > 0 ? [all] : [];
+  }
+  for (const tier of lonely) real[real.length - 1].push(...tier);
+  return real;
+}
+
+/**
+ * Размеры финальных групп: сколько человек попадёт в каждый финал. Считает
+ * по тем же правилам, что и состав, — карточка подбора обещает ровно то, что
+ * получится после жеребьёвки.
  */
 export function finalGroupSizes(groupSizes: number[], advance: number, finals: number): number[] {
-  const count = Math.max(1, Math.floor(finals));
-  const sizes = Array.from({ length: count }, () => 0);
-  for (let place = 1; place <= Math.max(0, Math.floor(advance)); place += 1) {
-    const bucket = groupSizes.filter((size) => size >= place).length;
-    if (bucket === 0) continue;
-    sizes[Math.min(place, count) - 1] += bucket;
-  }
-  const real = sizes.filter((size) => size >= 2);
-  const lonely = sizes.filter((size) => size < 2).reduce((sum, size) => sum + size, 0);
-  if (real.length === 0) return lonely > 0 ? [lonely] : [];
-  if (lonely > 0) real[real.length - 1] += lonely;
-  return real;
+  const tables = groupSizes.map((size, index) => ({
+    groupNo: index + 1,
+    rows: Array.from({ length: size }, (_, place) => place + 1),
+  }));
+  return finalGroupTiers(tables, advance, finals).map((tier) => tier.length);
 }
 
 /**
  * Состав следующего этапа. Для «группы + сетка» в сетку идут первые
  * `advance` человек из каждой группы, остальные получают места по таблицам.
  * Для «группы + два финала» финал А — те же сильнейшие, финал Б — все остальные.
- * Для «группы + финальные группы» второй этап — тоже группы: место в таблице
- * решает, в какой финал человек попадёт (размеры даёт finalGroupSizes).
  */
 function advanceEntries(previous: Stage, next: SchemeStage): StageEntry[] {
-  const qualified = qualifiedRows(previous);
-  if (qualified.length < 2) return [];
-  // Финальные группы: первые места групп играют в финале А, вторые — в финале Б
-  // и так далее. Кто не прошёл, получает место по таблице своей группы.
+  // Финальные группы: место в таблице решает, в какой финал человек попадёт.
+  // В финале А — первые места групп, в финале Б — следующие и так далее.
   if (next.kind === "groups") {
-    const groupSizes = groupNumbers(previous.entries).map(
-      (groupNo) => previous.entries.filter((entry) => entry.group_no === groupNo).length,
-    );
-    let index = 0;
-    return finalGroupSizes(groupSizes, previous.recipe.advance, next.finals).flatMap(
-      (size, groupIndex) => {
-        const slice = qualified.slice(index, index + size);
-        index += size;
-        return slice.map((item, position) => bracketEntry(item, position, groupIndex + 1, previous.no));
-      },
+    const tables = groupNumbers(previous.entries).map((groupNo) => ({
+      groupNo,
+      rows: stageTable(previous, groupNo),
+    }));
+    const tiers = finalGroupTiers(tables, previous.recipe.advance, next.finals);
+    if (tiers.flat().length < 2) return [];
+    return tiers.flatMap((tier, groupIndex) =>
+      tier.map((item, position) => bracketEntry(item, position, groupIndex + 1, previous.no)),
     );
   }
+  const qualified = qualifiedRows(previous);
+  if (qualified.length < 2) return [];
   const taken = new Set(qualified.map((item) => item.row.athlete_id));
   if (next.finals > 1) {
     const rest = remainingRows(previous, taken);

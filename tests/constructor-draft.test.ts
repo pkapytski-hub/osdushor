@@ -2,9 +2,9 @@
 // этапов. syncDraft не должен на нём падать: раньше он читал предыдущий этап
 // у пустого массива и ронял запрос конструктора с ошибкой 500.
 //
-// Дальше — крайний случай «Группы + финальные группы» с выходом один человек:
-// группа одна (турнир всё равно должен дойти до итогов) и группа делится на две
-// (победители играют финальную группу из двух).
+// Дальше — «Группы + финальные группы»: место в группе решает, в какой финал
+// человек попадёт. Первые места групп играют в финале А, следующие — в финале Б,
+// так что все места разыгрываются в финальных группах.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -32,18 +32,19 @@ test("черновик без этапов возвращается как ес�
   assert.equal(draft.best_of, 5);
 });
 
-// Схема «Группы + финальные группы» с выходом один человек. Группы 5–7 дают
-// одну группу: второй этап собрать не из кого, турнир завершается по таблице.
-// 8 и 9 делятся на две группы: их победители играют финальную группу из двух.
+// Схема «Группы + финальные группы» с выходом один человек и двумя финалами.
+// Одна группа: первый и второй играют финал из двух — больше людей нет.
+// 8 и 9 делятся на две группы: первые места — финал А, вторые — финал Б,
+// в каждом по двое.
 const CASES = [
-  { size: 5, groups: [5], finalEntries: 0 },
-  { size: 6, groups: [6], finalEntries: 0 },
-  { size: 7, groups: [7], finalEntries: 0 },
-  { size: 8, groups: [4, 4], finalEntries: 2 },
-  { size: 9, groups: [5, 4], finalEntries: 2 },
+  { size: 5, groups: [5], finals: [2] },
+  { size: 6, groups: [6], finals: [2] },
+  { size: 7, groups: [7], finals: [2] },
+  { size: 8, groups: [4, 4], finals: [2, 2] },
+  { size: 9, groups: [5, 4], finals: [2, 2] },
 ] as const;
 
-for (const { size, groups, finalEntries } of CASES) {
+for (const { size, groups, finals } of CASES) {
   test(`«Группы + финальные группы»: ${size} участников и выход 1 — турнир доигран`, () => {
     let draft = createDraft("groups_final_groups", participants(size), 5, 0, {
       advance: 1,
@@ -66,10 +67,12 @@ for (const { size, groups, finalEntries } of CASES) {
       }
     }
 
-    assert.equal(draft.stages.length, finalEntries > 0 ? 2 : 1);
-    if (finalEntries > 0) {
-      assert.equal(draft.stages[1].entries.length, finalEntries, "в финале — победители групп");
-    }
+    assert.equal(draft.stages.length, 2, "после групп идут финальные группы");
+    const sizes = finals.map(
+      (_, index) =>
+        draft.stages[1].entries.filter((entry) => entry.group_no === index + 1).length,
+    );
+    assert.deepEqual(sizes, [...finals], "место в группе решает, в какой финал человек попадёт");
     assert.equal(draftFinished(draft), true, "турнир можно подвести итоги");
 
     const places = computePlaces(draft)
@@ -78,3 +81,36 @@ for (const { size, groups, finalEntries } of CASES) {
     assert.deepEqual(places, placesCover(size), `места идут 1–${size} без пропусков`);
   });
 }
+
+test("«Группы + финальные группы»: первые места разыгрывают места 1–4", () => {
+  let draft = createDraft("groups_final_groups", participants(8), 5, 0, {
+    advance: 2,
+    finals: 2,
+  });
+
+  for (let index = 0; index < draft.stages.length; index += 1) {
+    for (const match of draft.stages[index].matches) {
+      draft = applyScore(draft, match.id, 3, 0);
+    }
+  }
+
+  const finals = draft.stages[1];
+  assert.deepEqual(
+    [1, 2].map((no) => finals.entries.filter((entry) => entry.group_no === no).length),
+    [4, 4],
+    "в каждом финале по четыре человека",
+  );
+
+  const places = computePlaces(draft);
+  const top = places
+    .filter((place) => finals.entries.some((entry) => entry.athlete_id === place.athlete_id && entry.group_no === 1))
+    .map((place) => place.place)
+    .sort((a, b) => a - b);
+  assert.deepEqual(top, [1, 2, 3, 4], "финал А разыгрывает места 1–4");
+  assert.deepEqual(
+    places
+      .map((place) => place.place)
+      .sort((a, b) => a - b),
+    placesCover(8),
+  );
+});
