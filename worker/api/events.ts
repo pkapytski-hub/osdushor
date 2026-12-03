@@ -643,7 +643,15 @@ export async function handleEventsAdmin(
   if (resource === "matches" && id) {
     if (action === "score" && (method === "PUT" || method === "POST")) return scoreRoute(env, user, id, request);
     if (action === "score" && method === "DELETE") {
-      await resetScore(env, id);
+      try {
+        await resetScore(env, id);
+      } catch (error) {
+        throw new ApiProblem(
+          400,
+          "score_rejected",
+          error instanceof Error ? error.message : "Счёт не сброшен.",
+        );
+      }
       return ok({ reset: true });
     }
     if (!action && (method === "PATCH" || method === "PUT")) {

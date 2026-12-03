@@ -1195,8 +1195,11 @@ export async function drawBracket(
  * первые места играют в финале А, вторые в финале Б и так далее. Размеры
  * финалов даёт finalGroupSizes: та же функция считает карточку подбора, иначе
  * та обещала бы одно, а получалось другое.
+ *
+ * Строится по текущим таблицам групп — его же зовёт пересборка после правки
+ * счёта первого этапа.
  */
-export async function drawFinalGroups(
+async function buildFinalGroups(
   env: Env,
   event: EventRow,
   advance: number,
@@ -1277,6 +1280,16 @@ export async function drawFinalGroups(
     )
     .run();
   return { matches: plan.length, qualifiers: finalEntries.length };
+}
+
+/** Финальные группы из текущих таблиц первого этапа. */
+export async function drawFinalGroups(
+  env: Env,
+  event: EventRow,
+  advance: number,
+  finals: number,
+): Promise<{ matches: number; qualifiers: number }> {
+  return buildFinalGroups(env, event, advance, finals);
 }
 
 /**
@@ -1518,6 +1531,64 @@ async function loadMatchForScore(env: Env, matchId: string): Promise<Record<stri
   return row;
 }
 
+/**
+ * Финальные группы зависят от таблиц первого этапа: правка счёта там меняет
+ * состав второго этапа. Возвращает настройки, если эта встреча группового
+ * этапа действительно влияет на финальные группы.
+ */
+async function finalGroupsContext(
+  env: Env,
+  stageId: string,
+): Promise<{ eventId: string; advance: number; finals: number; finalStageId: string } | null> {
+  const stage = await env.DB.prepare("SELECT event_id, kind FROM event_stages WHERE id = ?")
+    .bind(stageId)
+    .first<{ event_id: string; kind: string }>();
+  if (!stage || stage.kind !== "groups") return null;
+  const stages = await loadStages(env, stage.event_id);
+  const finalStage = stages.find(
+    (item) => item.kind === "groups" && item.params.final_groups === true,
+  );
+  if (!finalStage) return null;
+  const firstGroup = stages.find(
+    (item) => item.kind === "groups" && item.ordinal < finalStage.ordinal,
+  );
+  if (!firstGroup || firstGroup.id !== stageId) return null;
+  return {
+    eventId: stage.event_id,
+    advance: Math.max(1, Number(finalStage.params.advance ?? 2) || 2),
+    finals: Math.max(1, Number(finalStage.params.finals ?? 2) || 2),
+    finalStageId: finalStage.id,
+  };
+}
+
+/**
+ * Проверка перед правкой счёта первого этапа: сыгранные финалы пересобрать
+ * нельзя — их счёт к новой таблице уже не подходит. Лучше отказать, чем
+ * оставить неверные места.
+ */
+async function finalGroupsProblem(env: Env, stageId: string): Promise<string | null> {
+  const context = await finalGroupsContext(env, stageId);
+  if (!context) return null;
+  const matches = await loadMatches(env, context.finalStageId);
+  if (!matches.some((match) => match.sets_a !== null)) return null;
+  return "В финальных группах уже введён счёт. Если поменять таблицу групп, места в финалах станут неверными. Сначала очистите счёт финальных групп.";
+}
+
+/** Пересобирает финальные группы после правки таблицы первого этапа. */
+async function syncFinalGroups(env: Env, stageId: string): Promise<void> {
+  const context = await finalGroupsContext(env, stageId);
+  if (!context) return;
+  const event = await loadEvent(env, context.eventId);
+  if (!event) return;
+  await buildFinalGroups(env, event, context.advance, context.finals);
+  // Пересборка помечает разряд как «жеребьёвка»: если он уже шёл, возвращаем статус.
+  if (event.status === "running" || event.status === "finished") {
+    await env.DB.prepare("UPDATE tournament_events SET status = ? WHERE id = ?")
+      .bind(event.status, event.id)
+      .run();
+  }
+}
+
 /** После счёта пересобирается та сетка, которая записана в этапе. */
 async function rebuildScoredStage(env: Env, stageId: string): Promise<void> {
   const stage = await env.DB.prepare("SELECT kind, params FROM event_stages WHERE id = ?")
@@ -1539,6 +1610,10 @@ async function writeScore(
   walkoverSide: "a" | "b" | null,
 ): Promise<void> {
   const matchId = String(row.id);
+  const stageId = String(row.stage_id);
+  // Сначала проверка: если финалы уже сыграны, счёт групп менять нельзя.
+  const problem = await finalGroupsProblem(env, stageId);
+  if (problem) throw new Error(problem);
   const winner = matchWinner(String(row.entrant_a), String(row.entrant_b), setsA, setsB);
   const before = JSON.stringify({
     games: parseGames(row.games),
@@ -1574,7 +1649,8 @@ async function writeScore(
       JSON.stringify({ games, sets_a: setsA, sets_b: setsB, walkover_side: walkoverSide }),
     ),
   ]);
-  await rebuildScoredStage(env, String(row.stage_id));
+  await rebuildScoredStage(env, stageId);
+  await syncFinalGroups(env, stageId);
 }
 
 /** Счёт по партиям с очками: «11:7 11:9» → партии и победитель. */
@@ -1627,6 +1703,10 @@ export async function resetScore(env: Env, matchId: string): Promise<void> {
   const row = await env.DB.prepare("SELECT stage_id, round FROM event_stage_matches WHERE id = ?")
     .bind(matchId)
     .first<{ stage_id: string; round: number }>();
+  if (row) {
+    const problem = await finalGroupsProblem(env, row.stage_id);
+    if (problem) throw new Error(problem);
+  }
   await env.DB.prepare(
     `UPDATE event_stage_matches
         SET games = '[]', sets_a = NULL, sets_b = NULL, winner_id = NULL,
@@ -1636,7 +1716,10 @@ export async function resetScore(env: Env, matchId: string): Promise<void> {
   )
     .bind(matchId)
     .run();
-  if (row) await rebuildScoredStage(env, row.stage_id);
+  if (row) {
+    await rebuildScoredStage(env, row.stage_id);
+    await syncFinalGroups(env, row.stage_id);
+  }
 }
 
 /**
