@@ -9,6 +9,7 @@ import { cn, formatRating } from "@/lib/utils";
 import { BracketView, bracketTotals } from "@/components/BracketView";
 import { AdminCard, AdminPageHeader } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
+import { EventProtocol } from "./EventProtocol";
 import { bracketSize, byeSeats, planGroupSizes, setsToWin } from "../../../worker/lib/tournament";
 import { WALKOVER_WIN_A, WALKOVER_WIN_B, walkoverLabel } from "../../../worker/lib/events";
 import type {
@@ -22,7 +23,7 @@ import type {
   TournamentPlayoffRound,
 } from "@/lib/types";
 
-type Tab = "entries" | "draw" | "scheme" | "results" | "places";
+type Tab = "entries" | "draw" | "scheme" | "results" | "places" | "protocol";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "entries", label: "Состав" },
@@ -30,6 +31,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: "draw", label: "Жеребьёвка" },
   { id: "results", label: "Результаты" },
   { id: "places", label: "Итоги" },
+  { id: "protocol", label: "Протокол" },
 ];
 
 function genderLabel(value: string): string {
@@ -1864,6 +1866,20 @@ export default function EventBoardPage() {
           )}
           {tab === "places" && (
             <PlacesTab event={event} entrants={entrants} places={places} canEdit={canEdit} reload={reloadEvent} />
+          )}
+          {tab === "protocol" && (
+            <EventProtocol
+              tournament={{
+                title: String(tournament.title ?? ""),
+                held_on: String(tournament.held_on ?? ""),
+                venue: String(tournament.venue ?? ""),
+                organizer: String(tournament.organizer ?? ""),
+              }}
+              event={event}
+              entrants={entrants}
+              stages={stages}
+              places={places}
+            />
           )}
         </>
       ) : null}
