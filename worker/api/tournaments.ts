@@ -24,6 +24,7 @@ import {
   type ParticipantInput,
 } from "../lib/tournament";
 import { applyRatings, revertRatings, type RatingPlace } from "../lib/rating";
+import { assignGroupPlaces, parseRatingScope } from "../lib/rating-groups";
 import {
   bracketRounds,
   computePlaces as computeStagePlaces,
@@ -1209,6 +1210,8 @@ export async function listRating(env: Env, url: URL): Promise<Response> {
   const query = str(url.searchParams.get("q") ?? "", 120);
   const year = str(url.searchParams.get("year") ?? "", 4);
   const gender = str(url.searchParams.get("gender") ?? "", 1);
+  // Зачёт: общий или места внутри пола / года рождения. На балл не влияет.
+  const scope = parseRatingScope(str(url.searchParams.get("scope") ?? "", 12));
   const where = ["is_active = 1"];
   const params: unknown[] = [];
   if (!query) {
@@ -1247,6 +1250,27 @@ export async function listRating(env: Env, url: URL): Promise<Response> {
   // при фильтре по году рождения номера мест тоже сквозные. Лига — от рейтинга:
   // 200 и больше — первая, 199 и меньше — вторая.
   const ranks = await globalRanks(env);
+  // Групповые места считаются по всему рейтингу, а не по отфильтрованному
+  // списку: при поиске и фильтрах номер внутри группы не должен меняться.
+  const groupPlaces =
+    scope === "overall"
+      ? new Map()
+      : assignGroupPlaces(
+          (
+            await env.DB.prepare(
+              `SELECT id, full_name, gender, birth_year, rating FROM athletes
+                WHERE is_active = 1 AND is_archived = 0
+                ORDER BY rating DESC, full_name`,
+            ).all<Record<string, unknown>>()
+          ).results?.map((row) => ({
+            id: String(row.id),
+            full_name: String(row.full_name),
+            gender: row.gender == null ? "" : String(row.gender),
+            birth_year: row.birth_year == null ? null : Number(row.birth_year),
+            rating: Number(row.rating ?? 0),
+          })) ?? [],
+          scope,
+        );
   return ok({
     items: visible.map((row) => {
       const rank = ranks.get(String(row.id));
@@ -1261,6 +1285,8 @@ export async function listRating(env: Env, url: URL): Promise<Response> {
         // У архивных места нет — они вне рейтинга и в лигах не участвуют.
         place: rank ?? null,
         league: rank ? leagueForRating(Number(row.rating ?? 0)) : null,
+        // Архивный спортсмен вне рейтинга, значит и вне групп.
+        group: rank ? groupPlaces.get(String(row.id)) ?? null : null,
       };
     }),
     years: (ages.results ?? []).map((row) => row.birth_year),

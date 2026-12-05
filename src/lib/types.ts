@@ -323,11 +323,23 @@ export interface RatingCheckRow {
   tournament_title: string;
 }
 
+/** Место внутри группового зачёта: по полу или по году рождения. */
+export interface RatingGroupInfo {
+  /** Пол («m», «f», «x») или год рождения («2011», «x»). */
+  key: string;
+  /** Подпись группы для интерфейса. */
+  label: string;
+  place: number;
+  total: number;
+}
+
 export interface AthleteRating extends Athlete {
   /** Место в общем рейтинге; null — спортсмен в архиве и места не занимает. */
   place: number | null;
   /** Лига по рейтингу: 1 — 200 и больше, 2 — 199 и меньше; null — вне рейтинга. */
   league: number | null;
+  /** Место в группе; null — общий зачёт или архивный спортсмен. */
+  group: RatingGroupInfo | null;
 }
 
 export type TournamentFormat = "round_robin" | "groups_playoff" | "olympic";

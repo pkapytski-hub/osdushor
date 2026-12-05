@@ -237,7 +237,7 @@ export const api = {
       get<{ item: AthleteProfile }>(`/api/athletes/${encodeURIComponent(id)}`, signal),
     feedback: (payload: Record<string, unknown>) =>
       mutate<{ accepted: boolean; message?: string }>("/api/feedback", "POST", payload),
-    rating: (params: { q?: string; year?: string; gender?: string }, signal?: AbortSignal) =>
+    rating: (params: { q?: string; year?: string; gender?: string; scope?: string }, signal?: AbortSignal) =>
       get<RatingResponse>(`/api/rating${query(params)}`, signal),
     tournaments: (params: { year?: string }, signal?: AbortSignal) =>
       get<TournamentListResponse>(`/api/tournaments${query(params)}`, signal),

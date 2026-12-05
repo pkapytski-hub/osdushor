@@ -23,11 +23,26 @@ const LEAGUES = [
   { value: "2", label: "2 лига" },
 ];
 
+/** Зачёт: общий список или места внутри пола / года рождения. */
+type RatingScope = "overall" | "gender" | "year";
+
+const SCOPES: { value: RatingScope; label: string }[] = [
+  { value: "overall", label: "Общий" },
+  { value: "gender", label: "По полу" },
+  { value: "year", label: "По году рождения" },
+];
+
+/** В групповом зачёте спортсмены без группы (архив) идут последними. */
+function groupOrder(label: string | undefined): string {
+  return label ?? "\uffff";
+}
+
 export default function RatingPage() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [year, setYear] = useState("");
   const [gender, setGender] = useState("");
+  const [scope, setScope] = useState<RatingScope>("overall");
   const [exporting, setExporting] = useState(false);
   const [params] = useSearchParams();
   const leagueParam = params.get("league") ?? "";
@@ -46,10 +61,24 @@ export default function RatingPage() {
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  const rating = useAsync((signal) => api.public.rating({ q: query, year, gender }, signal), [query, year, gender]);
+  const rating = useAsync(
+    (signal) => api.public.rating({ q: query, year, gender, scope }, signal),
+    [query, year, gender, scope],
+  );
   const items = rating.data?.items ?? [];
   // Лигу фильтруем на месте: места и лиги в ответе сквозные по всему рейтингу.
-  const visibleItems = league ? items.filter((item) => item.league === league) : items;
+  const filtered = league ? items.filter((item) => item.league === league) : items;
+    // Групповой зачёт работает, только если у найденных есть группа: архивные
+  // спортсмены вне рейтинга, и тогда остаётся общий список без пустой колонки.
+  const grouped = scope !== "overall" && filtered.some((item) => item.group);
+  // В групповом зачёте список идёт по группам, внутри группы — по её местам.
+  const visibleItems = !grouped
+    ? filtered
+    : [...filtered].sort(
+            (left, right) =>
+              groupOrder(left.group?.label).localeCompare(groupOrder(right.group?.label), "ru") ||
+              (left.group?.place ?? 0) - (right.group?.place ?? 0),
+          );
 
   // Выгружается то, что сейчас на экране: фильтры поиска, пола, года и лиги учитываются.
   const handleExport = async () => {
@@ -145,6 +174,27 @@ export default function RatingPage() {
               </button>
             </div>
             <div className="flex flex-wrap items-start gap-4">
+              <Field
+                label="Зачёт"
+                htmlFor="rating-scope"
+                className="w-full sm:w-56"
+                hint="Места внутри группы. Балл и общий рейтинг не меняются."
+              >
+                <div className="relative">
+                  <Select
+                    id="rating-scope"
+                    value={scope}
+                    onChange={(event) => setScope(event.target.value as RatingScope)}
+                  >
+                    {SCOPES.map((entry) => (
+                      <option key={entry.value} value={entry.value}>
+                        {entry.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-graphite-400" aria-hidden="true" />
+                </div>
+              </Field>
               <Field label="Пол" htmlFor="rating-gender" className="w-full sm:w-52">
                 <div className="relative">
                   <Select id="rating-gender" value={gender} onChange={(event) => setGender(event.target.value)}>
@@ -192,50 +242,77 @@ export default function RatingPage() {
             )}
             {visibleItems.length > 0 && (
               <>
+                {scope !== "overall" && !grouped && (
+                  <p className="mb-4 rounded-xl border-l-2 border-navy-300 bg-mist px-4 py-3 text-sm leading-relaxed text-graphite-600">
+                    Найденные спортсмены в архиве: в групповом зачёте они места не занимают.
+                    Поэтому показан общий список.
+                  </p>
+                )}
                 <div className="rounded-2xl hidden overflow-x-auto border border-navy-100 md:block">
                   <table className="table-excel text-sm">
                     <thead className="bg-mist text-[10px] uppercase tracking-[0.14em] text-graphite-500">
                       <tr>
-                        <th scope="col" className="w-20 px-4 py-3 font-medium">Место</th>
+                        <th scope="col" className="w-20 px-4 py-3 font-medium">
+                          {grouped ? "Место в группе" : "Место"}
+                        </th>
+                        {grouped && (
+                          <th scope="col" className="px-4 py-3 font-medium">Группа</th>
+                        )}
                         <th scope="col" className="px-4 py-3 font-medium">Спортсмен</th>
                         <th scope="col" className="px-4 py-3 text-right font-medium">Рейтинг</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-navy-100">
-                      {visibleItems.map((item) => (
-                        <tr key={item.id} className={cn("hover:bg-mist/50", isTopPlace(item.place) && "bg-mist/40")}>
-                          <td className="px-4 py-3">
-                            <span className={cn("font-display text-lg", item.place === 1 ? "text-accent-600" : "text-navy-900")}>
-                              {item.place ?? "—"}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 font-medium text-navy-900">
-                            <Link to={`/sportsmeny/${item.id}`} className="transition-colors hover:text-accent-600">
-                              {item.full_name}
-                            </Link>
-                          </td>
-                          <td className="px-4 py-3 text-right font-display text-base text-navy-900">
-                            {formatRating(item.rating)}
-                          </td>
-                        </tr>
-                      ))}
+                      {visibleItems.map((item) => {
+                        const place = grouped ? item.group?.place ?? null : item.place;
+                        return (
+                          <tr key={item.id} className={cn("hover:bg-mist/50", isTopPlace(place) && "bg-mist/40")}>
+                            <td className="px-4 py-3">
+                              <span className={cn("font-display text-lg", place === 1 ? "text-accent-600" : "text-navy-900")}>
+                                {place ?? "—"}
+                              </span>
+                            </td>
+                            {grouped && (
+                              <td className="px-4 py-3 text-sm text-graphite-600">
+                                {item.group?.label ?? "—"}
+                              </td>
+                            )}
+                            <td className="px-4 py-3 font-medium text-navy-900">
+                              <Link to={`/sportsmeny/${item.id}`} className="transition-colors hover:text-accent-600">
+                                {item.full_name}
+                              </Link>
+                            </td>
+                            <td className="px-4 py-3 text-right font-display text-base text-navy-900">
+                              {formatRating(item.rating)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
                 <ul className="rounded-2xl divide-y divide-navy-100 border border-navy-100 md:hidden">
-                  {visibleItems.map((item) => (
-                    <li key={item.id} className="flex items-center gap-3 p-4">
-                      <span className={cn("w-8 shrink-0 font-display text-lg", isTopPlace(item.place) ? "text-accent-600" : "text-graphite-500")}>
-                        {item.place ?? "—"}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <Link to={`/sportsmeny/${item.id}`} className="block truncate font-medium text-navy-900 transition-colors hover:text-accent-600">
-                          {item.full_name}
-                        </Link>
-                      </div>
-                      <span className="font-display text-base text-navy-900">{formatRating(item.rating)}</span>
-                    </li>
-                  ))}
+                  {visibleItems.map((item) => {
+                    const place = grouped ? item.group?.place ?? null : item.place;
+                    return (
+                      <li key={item.id} className="flex items-center gap-3 p-4">
+                        <span className={cn("w-8 shrink-0 font-display text-lg", isTopPlace(place) ? "text-accent-600" : "text-graphite-500")}>
+                          {place ?? "—"}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <Link to={`/sportsmeny/${item.id}`} className="block truncate font-medium text-navy-900 transition-colors hover:text-accent-600">
+                            {item.full_name}
+                          </Link>
+                          {grouped && item.group && (
+                            <p className="mt-0.5 text-xs text-graphite-500">
+                              {item.group.label} · {item.group.total} чел.
+                            </p>
+                          )}
+                        </div>
+                        <span className="font-display text-base text-navy-900">{formatRating(item.rating)}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
                 <div className="mt-6 rounded-xl border-l-2 border-navy-300 bg-mist px-4 py-3 text-xs leading-relaxed text-graphite-600">
                   <p className="font-medium text-navy-900">Как считается рейтинг</p>
@@ -244,6 +321,11 @@ export default function RatingPage() {
                     Победа: (100 − разница) / 10 × коэффициент турнира. Поражение: (100 − разница) / 20 × коэффициент.
                     Если разница 100 и больше, встреча рейтинг не меняет. Итог — сумма по всем встречам, округлённая до 0,1.
                     Ноль — нижняя граница: даже если проиграны все встречи, рейтинг не опускается ниже нуля.
+                  </p>
+                  <p className="mt-2">
+                    Места в группе считаются внутри выбранного зачёта: у юношей и девушек,
+                    у каждого года рождения свой номер один. Балл при этом остаётся общим —
+                    групповая таблица рейтинг не меняет.
                   </p>
                   <p className="mt-2">
                     Спортсмен, впервые сыгравший турнир, сразу попадает в список рейтинга — с тем рейтингом,
