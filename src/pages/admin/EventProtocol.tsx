@@ -146,7 +146,7 @@ export function EventProtocol({
 
   return (
     <div className="space-y-4">
-      <div className="protocol-noprint flex flex-wrap items-center justify-between gap-2 rounded-card border border-navy-100 bg-white px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-navy-100 bg-white px-4 py-3">
         <p className="text-sm text-graphite-600">
           Печать идёт на A4: меню панели на бумагу не попадает. В Excel три листа — состав, встречи, итоги.
         </p>

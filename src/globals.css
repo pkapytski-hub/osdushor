@@ -601,14 +601,57 @@
     background: #fff;
   }
 
+  /* Плотнее: иначе разряд на 15 человек уезжает на третий лист. */
   .protocol-sheet {
     box-shadow: none !important;
     max-width: none !important;
     padding: 0 !important;
-    font-size: 11px;
+    font-size: 10px;
+    line-height: 1.2;
   }
 
-  .protocol-sheet .protocol-section,
+  /* Таблица и примечание наследуют размер листа, чтобы не жить своим 11,5 px. */
+  .protocol-sheet table,
+  .protocol-sheet .protocol-note {
+    font-size: inherit;
+  }
+
+  .protocol-sheet th,
+  .protocol-sheet td {
+    padding: 0 4px;
+  }
+
+  .protocol-sheet .protocol-section {
+    margin-top: 6px;
+  }
+
+  .protocol-sheet h2 {
+    margin-bottom: 3px;
+    padding-bottom: 2px;
+  }
+
+  .protocol-sheet h3 {
+    margin: 4px 0 2px;
+  }
+
+  .protocol-sheet .protocol-round-label {
+    margin: 4px 0 1px;
+  }
+
+  .protocol-sheet .protocol-head {
+    padding-bottom: 4px;
+  }
+
+  .protocol-sheet h1 {
+    font-size: 15px;
+  }
+
+  .protocol-sheet .protocol-sign {
+    margin-top: 8px;
+    padding-top: 5px;
+  }
+
+  /* Целиком раздел держать нельзя: большой раздел уедет на новый лист и оставит пустоту. */
   .protocol-sheet tr {
     break-inside: avoid;
   }
