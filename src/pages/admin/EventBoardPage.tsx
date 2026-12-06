@@ -353,7 +353,7 @@ function GroupCard({
         <span className="text-[11px] text-graphite-500">{matches.length} встреч</span>
       </div>
       {/* Таблица и ввод счёта рядом: судья видит места и сразу вписывает результат. */}
-      <div className={cn("grid", hasTable && TABLE_WIDTH_CLASS)}>
+      <div className={cn("grid grid-cols-1", hasTable && TABLE_WIDTH_CLASS)}>
         {hasTable && (
           <div className="overflow-x-auto border-b border-navy-100 xl:border-b-0 xl:border-r">
             <table className="table-excel text-xs">
