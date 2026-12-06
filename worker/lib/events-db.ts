@@ -2540,6 +2540,55 @@ export async function revertEventRatings(env: Env, tournamentId: string): Promis
   await run(env, statements);
 }
 
+/**
+ * Удалить разряд. Сначала возвращаем в рейтинг всё, что он принёс, и пишем
+ * обратную запись в историю — как при откате турнира. Состав, группы и встречи
+ * уходят вместе с разрядом по внешним ключам.
+ */
+export async function removeEvent(env: Env, eventId: string): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `SELECT c.athlete_id, SUM(c.delta) AS delta, a.rating AS current_rating, t.held_on
+       FROM rating_changes c
+       JOIN tournament_events e ON e.id = c.event_id
+       JOIN athletes a ON a.id = c.athlete_id
+       JOIN tournaments t ON t.id = e.tournament_id
+      WHERE c.event_id = ? AND c.source = 'tournament'
+      GROUP BY c.athlete_id`,
+  )
+    .bind(eventId)
+    .all<{ athlete_id: string; delta: number; current_rating: number; held_on: string }>();
+  const statements: D1PreparedStatement[] = [];
+  for (const row of results ?? []) {
+    const earned = Math.round(Number(row.delta ?? 0) * 100) / 100;
+    const before = Math.round(Number(row.current_rating) * 100) / 100;
+    const after = Math.max(0, Math.round((before - earned) * 100) / 100);
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO rating_history (id, athlete_id, tournament_id, held_on, rating_before, rating_after, delta, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        uuid(),
+        row.athlete_id,
+        null,
+        row.held_on,
+        before,
+        after,
+        Math.round((after - before) * 100) / 100,
+        "откат разряда",
+      ),
+      env.DB.prepare("UPDATE athletes SET rating = ?, updated_at = datetime('now') WHERE id = ?").bind(
+        after,
+        row.athlete_id,
+      ),
+    );
+  }
+  statements.push(
+    env.DB.prepare("DELETE FROM rating_changes WHERE event_id = ? AND source = 'tournament'").bind(eventId),
+    env.DB.prepare("DELETE FROM tournament_events WHERE id = ?").bind(eventId),
+  );
+  await run(env, statements);
+}
+
 export async function loadPlaces(env: Env, eventId: string): Promise<PlaceRow[]> {
   const { results } = await env.DB.prepare(
     "SELECT entrant_id, place, COALESCE(place_note, '') AS note, wins, losses FROM event_places WHERE event_id = ? ORDER BY place",

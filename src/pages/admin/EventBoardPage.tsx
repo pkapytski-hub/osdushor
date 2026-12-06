@@ -6,6 +6,7 @@ import {
   Check,
   Download,
   Megaphone,
+  Pencil,
   Plus,
   Trash2,
   Trophy,
@@ -19,7 +20,7 @@ import { formatDate } from "@/lib/format";
 import { cn, formatRating } from "@/lib/utils";
 import { callQueue } from "@/lib/call-order";
 import { BracketView, bracketTotals } from "@/components/BracketView";
-import { AdminCard, AdminPageHeader } from "./admin-ui";
+import { AdminCard, AdminPageHeader, ConfirmDialog } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
 import { EventProtocol } from "./EventProtocol";
 import { bracketSize, byeSeats, planGroupSizes, setsToWin } from "../../../worker/lib/tournament";
@@ -1740,6 +1741,17 @@ function PlacesTab({
   );
 }
 
+// Поля нового разряда те же, что в мастере турнира: пол, границы года рождения
+// и число партий выбираются сразу, иначе второй разряд заводится «все · до 5».
+const NEW_EVENT_DRAFT = {
+  title: "",
+  discipline: "singles",
+  gender: "mixed",
+  birth_year_from: "",
+  birth_year_to: "",
+  best_of: 5,
+};
+
 export default function EventBoardPage() {
   const { id = "" } = useParams();
   const { user } = useAdmin();
@@ -1747,8 +1759,11 @@ export default function EventBoardPage() {
   const detail = useAsync((signal) => api.admin.events.tournament(id, signal), [id]);
   const [activeEvent, setActiveEvent] = useState<string>("");
   const [tab, setTab] = useState<Tab>("entries");
-  const [addingEvent, setAddingEvent] = useState(false);
-  const [newEventTitle, setNewEventTitle] = useState("");
+  // Черновик разряда: null — панель закрыта, "add" — новый разряд, "edit" — правка текущего.
+  const [draftMode, setDraftMode] = useState<"add" | "edit" | null>(null);
+  const [newEvent, setNewEvent] = useState({ ...NEW_EVENT_DRAFT });
+  const [eventBusy, setEventBusy] = useState(false);
+  const [removingEvent, setRemovingEvent] = useState(false);
   const [publishing, setPublishing] = useState(false);
   // Отчёт раскладки живёт здесь, а не во вкладке: вкладка размонтируется при
   // переключении, а итог последнего запуска должен остаться на экране.
@@ -1790,26 +1805,73 @@ export default function EventBoardPage() {
     }
   };
 
-  const addEvent = async () => {
-    if (newEventTitle.trim().length < 2) {
+  const closeDraft = () => {
+    setNewEvent({ ...NEW_EVENT_DRAFT });
+    setDraftMode(null);
+  };
+
+  /** Правка идёт теми же полями, что и создание: черновик заполняем из разряда. */
+  const openEditEvent = () => {
+    if (!event) return;
+    setNewEvent({
+      title: event.title,
+      discipline: event.discipline,
+      gender: event.gender,
+      birth_year_from: event.birth_year_from == null ? "" : String(event.birth_year_from),
+      birth_year_to: event.birth_year_to == null ? "" : String(event.birth_year_to),
+      best_of: event.best_of,
+    });
+    setDraftMode("edit");
+  };
+
+  const saveEvent = async () => {
+    if (newEvent.title.trim().length < 2) {
       toast.error("Название разряда слишком короткое");
       return;
     }
+    const payload = {
+      title: newEvent.title.trim(),
+      discipline: newEvent.discipline,
+      gender: newEvent.gender,
+      birth_year_from: newEvent.birth_year_from ? Number(newEvent.birth_year_from) : null,
+      birth_year_to: newEvent.birth_year_to ? Number(newEvent.birth_year_to) : null,
+      best_of: newEvent.best_of,
+    };
+    setEventBusy(true);
     try {
-      const result = await api.admin.events.addEvent(id, {
-        title: newEventTitle.trim(),
-        discipline: "singles",
-        gender: "mixed",
-        birth_year_from: null,
-        birth_year_to: null,
-        best_of: 5,
-      });
-      setNewEventTitle("");
-      setAddingEvent(false);
-      setActiveEvent(result.id);
+      if (draftMode === "edit" && eventId) {
+        await api.admin.events.updateEvent(eventId, payload);
+        closeDraft();
+        toast.success("Разряд сохранён");
+        reloadEvent();
+      } else {
+        const result = await api.admin.events.addEvent(id, payload);
+        closeDraft();
+        setActiveEvent(result.id);
+        toast.success("Разряд добавлен");
+        detail.reload();
+      }
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось сохранить разряд");
+    } finally {
+      setEventBusy(false);
+    }
+  };
+
+  const removeEvent = async () => {
+    if (!event) return;
+    setEventBusy(true);
+    try {
+      await api.admin.events.removeEvent(event.id);
+      // После удаления показываем соседний разряд, а не пустую карточку.
+      setActiveEvent(events.find((item) => item.id !== event.id)?.id ?? "");
+      setRemovingEvent(false);
+      toast.success("Разряд удалён");
       detail.reload();
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "Не удалось добавить разряд");
+      toast.error(error instanceof ApiError ? error.message : "Не удалось удалить разряд");
+    } finally {
+      setEventBusy(false);
     }
   };
 
@@ -1881,33 +1943,127 @@ export default function EventBoardPage() {
             </span>
           </button>
         ))}
-        {canEdit &&
-          (addingEvent ? (
-            <span className="flex items-center gap-1 border border-navy-200 bg-white p-1">
-              <input
-                className="input h-9 w-44"
-                autoFocus
-                placeholder="Название разряда"
-                value={newEventTitle}
-                onChange={(e) => setNewEventTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void addEvent();
-                  if (e.key === "Escape") setAddingEvent(false);
-                }}
-              />
-              <button type="button" className="btn btn-primary btn-sm" onClick={addEvent}>
-                <Check size={14} aria-hidden="true" />
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAddingEvent(false)}>
-                <Plus size={14} className="rotate-45" aria-hidden="true" />
-              </button>
-            </span>
-          ) : (
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => setAddingEvent(true)}>
+        {canEdit && !draftMode && (
+          <>
+            {event && (
+              <>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={openEditEvent}>
+                  <Pencil size={14} aria-hidden="true" /> Изменить
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm text-accent-700"
+                  onClick={() => setRemovingEvent(true)}
+                >
+                  <Trash2 size={14} aria-hidden="true" /> Удалить
+                </button>
+              </>
+            )}
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setDraftMode("add")}>
               <Plus size={14} aria-hidden="true" /> Разряд
             </button>
-          ))}
+          </>
+        )}
       </div>
+
+      {canEdit && draftMode && (
+        <AdminCard>
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-graphite-600">
+            {draftMode === "edit" ? "Правка разряда" : "Новый разряд"}
+          </h3>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+            <label className="field min-w-0 lg:col-span-2">
+              <span className="field-label">Название</span>
+              <input
+                className="input w-full min-w-0"
+                autoFocus
+                placeholder="Юноши 2012 г.р."
+                value={newEvent.title}
+                onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void saveEvent();
+                  if (e.key === "Escape") closeDraft();
+                }}
+              />
+            </label>
+            <label className="field min-w-0">
+              <span className="field-label">Дисциплина</span>
+              <select
+                className="input w-full min-w-0"
+                value={newEvent.discipline}
+                onChange={(e) => setNewEvent({ ...newEvent, discipline: e.target.value })}
+              >
+                <option value="singles">Одиночный</option>
+                <option value="doubles">Парный</option>
+                <option value="mixed_doubles">Смешанный парный</option>
+              </select>
+            </label>
+            <label className="field min-w-0">
+              <span className="field-label">Пол</span>
+              <select
+                className="input w-full min-w-0"
+                value={newEvent.gender}
+                onChange={(e) => setNewEvent({ ...newEvent, gender: e.target.value })}
+              >
+                <option value="mixed">Все</option>
+                <option value="m">Юноши</option>
+                <option value="f">Девушки</option>
+              </select>
+            </label>
+            <div className="grid min-w-0 grid-cols-2 gap-2">
+              <label className="field min-w-0">
+                <span className="field-label">Год с</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  className="input w-full min-w-0"
+                  value={newEvent.birth_year_from}
+                  onChange={(e) => setNewEvent({ ...newEvent, birth_year_from: e.target.value })}
+                />
+              </label>
+              <label className="field min-w-0">
+                <span className="field-label">по</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  className="input w-full min-w-0"
+                  value={newEvent.birth_year_to}
+                  onChange={(e) => setNewEvent({ ...newEvent, birth_year_to: e.target.value })}
+                />
+              </label>
+            </div>
+            <label className="field min-w-0">
+              <span className="field-label">Партий</span>
+              <select
+                className="input w-full min-w-0"
+                value={newEvent.best_of}
+                onChange={(e) => setNewEvent({ ...newEvent, best_of: Number(e.target.value) })}
+              >
+                <option value={3}>до 3</option>
+                <option value={5}>до 5</option>
+                <option value={7}>до 7</option>
+              </select>
+            </label>
+          </div>
+          <div className="mt-3 flex justify-end gap-2">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={closeDraft}>
+              Отмена
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={saveEvent} disabled={eventBusy}>
+              <Check size={14} aria-hidden="true" /> {draftMode === "edit" ? "Сохранить" : "Добавить разряд"}
+            </button>
+          </div>
+        </AdminCard>
+      )}
+
+      <ConfirmDialog
+        open={removingEvent}
+        title="Удалить разряд?"
+        text={`«${event?.title ?? ""}» уйдёт вместе с составом, группами и встречами. Если разряд уже попал в рейтинг, очки вернутся к прежним значениям.`}
+        busy={eventBusy}
+        onConfirm={() => void removeEvent()}
+        onCancel={() => setRemovingEvent(false)}
+      />
 
       {!eventId ? (
         <AdminCard>

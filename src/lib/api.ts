@@ -511,6 +511,8 @@ export const api = {
         }>(`/api/admin/events/events/${encodeURIComponent(id)}`, signal),
       updateEvent: (id: string, payload: Record<string, unknown>) =>
         mutate<{ item: EventAdmin }>(`/api/admin/events/events/${encodeURIComponent(id)}`, "PATCH", payload),
+      removeEvent: (id: string) =>
+        mutate<{ deleted: boolean }>(`/api/admin/events/events/${encodeURIComponent(id)}`, "DELETE"),
       entries: (id: string, signal?: AbortSignal) =>
         get<{ items: EventEntrant[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/entries`, signal),
       addEntries: (

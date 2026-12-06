@@ -24,6 +24,7 @@ import {
   patchEntrant,
   patchMatch,
   removeEntrant,
+  removeEvent,
   resetScore,
   revertEventRatings,
   saveScore,
@@ -224,6 +225,13 @@ async function addEventRoute(
   return ok({ id });
 }
 
+async function deleteEventRoute(env: Env, user: SessionUser, id: string): Promise<Response> {
+  const row = await eventOrThrow(env, id);
+  await removeEvent(env, id);
+  await audit(env, user, "delete", "event", id, str(row.title, 120));
+  return ok({ deleted: true });
+}
+
 async function patchEventRoute(
   env: Env,
   user: SessionUser,
@@ -249,6 +257,11 @@ async function patchEventRoute(
     const gender = str(body.gender, 10);
     if (!GENDERS.has(gender)) throw new ApiProblem(400, "validation_failed", "Неизвестный пол.");
     fields.gender = gender;
+  }
+  if ("discipline" in body) {
+    const discipline = str(body.discipline, 20);
+    if (!DISCIPLINES.has(discipline)) throw new ApiProblem(400, "validation_failed", "Неизвестная дисциплина.");
+    fields.discipline = discipline;
   }
   await updateEvent(env, eventId, fields);
   await audit(env, user, "update", "event", eventId);
@@ -641,6 +654,7 @@ export async function handleEventsAdmin(
   if (resource === "events" && id) {
     if (!action) {
       if (isRead) return eventDetailRoute(env, id);
+      if (method === "DELETE") return deleteEventRoute(env, user, id);
       if (method === "PATCH" || method === "PUT") return patchEventRoute(env, user, id, request);
       return fail(405, "method_not_allowed", "Метод не поддерживается.");
     }
