@@ -1,11 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarClock, Check, Download, Plus, Trash2, Trophy, UserPlus } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarClock,
+  Check,
+  Download,
+  Megaphone,
+  Plus,
+  Trash2,
+  Trophy,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError, type ConstructorAthlete, type ScheduleRun } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
 import { cn, formatRating } from "@/lib/utils";
+import { callQueue } from "@/lib/call-order";
 import { BracketView, bracketTotals } from "@/components/BracketView";
 import { AdminCard, AdminPageHeader } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
@@ -175,16 +187,26 @@ function MatchRow({
   bestOf,
   canEdit,
   onSaved,
+  onCall,
+  calling = false,
 }: {
   match: EventMatch;
   bestOf: number;
   canEdit: boolean;
   onSaved: () => void;
+  /** Вызов на стол; undefined — у встречи вызова нет (сетка). */
+  onCall?: (called: boolean) => void;
+  calling?: boolean;
 }) {
+  const played = match.sets_a !== null && match.sets_b !== null;
+  const calledAt = match.called_at;
+  const calledTime = calledAt
+    ? new Date(calledAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+    : "";
   return (
-    <div className="flex items-center gap-3 border-b border-navy-100 px-3 py-2 text-sm last:border-0">
+    <div className="flex flex-wrap items-center gap-2 border-b border-navy-100 px-3 py-2 text-sm last:border-0 sm:flex-nowrap">
       {/* Фамилии слева, ввод счёта справа. Длинные фамилии переносятся, а не обрезаются. */}
-      <span className="min-w-0 flex-1 break-words leading-snug">
+      <span className="min-w-0 flex-1 basis-full break-words leading-snug sm:basis-0">
         <span className={cn(match.winner_id === match.entrant_a && "font-semibold text-navy-900")}>
           {match.a_seed ? <span className="mr-1 text-[11px] text-graphite-400">{match.a_seed}.</span> : null}
           {match.a_name}
@@ -195,8 +217,35 @@ function MatchRow({
           {match.b_name}
         </span>
       </span>
+      {onCall && !played && (
+        <button
+          type="button"
+          className={cn(
+            "flex h-7 shrink-0 items-center justify-center gap-1 px-1.5 text-[11px] font-semibold uppercase tracking-wide",
+            calledAt
+              ? "bg-amber-100 text-amber-900 hover:bg-amber-200"
+              : "text-graphite-400 hover:bg-mist hover:text-navy-900",
+          )}
+          disabled={!canEdit || calling}
+          onClick={() => onCall(!calledAt)}
+          title={
+            calledAt
+              ? `Встреча вызвана в ${calledTime}. Нажмите, чтобы снять вызов.`
+              : "Вызвать встречу на стол"
+          }
+          aria-label={calledAt ? `Снять вызов (вызвана в ${calledTime})` : "Вызвать встречу на стол"}
+        >
+          {calledAt ? (
+            <>
+              <X size={13} aria-hidden="true" /> {calledTime}
+            </>
+          ) : (
+            <Megaphone size={15} aria-hidden="true" />
+          )}
+        </button>
+      )}
       <ScoreCell match={match} bestOf={bestOf} disabled={!canEdit} onSaved={onSaved} />
-      <span className="w-24 shrink-0 text-right text-[11px] text-graphite-500">
+      <span className="hidden w-24 shrink-0 text-right text-[11px] text-graphite-500 sm:block">
         {match.scheduled_at ? match.scheduled_at.slice(11, 16) : ""}
         {match.table_no ? ` · стол ${match.table_no}` : ""}
       </span>
@@ -320,7 +369,8 @@ function bracketMatch(match: EventMatch): TournamentMatch {
 
 // Две колонки — только с 1280 px: на узком экране таблица занимает почти всё место
 // и фамилиям остаётся полоска в несколько букв. До 1280 таблица стоит сверху.
-const TABLE_WIDTH_CLASS = "xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]";
+// Колонка таблицы тянется по содержимому: фамилии должны стоять в одну строку.
+const TABLE_WIDTH_CLASS = "xl:grid-cols-[auto_minmax(0,1fr)]";
 
 function GroupCard({
   group,
@@ -336,6 +386,20 @@ function GroupCard({
   onSaved: () => void;
 }) {
   const hasTable = kind === "groups" && group.standings.length > 0;
+  // Группы вызываются волнами: встреча встаёт в список, когда оба участника
+  // свободны. Кто на столе без счёта — тот играет, его встречи идут ниже.
+  const [calling, setCalling] = useState("");
+  const toggleCall = async (match: EventMatch, called: boolean) => {
+    setCalling(match.id);
+    try {
+      await api.admin.events.patchMatch(match.id, { called });
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось изменить вызов");
+    } finally {
+      setCalling("");
+    }
+  };
   // Ввод счёта идёт в порядке игры; если номера ещё нет — по кругам и слотам.
   const matches =
     kind === "bracket"
@@ -346,6 +410,13 @@ function GroupCard({
             a.slot - b.slot,
         )
       : group.matches;
+  const queue = kind === "groups" ? callQueue(matches) : null;
+  // Порядок в карточке: на столе, очередь вызова, сыгранные.
+  const rows = queue ? [...queue.onTable, ...queue.queue, ...queue.played] : matches;
+  const playedFrom =
+    queue && queue.onTable.length + queue.queue.length > 0 && queue.played.length > 0
+      ? queue.onTable.length + queue.queue.length
+      : -1;
   return (
     <div className="panel">
       <div className="flex items-center justify-between border-b border-navy-100 bg-mist px-3 py-2">
@@ -373,7 +444,7 @@ function GroupCard({
               {group.standings.map((row) => (
                 <tr key={row.entrant_id} className="border-b border-navy-50 last:border-0">
                   <td className="px-1 py-1.5 sm:px-1.5 text-graphite-500">{row.place}</td>
-                  <td className="px-1 py-1.5 sm:px-1.5 font-medium break-words text-navy-900 [overflow-wrap:anywhere] sm:[overflow-wrap:break-word]">{row.name}</td>
+                  <td className="px-1 py-1.5 sm:px-1.5 font-medium text-navy-900 [overflow-wrap:anywhere] sm:whitespace-nowrap">{row.name}</td>
                   <td className="px-1 py-1.5 sm:px-1.5 text-center">{row.played}</td>
                   <td className="px-1 py-1.5 sm:px-1.5 text-center">{row.wins}</td>
                   <td className="px-1 py-1.5 sm:px-1.5 text-center">{row.losses}</td>
@@ -394,14 +465,22 @@ function GroupCard({
               Плей-офф
             </div>
           )}
-          {matches.map((match) => (
-            <MatchRow
-              key={match.id}
-              match={match}
-              bestOf={bestOf}
-              canEdit={canEdit}
-              onSaved={onSaved}
-            />
+          {rows.map((match, index) => (
+            <Fragment key={match.id}>
+              {index === playedFrom && (
+                <div className="border-b border-navy-100 bg-mist/60 px-3 py-1 text-[11px] uppercase tracking-wider text-graphite-500">
+                  Сыграно
+                </div>
+              )}
+              <MatchRow
+                match={match}
+                bestOf={bestOf}
+                canEdit={canEdit}
+                onSaved={onSaved}
+                onCall={kind === "groups" ? (called) => void toggleCall(match, called) : undefined}
+                calling={calling === match.id}
+              />
+            </Fragment>
           ))}
           {matches.length === 0 && (
             <p className="px-3 py-4 text-xs text-graphite-500">{kind === "groups" && group.standings.length === 1 ? `Без пары — место ${group.standings[0].place}` : "Соперники ещё не определены."}</p>
