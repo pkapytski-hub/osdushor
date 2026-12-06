@@ -974,6 +974,19 @@ export async function clearStages(env: Env, eventId: string): Promise<void> {
   await env.DB.prepare("DELETE FROM event_stages WHERE event_id = ?").bind(eventId).run();
 }
 
+/** Сколько встреч в разряде уже сыграно: по этому числу решается, можно ли менять этапы. */
+export async function countPlayedMatches(env: Env, eventId: string): Promise<number> {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS played
+       FROM event_stage_matches m
+       JOIN event_stages s ON s.id = m.stage_id
+      WHERE s.event_id = ? AND m.sets_a IS NOT NULL AND m.sets_b IS NOT NULL`,
+  )
+    .bind(eventId)
+    .first<{ played: number }>();
+  return Number(row?.played ?? 0);
+}
+
 async function insertStage(
   env: Env,
   eventId: string,

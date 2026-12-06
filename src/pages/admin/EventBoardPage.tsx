@@ -16,7 +16,7 @@ import {
 import { toast } from "sonner";
 import { api, ApiError, type ConstructorAthlete, type ScheduleRun } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
-import { formatDate } from "@/lib/format";
+import { formatDate, plural } from "@/lib/format";
 import { cn, formatRating } from "@/lib/utils";
 import { callQueue } from "@/lib/call-order";
 import { BracketView, bracketTotals } from "@/components/BracketView";
@@ -895,6 +895,20 @@ function EntriesTab({
   );
 }
 
+/** Сколько встреч в этапах уже со счётом. */
+function playedMatches(stages: EventBoardStage[]): number {
+  return stages.reduce((sum, stage) => sum + stage.played_count, 0);
+}
+
+/**
+ * Вопрос перед заменой этапов. Сыгранные встречи называем числом: сервер без
+ * такого подтверждения (force) замену не пропустит.
+ */
+function replaceQuestion(base: string, played: number): string {
+  if (played === 0) return `${base}. Продолжить?`;
+  return `${base}, а счёт уже есть у ${played} ${plural(played, "встречи", "встреч", "встреч")} — он пропадёт безвозвратно. Продолжить?`;
+}
+
 function DrawTab({
   event,
   stages,
@@ -911,6 +925,7 @@ function DrawTab({
   reload: () => void;
 }) {
   const active = entrants.filter((entrant) => entrant.status !== "withdrawn");
+  const played = playedMatches(stages);
   // Столько групп предлагаем, сколько их получится по правилам школы: размеры
   // берёт planGroupSizes — им же делит участников конструктор.
   const suggested = Math.max(1, planGroupSizes(active.length).length);
@@ -945,10 +960,10 @@ function DrawTab({
   };
 
   const apply = async () => {
-    if (stages.length > 0 && !window.confirm("Жеребьёвка заменит текущие этапы и сыгранные встречи. Продолжить?")) return;
+    if (stages.length > 0 && !window.confirm(replaceQuestion("Жеребьёвка заменит текущие этапы", played))) return;
     setBusy(true);
     try {
-      await api.admin.events.drawApply(event.id, { groups, mode });
+      await api.admin.events.drawApply(event.id, { groups, mode, force: played > 0 });
       toast.success("Жеребьёвка сохранена");
       setPreview(null);
       reload();
@@ -991,14 +1006,12 @@ function DrawTab({
   const makeDouble = async () => {
     if (
       stages.length > 0 &&
-      !window.confirm(
-        "Двойная олимпийская система заменит текущие этапы и сыгранные встречи. Продолжить?",
-      )
+      !window.confirm(replaceQuestion("Двойная олимпийская система заменит текущие этапы", played))
     )
       return;
     setBusy(true);
     try {
-      const result = await api.admin.events.double(event.id);
+      const result = await api.admin.events.double(event.id, played > 0);
       toast.success(`Двойная сетка: участников ${result.qualifiers}`);
       reload();
     } catch (error) {
@@ -1197,10 +1210,13 @@ function DrawTab({
 
 function SchemeTab({
   event,
+  played,
   canEdit,
   onApplied,
 }: {
   event: EventAdmin;
+  /** Сыгранные встречи: их счёт пропадёт при смене системы. */
+  played: number;
   canEdit: boolean;
   /** После применения: обновить разряд и открыть «Жеребьёвку». */
   onApplied: () => void;
@@ -1219,18 +1235,34 @@ function SchemeTab({
     advance?: number;
     finals?: number;
   }) => {
-    if (!window.confirm(`Применить вариант «${option.title}»? Текущие этапы и сыгранные встречи будут заменены.`)) return;
+    if (
+      !window.confirm(
+        replaceQuestion(
+          `Применить вариант «${option.title}»: текущие этапы и сыгранные встречи будут заменены`,
+          played,
+        ),
+      )
+    )
+      return;
     setBusy(option.id);
     try {
       if (option.id === "bracket" || option.id === "bracket_all") {
         await api.admin.events.bracket(event.id, { advance: 2 });
       } else if (option.id === "double") {
-        await api.admin.events.double(event.id);
+        await api.admin.events.double(event.id, played > 0);
       } else if (option.id === "groups_bracket") {
-        await api.admin.events.drawApply(event.id, { groups: Math.max(1, option.group_count), mode: "snake" });
+        await api.admin.events.drawApply(event.id, {
+          groups: Math.max(1, option.group_count),
+          mode: "snake",
+          force: played > 0,
+        });
         await api.admin.events.bracket(event.id, { advance: 2 });
       } else if (option.id === "groups_final_groups") {
-        await api.admin.events.drawApply(event.id, { groups: Math.max(1, option.group_count), mode: "snake" });
+        await api.admin.events.drawApply(event.id, {
+          groups: Math.max(1, option.group_count),
+          mode: "snake",
+          force: played > 0,
+        });
         await api.admin.events.finalGroups(event.id, {
           advance: finalAdvance ?? option.advance ?? 2,
           finals: finalFinals ?? option.finals ?? 2,
@@ -1239,6 +1271,7 @@ function SchemeTab({
         await api.admin.events.drawApply(event.id, {
           groups: option.id === "round_robin" ? 1 : Math.max(1, option.group_count),
           mode: "snake",
+          force: played > 0,
         });
       }
       toast.success("Система применена");
@@ -1804,6 +1837,8 @@ export default function EventBoardPage() {
   const event = eventDetail.data?.item.event;
   const entrants = eventDetail.data?.item.entrants ?? [];
   const stages = eventDetail.data?.item.board.stages ?? [];
+  // Сыгранные встречи: при смене системы их счёт пропадёт.
+  const playedInEvent = playedMatches(stages);
   const places = eventDetail.data?.item.places ?? [];
 
   const publish = async (value: boolean) => {
@@ -2120,7 +2155,9 @@ export default function EventBoardPage() {
               reload={reloadEvent}
             />
           )}
-          {tab === "scheme" && <SchemeTab event={event} canEdit={canEdit} onApplied={schemeApplied} />}
+          {tab === "scheme" && (
+            <SchemeTab event={event} played={playedInEvent} canEdit={canEdit} onApplied={schemeApplied} />
+          )}
           {tab === "results" && (
             <ResultsTab
               // При смене разряда поля настроек берут значения заново: без key

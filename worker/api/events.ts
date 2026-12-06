@@ -8,6 +8,7 @@ import {
   addNamedEntrants,
   addEvent,
   autoSchedule,
+  countPlayedMatches,
   createEventTournament,
   drawBracket,
   drawDouble,
@@ -351,6 +352,21 @@ async function drawPreviewRoute(env: Env, eventId: string, request: Request): Pr
   }
 }
 
+/**
+ * Замена этапов стирает встречи вместе со счётом. Без force отказываем:
+ * случайный клик по системе не должен забрать результаты дня.
+ */
+async function assertStagesReplaceable(env: Env, eventId: string, force: boolean): Promise<void> {
+  if (force) return;
+  const played = await countPlayedMatches(env, eventId);
+  if (played === 0) return;
+  throw new ApiProblem(
+    409,
+    "played_matches",
+    `Сыгранных встреч в разряде: ${played}. Замена этапов сотрёт их счёт — подтвердите замену.`,
+  );
+}
+
 async function drawApplyRoute(
   env: Env,
   user: SessionUser,
@@ -359,6 +375,7 @@ async function drawApplyRoute(
 ): Promise<Response> {
   const body = await readJson(request);
   const event = await eventOrThrow(env, eventId);
+  await assertStagesReplaceable(env, eventId, body.force === true);
   const groupCount = Math.min(32, Math.max(1, int(body.groups, 4)));
   const mode = drawMode(str(body.mode, 20));
   try {
@@ -392,8 +409,11 @@ async function doubleRoute(
   env: Env,
   user: SessionUser,
   eventId: string,
+  request: Request,
 ): Promise<Response> {
+  const body = await readJson(request);
   const event = await eventOrThrow(env, eventId);
+  await assertStagesReplaceable(env, eventId, body.force === true);
   try {
     const result = await drawDouble(env, event);
     await audit(env, user, "update", "event_double", eventId, `участников: ${result.qualifiers}`);
@@ -667,7 +687,7 @@ export async function handleEventsAdmin(
     if (action === "final-groups" && method === "POST")
       return finalGroupsRoute(env, user, id, request);
     if (action === "cross-matches" && method === "POST") return crossRoute(env, user, id);
-    if (action === "double" && method === "POST") return doubleRoute(env, user, id);
+    if (action === "double" && method === "POST") return doubleRoute(env, user, id, request);
     if (action === "options" && isRead) return optionsRoute(env, id);
     if (action === "schedule" && method === "POST") return scheduleRoute(env, user, id, request);
     if (action === "finish" && method === "POST") return finishRoute(env, user, id);
