@@ -359,7 +359,7 @@ function GroupCard({
             <table className="table-excel text-xs">
             <thead className="bg-white text-graphite-500">
               <tr className="border-b border-navy-100">
-                <th className="px-2 py-1.5 text-left">#</th>
+                <th className="px-2 py-1.5 text-left">Место</th>
                 <th className="min-w-[7rem] px-2 py-1.5 text-left">Участник</th>
                 <th className="px-2 py-1.5 text-center">И</th>
                 <th className="px-2 py-1.5 text-center">В</th>
