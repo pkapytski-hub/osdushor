@@ -62,19 +62,23 @@ export default function RatingPage() {
   }, [search]);
 
   const rating = useAsync(
-    (signal) => api.public.rating({ q: query, year, gender, scope }, signal),
-    [query, year, gender, scope],
+    (signal) =>
+      api.public.rating(
+        { q: query, year, gender, scope, league: league ? String(league) : "" },
+        signal,
+      ),
+    [query, year, gender, scope, league],
   );
   const items = rating.data?.items ?? [];
-  // Лигу фильтруем на месте: места и лиги в ответе сквозные по всему рейтингу.
-  const filtered = league ? items.filter((item) => item.league === league) : items;
-    // Групповой зачёт работает, только если у найденных есть группа: архивные
+  // Лига фильтруется на сервере: места нумеруются внутри выбранной лиги,
+  // поэтому фильтр участвует в запросе, а не отсекается в браузере.
+  // Групповой зачёт работает, только если у найденных есть группа: архивные
   // спортсмены вне рейтинга, и тогда остаётся общий список без пустой колонки.
-  const grouped = scope !== "overall" && filtered.some((item) => item.group);
+  const grouped = scope !== "overall" && items.some((item) => item.group);
   // В групповом зачёте список идёт по группам, внутри группы — по её местам.
   const visibleItems = !grouped
-    ? filtered
-    : [...filtered].sort(
+    ? items
+    : [...items].sort(
             (left, right) =>
               groupOrder(left.group?.label).localeCompare(groupOrder(right.group?.label), "ru") ||
               (left.group?.place ?? 0) - (right.group?.place ?? 0),
@@ -324,8 +328,10 @@ export default function RatingPage() {
                   </p>
                   <p className="mt-2">
                     Места в группе считаются внутри выбранного зачёта: у юношей и девушек,
-                    у каждого года рождения свой номер один. Балл при этом остаётся общим —
-                    групповая таблица рейтинг не меняет.
+                    если в фильтре выбран год рождения, весь список — одна возрастная категория
+                    «2013 и моложе»: в неё входят и младшие, а места идут подряд. Без выбранного года
+                    каждый год считается отдельно, места только внутри него. Балл при этом остаётся
+                    общим — зачёты рейтинг не меняют.
                   </p>
                   <p className="mt-2">
                     Спортсмен, впервые сыгравший турнир, сразу попадает в список рейтинга — с тем рейтингом,

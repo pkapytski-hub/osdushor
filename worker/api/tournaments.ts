@@ -9,6 +9,7 @@ import {
   GROUP_MAX_SIZE,
   GROUP_MIN_SIZE,
   groupMatches,
+  LEAGUE_FIRST_MIN_RATING,
   leagueForRating,
   leagueStartTime,
   leagueTitle,
@@ -24,7 +25,7 @@ import {
   type ParticipantInput,
 } from "../lib/tournament";
 import { applyRatings, revertRatings, type RatingPlace } from "../lib/rating";
-import { assignGroupPlaces, parseRatingScope } from "../lib/rating-groups";
+import { assignGroupPlaces, parseRatingScope, placeWithinList } from "../lib/rating-groups";
 import {
   bracketRounds,
   computePlaces as computeStagePlaces,
@@ -1210,6 +1211,10 @@ export async function listRating(env: Env, url: URL): Promise<Response> {
   const query = str(url.searchParams.get("q") ?? "", 120);
   const year = str(url.searchParams.get("year") ?? "", 4);
   const gender = str(url.searchParams.get("gender") ?? "", 1);
+  // Лига: 1 — от 200 баллов, 2 — ниже. Фильтр идёт на сервере, чтобы места
+  // считались внутри выбранной лиги, а не по всему рейтингу школы.
+  const leagueParam = str(url.searchParams.get("league") ?? "", 1);
+  const league = leagueParam === "1" ? 1 : leagueParam === "2" ? 2 : null;
   // Зачёт: общий или места внутри пола / года рождения. На балл не влияет.
   const scope = parseRatingScope(str(url.searchParams.get("scope") ?? "", 12));
   const where = ["is_active = 1"];
@@ -1227,6 +1232,13 @@ export async function listRating(env: Env, url: URL): Promise<Response> {
   if (gender === "m" || gender === "f") {
     where.push("gender = ?");
     params.push(gender);
+  }
+  if (league === 1) {
+    where.push("rating >= ?");
+    params.push(LEAGUE_FIRST_MIN_RATING);
+  } else if (league === 2) {
+    where.push("rating < ?");
+    params.push(LEAGUE_FIRST_MIN_RATING);
   }
   const { results } = await env.DB.prepare(
     `SELECT id, full_name, birth_year, gender, rating, is_archived FROM athletes
@@ -1246,23 +1258,57 @@ export async function listRating(env: Env, url: URL): Promise<Response> {
       WHERE is_active = 1 AND is_archived = 0 AND birth_year IS NOT NULL
       ORDER BY birth_year DESC`,
   ).all<{ birth_year: number }>();
-  // Место считается по всему рейтингу школы, а не по отфильтрованному списку:
-  // при фильтре по году рождения номера мест тоже сквозные. Лига — от рейтинга:
-  // 200 и больше — первая, 199 и меньше — вторая.
+  // Место сквозное только в полном списке: при фильтре по лиге, полу или
+  // году нумерация идёт внутри выбранной группы — иначе после «Мужской»
+  // шли 1, 4, 7, 10 — номера общего рейтинга. При поиске место сквозное.
+  // Лига — всегда от рейтинга: 200 и больше — первая, 199 и меньше — вторая.
   const ranks = await globalRanks(env);
-  // Групповые места считаются по всему рейтингу, а не по отфильтрованному
-  // списку: при поиске и фильтрах номер внутри группы не должен меняться.
+  const narrowed =
+    league !== null || gender === "m" || gender === "f" || /^\d{4}$/.test(year);
+  const filteredPlaces =
+    narrowed && !query
+      ? placeWithinList(
+          (results ?? []).map((row) => ({ id: String(row.id), rating: Number(row.rating ?? 0) })),
+        )
+      : null;
+  // Групповые места считаются по всему рейтингу, а при выбранной лиге —
+  // по её спортсменам: при поиске номер внутри группы не меняется.
+  // Зачёт по году с выбранным годом считается по показанному списку: те же
+  // фильтры пола и лиги, поэтому места в категории идут подряд, 1, 2, 3.
+  const yearCategory = scope === "year" && /^\d{4}$/.test(year);
+  const groupFilters = ["is_active = 1", "is_archived = 0"];
+  const groupParams: unknown[] = [];
+  if (yearCategory) {
+    groupFilters.push("birth_year >= ?");
+    groupParams.push(Number(year));
+    if (gender === "m" || gender === "f") {
+      groupFilters.push("gender = ?");
+      groupParams.push(gender);
+    }
+    if (league === 1) {
+      groupFilters.push("rating >= ?");
+      groupParams.push(LEAGUE_FIRST_MIN_RATING);
+    } else if (league === 2) {
+      groupFilters.push("rating < ?");
+      groupParams.push(LEAGUE_FIRST_MIN_RATING);
+    }
+  }
+  const groupColumns = "SELECT id, full_name, gender, birth_year, rating FROM athletes";
+  const groupStatement = yearCategory
+    ? env.DB.prepare(`${groupColumns} WHERE ${groupFilters.join(" AND ")}`).bind(...groupParams)
+    : league === null
+      ? env.DB.prepare(`${groupColumns} WHERE is_active = 1 AND is_archived = 0`)
+      : env.DB.prepare(
+          `${groupColumns} WHERE is_active = 1 AND is_archived = 0 AND rating ${
+            league === 1 ? ">=" : "<"
+          } ?`,
+        ).bind(LEAGUE_FIRST_MIN_RATING);
+  const groupRows = await groupStatement.all<Record<string, unknown>>();
   const groupPlaces =
     scope === "overall"
       ? new Map()
       : assignGroupPlaces(
-          (
-            await env.DB.prepare(
-              `SELECT id, full_name, gender, birth_year, rating FROM athletes
-                WHERE is_active = 1 AND is_archived = 0
-                ORDER BY rating DESC, full_name`,
-            ).all<Record<string, unknown>>()
-          ).results?.map((row) => ({
+          (groupRows.results ?? []).map((row) => ({
             id: String(row.id),
             full_name: String(row.full_name),
             gender: row.gender == null ? "" : String(row.gender),
@@ -1270,6 +1316,7 @@ export async function listRating(env: Env, url: URL): Promise<Response> {
             rating: Number(row.rating ?? 0),
           })) ?? [],
           scope,
+          /^\d{4}$/.test(year) ? Number(year) : null,
         );
   return ok({
     items: visible.map((row) => {
@@ -1281,9 +1328,8 @@ export async function listRating(env: Env, url: URL): Promise<Response> {
         gender: row.gender,
         rating: Number(row.rating ?? 0),
         is_archived: Number(row.is_archived ?? 0),
-        // Место сквозное: при фильтрах номер остаётся тем же, что в общем списке.
         // У архивных места нет — они вне рейтинга и в лигах не участвуют.
-        place: rank ?? null,
+        place: filteredPlaces?.get(String(row.id)) ?? rank ?? null,
         league: rank ? leagueForRating(Number(row.rating ?? 0)) : null,
         // Архивный спортсмен вне рейтинга, значит и вне групп.
         group: rank ? groupPlaces.get(String(row.id)) ?? null : null,

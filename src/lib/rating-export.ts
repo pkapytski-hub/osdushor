@@ -28,7 +28,7 @@ function buildSheets(items: AthleteRating[]): Sheet<Blob>[] {
     .map(([league, rows]) => {
       const data: SheetData = [
         [
-          { value: "Место в школе", ...HEADER },
+          { value: "Место", ...HEADER },
           { value: "Место в лиге", ...HEADER },
           { value: "Спортсмен", ...HEADER },
           { value: "Год рождения", ...HEADER },
@@ -36,7 +36,8 @@ function buildSheets(items: AthleteRating[]): Sheet<Blob>[] {
           { value: "Рейтинг", ...HEADER },
         ],
         ...rows.map((row, index): Row => [
-          { value: row.place ?? 0, type: Number, align: "left" },
+          // Место как на экране: в групповом зачёте — место в группе.
+          { value: row.group?.place ?? row.place ?? 0, type: Number, align: "left" },
           { value: index + 1, type: Number, align: "left" },
           { value: row.full_name, type: String },
           row.birth_year ? { value: row.birth_year, type: Number, align: "left" } : null,
