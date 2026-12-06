@@ -893,7 +893,7 @@ function DrawTab({
 
   // Группы + стыковые матчи: второй этап строится, когда таблицы групп готовы.
   const crossMatches = async () => {
-    if (!window.confirm("Построить стыковые матчи? Они строятся по таблицам групп, прежние стыковые пары будут заменены.")) return;
+    if (!window.confirm("Построить стыковые матчи? Они строятся по таблицам групп, а прежние стыковые пары и сетка будут заменены. Групповой этап и его результаты останутся.")) return;
     setBusy(true);
     try {
       const result = await api.admin.events.crossMatches(event.id);
@@ -1038,7 +1038,7 @@ function DrawTab({
           <button type="button" className="btn btn-outline btn-sm" onClick={bracket} disabled={busy || !canEdit}>
             <Trophy size={14} aria-hidden="true" /> Построить сетку
           </button>
-          {groupStage && !bracketStage && (
+          {groupStage && (
             <button type="button" className="btn btn-outline btn-sm" onClick={crossMatches} disabled={busy || !canEdit}>
               Стыковые матчи
             </button>
@@ -1050,7 +1050,7 @@ function DrawTab({
           </p>
         )}
         <p className="mt-3 text-xs text-graphite-500">
-          Змейкой группы получаются равными по силе. Равномерно — сильнейшие расходятся по кругу. По рейтингу — группы идут блоками: сильнейшие в первой, слабейшие в последней. Сетка строится из победителей групп или, если групп нет, из всех участников по посеву.
+          Змейкой группы получаются равными по силе. Равномерно — сильнейшие расходятся по кругу. По рейтингу — группы идут блоками: сильнейшие в первой, слабейшие в последней. Сетка строится из победителей групп или, если групп нет, из всех участников по посеву. Стыковые матчи строятся по местам в группах и заменяют сетку, если она уже построена.
         </p>
         {bracketSeats > 0 && (
           <p className="mt-1 text-xs text-graphite-700">
