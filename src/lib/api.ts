@@ -550,6 +550,13 @@ export const api = {
           "POST",
           payload,
         ),
+      /** Группы + стыковые матчи: второй этап — группы по равным местам. */
+      crossMatches: (id: string) =>
+        mutate<{ matches: number; qualifiers: number; item: { stages: EventBoardStage[] } }>(
+          `/api/admin/events/events/${encodeURIComponent(id)}/cross-matches`,
+          "POST",
+          {},
+        ),
       /** Двойная олимпийская: верхняя и нижняя сетки, гранд-финал. */
       double: (id: string) =>
         mutate<{ matches: number; qualifiers: number; item: { stages: EventBoardStage[] } }>(

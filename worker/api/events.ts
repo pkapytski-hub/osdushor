@@ -11,6 +11,7 @@ import {
   createEventTournament,
   drawBracket,
   drawDouble,
+  drawCrossMatches,
   drawFinalGroups,
   drawGroups,
   finishEvent,
@@ -423,6 +424,32 @@ async function finalGroupsRoute(
   }
 }
 
+async function crossRoute(
+  env: Env,
+  user: SessionUser,
+  eventId: string,
+): Promise<Response> {
+  const event = await eventOrThrow(env, eventId);
+  try {
+    const result = await drawCrossMatches(env, event);
+    await audit(
+      env,
+      user,
+      "update",
+      "event_cross_matches",
+      eventId,
+      `участников: ${result.qualifiers}`,
+    );
+    return ok({ ...result, item: await loadBoard(env, event) });
+  } catch (error) {
+    throw new ApiProblem(
+      400,
+      "cross_matches_failed",
+      error instanceof Error ? error.message : "Не удалось построить стыковые матчи.",
+    );
+  }
+}
+
 async function optionsRoute(env: Env, eventId: string): Promise<Response> {
   const event = await eventOrThrow(env, eventId);
   const tournament = await tournamentRow(env, event.tournament_id);
@@ -625,6 +652,7 @@ export async function handleEventsAdmin(
     if (action === "bracket" && method === "POST") return bracketRoute(env, user, id, request);
     if (action === "final-groups" && method === "POST")
       return finalGroupsRoute(env, user, id, request);
+    if (action === "cross-matches" && method === "POST") return crossRoute(env, user, id);
     if (action === "double" && method === "POST") return doubleRoute(env, user, id);
     if (action === "options" && isRead) return optionsRoute(env, id);
     if (action === "schedule" && method === "POST") return scheduleRoute(env, user, id, request);

@@ -891,6 +891,21 @@ function DrawTab({
     }
   };
 
+  // Группы + стыковые матчи: второй этап строится, когда таблицы групп готовы.
+  const crossMatches = async () => {
+    if (!window.confirm("Построить стыковые матчи? Они строятся по таблицам групп, прежние стыковые пары будут заменены.")) return;
+    setBusy(true);
+    try {
+      const result = await api.admin.events.crossMatches(event.id);
+      toast.success(`Стыковые матчи: встреч ${result.matches}`);
+      reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось построить стыковые матчи");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const makeDouble = async () => {
     if (
       stages.length > 0 &&
@@ -1023,6 +1038,11 @@ function DrawTab({
           <button type="button" className="btn btn-outline btn-sm" onClick={bracket} disabled={busy || !canEdit}>
             <Trophy size={14} aria-hidden="true" /> Построить сетку
           </button>
+          {groupStage && !bracketStage && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={crossMatches} disabled={busy || !canEdit}>
+              Стыковые матчи
+            </button>
+          )}
         </div>
         {stages.length === 0 && (
           <p className="mt-3 border-l-2 border-accent-600/40 bg-accent-50/60 px-3 py-2 text-xs text-graphite-700">

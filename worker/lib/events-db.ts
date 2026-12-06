@@ -33,7 +33,13 @@ import {
 import { roundLabel } from "./events";
 import { normalizePersonName } from "./names";
 import { setsToWin, winnerDelta, loserDelta } from "./tournament";
-import { finalGroupTiers } from "./stages";
+import { crossGroupTitle, crossPlaceRanges, crossTiers, finalGroupTiers } from "./stages";
+
+/** Подпись стыковой группы: она записана в параметрах этапа. */
+function crossGroupTitleFrom(params: Record<string, unknown>, no: number): string {
+  const titles = Array.isArray(params.group_titles) ? params.group_titles.map(String) : [];
+  return titles[no - 1] ?? `Стыковые ${no}`;
+}
 
 export interface EventTournamentRow {
   id: string;
@@ -1232,6 +1238,9 @@ export async function drawFinalGroups(
   const entries = await loadStageEntries(env, groupStage.id, entrants);
   const matches = await loadMatches(env, groupStage.id);
   const numbers = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
+  if (new Set(entries.map((entry) => entry.group_no ?? 1)).size < 2) {
+    throw new Error("Стыковые матчи строятся, когда в разряде две группы и больше.");
+  }
   const take = Math.max(1, advance);
   // Место в группе первого этапа решает, в какой финал человек попадёт:
   // в финале А — первые места групп, в финале Б — следующие и так далее.
@@ -1463,9 +1472,11 @@ export async function loadBoard(env: Env, event: EventRow): Promise<{ stages: Bo
         title: double
           ? doubleSectionTitle(no)
           : stage.kind === "groups"
-            ? stage.params.final_groups
-              ? finalGroupTitle(no)
-              : groupTitle(no)
+            ? stage.params.cross
+              ? crossGroupTitleFrom(stage.params, no)
+              : stage.params.final_groups
+                ? finalGroupTitle(no)
+                : groupTitle(no)
             : `Финал ${no}`,
         standings: rows.map((row) => ({
           entrant_id: row.athlete_id,
@@ -1612,6 +1623,8 @@ async function writeScore(
   const matchId = String(row.id);
   const stageId = String(row.stage_id);
   // Сначала проверка: если финалы уже сыграны, счёт групп менять нельзя.
+  const crossBlock = await crossProblem(env, stageId);
+  if (crossBlock) throw new Error(crossBlock);
   const problem = await finalGroupsProblem(env, stageId);
   if (problem) throw new Error(problem);
   const winner = matchWinner(String(row.entrant_a), String(row.entrant_b), setsA, setsB);
@@ -1651,6 +1664,7 @@ async function writeScore(
   ]);
   await rebuildScoredStage(env, stageId);
   await syncFinalGroups(env, stageId);
+  await syncCrossMatches(env, stageId);
 }
 
 /** Счёт по партиям с очками: «11:7 11:9» → партии и победитель. */
@@ -1704,6 +1718,8 @@ export async function resetScore(env: Env, matchId: string): Promise<void> {
     .bind(matchId)
     .first<{ stage_id: string; round: number }>();
   if (row) {
+    const crossBlock = await crossProblem(env, row.stage_id);
+    if (crossBlock) throw new Error(crossBlock);
     const problem = await finalGroupsProblem(env, row.stage_id);
     if (problem) throw new Error(problem);
   }
@@ -1719,6 +1735,7 @@ export async function resetScore(env: Env, matchId: string): Promise<void> {
   if (row) {
     await rebuildScoredStage(env, row.stage_id);
     await syncFinalGroups(env, row.stage_id);
+    await syncCrossMatches(env, row.stage_id);
   }
 }
 
@@ -2008,6 +2025,138 @@ export interface PlaceRow {
   losses?: number;
 }
 
+/**
+ * «Группы + стыковые матчи»: второй этап — группы по равным местам первого.
+ * Первые места групп играют между собой за первое, вторые — за следующие.
+ * Строится только по готовым таблицам: иначе пары выйдут случайными.
+ */
+export async function drawCrossMatches(
+  env: Env,
+  event: EventRow,
+  keepIfSame = false,
+): Promise<{ matches: number; qualifiers: number }> {
+  const entrants = (await listEntrants(env, event.id)).filter(
+    (entrant) => entrant.status !== "withdrawn",
+  );
+  const stages = await loadStages(env, event.id);
+  const groupStage = stages.find((stage) => stage.kind === "groups" && stage.params.cross !== true);
+  if (!groupStage) throw new Error("Сначала проведите жеребьёвку по группам.");
+  const entries = await loadStageEntries(env, groupStage.id, entrants);
+  const matches = await loadMatches(env, groupStage.id);
+  if (matches.some((match) => match.entrant_a && match.entrant_b && match.sets_a === null)) {
+    throw new Error(
+      "Сначала доиграйте групповой этап: стыковые матчи строятся по таблицам групп.",
+    );
+  }
+  const numbers = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
+  const tableInput = tableMatches(matches);
+  const tables = numbers.map((no) => ({
+    groupNo: no,
+    rows: groupStandings(entries, tableInput, no),
+  }));
+  const tiers = crossTiers(tables);
+  const titles = crossPlaceRanges(tiers.map((tier) => tier.length)).map(([from, to]) =>
+    crossGroupTitle(from, to),
+  );
+  const crossEntries: DrawnEntrant[] = [];
+  tiers.forEach((tier, index) => {
+    tier.forEach((item, position) => {
+      const entry = entries.find((candidate) => candidate.id === item.row.athlete_id);
+      if (!entry) return;
+      crossEntries.push({ ...entry, group_no: index + 1, seed: position + 1 });
+    });
+  });
+  if (crossEntries.length < 2) throw new Error("Для стыковых матчей нужно хотя бы два участника.");
+  const current = stages.find((stage) => stage.params.cross === true);
+  if (current && keepIfSame) {
+    const currentEntries = await loadStageEntries(env, current.id, entrants);
+    const key = (entry: DrawnEntrant): string => `${entry.group_no ?? 1}:${entry.id}`;
+    if (currentEntries.map(key).sort().join("|") === crossEntries.map(key).sort().join("|")) {
+      return {
+        matches: (await loadMatches(env, current.id)).length,
+        qualifiers: crossEntries.length,
+      };
+    }
+  }
+  // Второй этап заменяется: групповой остаётся, по его таблицам считаются места.
+  await env.DB.prepare("DELETE FROM event_stages WHERE event_id = ? AND ordinal > ?")
+    .bind(event.id, groupStage.ordinal)
+    .run();
+  const plan = groupMatchPlan(crossEntries);
+  await insertStage(
+    env,
+    event.id,
+    groupStage.ordinal + 1,
+    "groups",
+    "Стыковые матчи",
+    { cross: true, group_titles: titles },
+    crossEntries.map((entry) => ({ id: entry.id, group_no: entry.group_no, seed: entry.seed })),
+    plan,
+  );
+  await env.DB.prepare(
+    "INSERT INTO draw_revisions (id, event_id, action, after) VALUES (?, ?, 'confirm', ?)",
+  )
+    .bind(uuid(), event.id, JSON.stringify({ cross: true, qualifiers: crossEntries.length }))
+    .run();
+  return { matches: plan.length, qualifiers: crossEntries.length };
+}
+
+async function crossContext(
+  env: Env,
+  stageId: string,
+): Promise<{ eventId: string; crossStageId: string } | null> {
+  const stage = await env.DB.prepare("SELECT event_id, kind FROM event_stages WHERE id = ?")
+    .bind(stageId)
+    .first<{ event_id: string; kind: string }>();
+  if (!stage || stage.kind !== "groups") return null;
+  const stages = await loadStages(env, stage.event_id);
+  const crossStage = stages.find((item) => item.params.cross === true);
+  if (!crossStage) return null;
+  const firstGroup = stages.find(
+    (item) => item.kind === "groups" && item.ordinal < crossStage.ordinal,
+  );
+  if (!firstGroup || firstGroup.id !== stageId) return null;
+  return { eventId: stage.event_id, crossStageId: crossStage.id };
+}
+
+/**
+ * Правка таблицы групп меняет стыковые пары, а с ними и сыгранные стыковые
+ * встречи. Если счёт там уже есть, лучше отказать, чем испортить места.
+ */
+async function crossProblem(env: Env, stageId: string): Promise<string | null> {
+  const context = await crossContext(env, stageId);
+  if (!context) return null;
+  const matches = await loadMatches(env, context.crossStageId);
+  if (!matches.some((match) => match.sets_a !== null)) return null;
+  return "В стыковых матчах уже введён счёт. Если поменять таблицу групп, пары станут другими. Сначала очистите счёт стыковых матчей.";
+}
+
+/** Пересобирает стыковые пары после правки таблицы групп. */
+async function syncCrossMatches(env: Env, stageId: string): Promise<void> {
+  const context = await crossContext(env, stageId);
+  if (!context) return;
+  const event = await loadEvent(env, context.eventId);
+  if (!event) return;
+  const stages = await loadStages(env, context.eventId);
+  const groupStage = stages.find((stage) => stage.kind === "groups" && stage.params.cross !== true);
+  if (!groupStage) return;
+  const groupMatches = await loadMatches(env, groupStage.id);
+  if (groupMatches.some((match) => match.entrant_a && match.entrant_b && match.sets_a === null)) {
+    // Таблица групп снова неполная: стыковые пары уже не верны.
+    await env.DB.prepare("DELETE FROM event_stages WHERE event_id = ? AND ordinal > ?")
+      .bind(context.eventId, groupStage.ordinal)
+      .run();
+    return;
+  }
+  await drawCrossMatches(env, event, true);
+  // Пересборка помечает разряд как «жеребьёвка»: статус возвращаем прежний.
+  if (event.status === "running" || event.status === "finished") {
+    await env.DB.prepare("UPDATE tournament_events SET status = ? WHERE id = ?")
+      .bind(event.status, event.id)
+      .run();
+  }
+}
+
 export async function finishEvent(
   env: Env,
   event: EventRow,
@@ -2027,8 +2176,17 @@ export async function finishEvent(
   const doubleStage = bracketStage?.params.format === "double" ? bracketStage : null;
   const lastStage = stages[stages.length - 1];
   // «Группы + финальные группы»: сетки нет, этапов два, последний — группы.
+  // «Группы + стыковые матчи»: этапов два, последний — стыковые группы.
+  const crossStage =
+    !bracketStage && stages.length > 1 && lastStage.kind === "groups" && lastStage.params.cross === true
+      ? lastStage
+      : null;
   const finalStage =
-    !bracketStage && stages.length > 1 && stages[0].kind === "groups" && lastStage.kind === "groups"
+    !crossStage &&
+    !bracketStage &&
+    stages.length > 1 &&
+    stages[0].kind === "groups" &&
+    lastStage.kind === "groups"
       ? lastStage
       : null;
   const places = new Map<string, number>();
@@ -2078,6 +2236,26 @@ export async function finishEvent(
           notes.set(row.athlete_id, `Группа ${String.fromCharCode(64 + no)}`);
           next += 1;
         }
+      }
+    }
+  } else if (crossStage) {
+    // Стыковые группы идут по порядку мест: группа за 1–2 места даёт первые
+    // два места, следующая — 3–4 и так далее.
+    const titles = Array.isArray(crossStage.params.group_titles)
+      ? crossStage.params.group_titles.map(String)
+      : [];
+    const crossEntries = await loadStageEntries(env, crossStage.id, entrants);
+    const crossMatches = await loadMatches(env, crossStage.id);
+    const crossNumbers = [...new Set(crossEntries.map((entry) => entry.group_no ?? 1))].sort(
+      (a, b) => a - b,
+    );
+    const crossTableInput = tableMatches(crossMatches);
+    let next = 1;
+    for (const no of crossNumbers) {
+      for (const row of groupStandings(crossEntries, crossTableInput, no)) {
+        places.set(row.athlete_id, next);
+        notes.set(row.athlete_id, titles[no - 1] ?? `Стыковые ${no}`);
+        next += 1;
       }
     }
   } else if (finalStage) {

@@ -362,9 +362,18 @@ function buildBracketMatches(
 
 function makeStage(no: number, recipe: SchemeStage, entries: StageEntry[]): Stage {
   if (recipe.kind === "groups") {
-    const groups = groupNumbers(entries).map((groupNo) => ({
+    const numbers = groupNumbers(entries);
+    // Стыковые группы подписаны местами, которые разыгрывают.
+    const ranges = crossPlaceRanges(
+      numbers.map((groupNo) => entries.filter((entry) => entry.group_no === groupNo).length),
+    );
+    const groups = numbers.map((groupNo, index) => ({
       no: groupNo,
-      title: recipe.finalGroups ? `Финал ${groupLetter(groupNo)}` : `Группа ${groupLetter(groupNo)}`,
+      title: recipe.cross
+        ? crossGroupTitle(ranges[index][0], ranges[index][1])
+        : recipe.finalGroups
+          ? `Финал ${groupLetter(groupNo)}`
+          : `Группа ${groupLetter(groupNo)}`,
     }));
     return {
       no,
@@ -609,6 +618,56 @@ function bracketEntry(item: Qualifier, index: number, bracketNo: number, stageNo
  * Группа из одного человека не играется, поэтому такого добавляем к
  * последнему финалу — иначе этап завис бы без встреч.
  */
+/**
+ * Стыковые группы: в одну группу идут занявшие одинаковое место в своих
+ * группах первого этапа — первые места между собой, вторые между собой и так
+ * далее. Группа из одного человека ни с кем не встречается, но остаётся в
+ * списке: её место определено позицией в своей группе.
+ */
+export function crossTiers<T>(
+  tables: Array<{ groupNo: number; rows: T[] }>,
+): Array<Array<{ groupNo: number; row: T }>> {
+  const depth = Math.max(0, ...tables.map((table) => table.rows.length));
+  const tiers: Array<Array<{ groupNo: number; row: T }>> = [];
+  for (let place = 1; place <= depth; place += 1) {
+    const tier: Array<{ groupNo: number; row: T }> = [];
+    for (const table of tables) {
+      const row = table.rows[place - 1];
+      if (row !== undefined) tier.push({ groupNo: table.groupNo, row });
+    }
+    if (tier.length > 0) tiers.push(tier);
+  }
+  return tiers;
+}
+
+/** Диапазоны мест стыковых групп: 2, 2, 2 → 1–2, 3–4, 5–6. */
+export function crossPlaceRanges(widths: number[]): Array<[number, number]> {
+  let next = 1;
+  return widths.map((width) => {
+    const from = next;
+    next += width;
+    return [from, next - 1] as [number, number];
+  });
+}
+
+/** Подпись стыковой группы: «Стыковые за 1–2 места». */
+export function crossGroupTitle(from: number, to: number): string {
+  return from === to
+    ? `Стыковые за ${from} место`
+    : `Стыковые за ${from}–${to} места`;
+}
+
+/** Сколько человек попадёт в каждую стыковую группу при таких размерах групп. */
+export function crossGroupSizes(groupSizes: number[]): number[] {
+  const depth = Math.max(0, ...groupSizes);
+  const sizes: number[] = [];
+  for (let place = 1; place <= depth; place += 1) {
+    const size = groupSizes.filter((groupSize) => groupSize >= place).length;
+    if (size > 0) sizes.push(size);
+  }
+  return sizes;
+}
+
 export function finalGroupTiers<T>(
   tables: Array<{ groupNo: number; rows: T[] }>,
   advance: number,
@@ -665,6 +724,19 @@ function advanceEntries(previous: Stage, next: SchemeStage): StageEntry[] {
       rows: stageTable(previous, groupNo),
     }));
     const tiers = finalGroupTiers(tables, previous.recipe.advance, next.finals);
+    // Стыковые матчи: место в группе решает, с кем человек встретится.
+    if (next.cross) {
+      // Одна группа — стыковать нечего: все места уже разыграны в ней.
+      if (tables.length < 2) return [];
+      const crossTierList = crossTiers(tables);
+      if (crossTierList.flat().length < 2) return [];
+      return crossTierList.flatMap((tier, groupIndex) =>
+        tier.map((item, position) => ({
+          ...bracketEntry(item, position, groupIndex + 1, previous.no),
+          source_place: position + 1,
+        })),
+      );
+    }
     if (tiers.flat().length < 2) return [];
     return tiers.flatMap((tier, groupIndex) =>
       tier.map((item, position) => bracketEntry(item, position, groupIndex + 1, previous.no)),

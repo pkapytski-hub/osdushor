@@ -15,7 +15,8 @@ export type SchemeId =
   | "groups"
   | "groups_bracket"
   | "groups_two_finals"
-  | "groups_final_groups";
+  | "groups_final_groups"
+  | "groups_cross";
 
 export type StageKind = "groups" | "bracket";
 
@@ -37,6 +38,11 @@ export interface SchemeStage {
   splitByGender?: boolean;
   /** Групповой этап, который играют вышедшие: заголовок «Финал А», «Финал Б». */
   finalGroups?: boolean;
+  /**
+   * Стыковые матчи: второй этап — группы по равным местам. Первые места
+   * первого этапа играют между собой, вторые — между собой и так далее.
+   */
+  cross?: boolean;
 }
 
 export interface Scheme {
@@ -60,6 +66,7 @@ const groups = (options: {
   /** У финальных групп — их число; у первого этапа — сколько их будет. */
   finals?: number;
   finalGroups?: boolean;
+  cross?: boolean;
 }): SchemeStage => ({
   kind: "groups",
   title: options.title,
@@ -69,6 +76,7 @@ const groups = (options: {
   finals: options.finals ?? 1,
   allPlaces: false,
   finalGroups: options.finalGroups,
+  cross: options.cross,
 });
 
 const bracket = (options: {
@@ -161,6 +169,18 @@ export const SCHEMES: Scheme[] = [
     ],
   },
   {
+    id: "groups_cross",
+    title: "Группы + стыковые матчи",
+    short: "Группы + стыковые",
+    description:
+      "Группы по 5–6 человек (при неровном числе — ровно, сколько получится): после групп каждый играет стыковой матч с тем, кто занял то же место в другой группе. Первые места разыгрывают первое, вторые — следующее и так далее. Если групп три и больше, стыковая группа играет в один круг. Все места разыграны.",
+    flow: "Группы → стыковые матчи",
+    stages: [
+      groups({ title: "Групповой этап", groupSize: 6 }),
+      groups({ title: "Стыковые матчи", groupSize: 0, cross: true }),
+    ],
+  },
+  {
     id: "groups_two_finals",
     title: "Группы + два финала",
     short: "Два финала",
@@ -213,7 +233,12 @@ export function schemeForLegacyFormat(format: string): SchemeId {
  */
 export function legacyFormatForScheme(id: SchemeId): "round_robin" | "groups_playoff" | "olympic" {
   if (id === "bracket" || id === "bracket_split_gender") return "olympic";
-  if (id === "groups_bracket" || id === "groups_two_finals" || id === "groups_final_groups") {
+  if (
+    id === "groups_bracket" ||
+    id === "groups_two_finals" ||
+    id === "groups_final_groups" ||
+    id === "groups_cross"
+  ) {
     return "groups_playoff";
   }
   // «Группы 5–6» — тот же круговой подсчёт, только в нескольких группах:

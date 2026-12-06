@@ -6,7 +6,7 @@
 // места — по правилам из worker/lib/tournament.ts.
 
 import { formatClock, parseClock } from "./schedule";
-import { finalGroupSizes } from "./stages";
+import { crossGroupSizes, finalGroupSizes } from "./stages";
 import {
   bracketOrder,
   bracketRoundLabel,
@@ -733,6 +733,12 @@ export function schemeOptions(input: {
   const finalSizeMin = finalSizes.length > 0 ? Math.min(...finalSizes) : 0;
   const finalSizeMax = finalSizes.length > 0 ? Math.max(...finalSizes) : 0;
   const finalRounds = finalSizes.length > 0 ? Math.max(...finalSizes.map(scheduleRounds)) : 0;
+  // Стыковые матчи: каждый играет с занявшим то же место в другой группе,
+  // поэтому при двух группах это ровно одна встреча на человека.
+  const crossSizes = crossGroupSizes(groupSizes);
+  const crossMatches = crossSizes.reduce((sum, size) => sum + (size * (size - 1)) / 2, 0);
+  const crossRounds = crossSizes.length > 0 ? Math.max(...crossSizes.map(scheduleRounds)) : 0;
+  const crossPerPlayer = crossSizes.length > 0 ? crossSizes[0] - 1 : 0;
 
   return [
     make(
@@ -769,6 +775,18 @@ export function schemeOptions(input: {
       true,
       ["Быстро и привычно", "Сильнейшие встречаются в финале"],
       ["Места ниже призовых делятся по группам", ...groupsGap],
+      { groupCount, groupSize: groupSizeMax },
+    ),
+    make(
+      "groups_cross",
+      "Группы + стыковые матчи",
+      `${groupsWord(groupCount)} ${groupSizePhrase(groupSizeMin, groupSizeMax)}, после групп каждый играет с занявшим то же место в другой группе.`,
+      groupsPlanMatches + crossMatches,
+      [groupSizeMin - 1 + crossPerPlayer, groupSizeMax - 1 + crossPerPlayer],
+      groupRounds + crossRounds,
+      true,
+      ["Каждый играет за своё место", "Встреч немного"],
+      ["Сильные соперники только из своей группы", ...groupsGap],
       { groupCount, groupSize: groupSizeMax },
     ),
     make(
