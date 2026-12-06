@@ -404,7 +404,7 @@ function GroupCard({
             />
           ))}
           {matches.length === 0 && (
-            <p className="px-3 py-4 text-xs text-graphite-500">Соперники ещё не определены.</p>
+            <p className="px-3 py-4 text-xs text-graphite-500">{kind === "groups" && group.standings.length === 1 ? `Без пары — место ${group.standings[0].place}` : "Соперники ещё не определены."}</p>
           )}
         </div>
       </div>
