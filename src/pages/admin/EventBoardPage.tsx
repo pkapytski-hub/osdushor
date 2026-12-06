@@ -359,29 +359,29 @@ function GroupCard({
             <table className="table-excel text-xs">
             <thead className="bg-white text-graphite-500">
               <tr className="border-b border-navy-100">
-                <th className="px-2 py-1.5 text-left">Место</th>
-                <th className="min-w-[7rem] px-2 py-1.5 text-left">Участник</th>
-                <th className="px-2 py-1.5 text-center">И</th>
-                <th className="px-2 py-1.5 text-center">В</th>
-                <th className="px-2 py-1.5 text-center">П</th>
-                <th className="px-2 py-1.5 text-center">Очки</th>
-                <th className="px-2 py-1.5 text-center">Партии</th>
-                <th className="px-2 py-1.5 text-center">±</th>
+                <th className="px-1.5 py-1.5 text-left">Место</th>
+                <th className="min-w-[7rem] px-1.5 py-1.5 text-left">Участник</th>
+                <th className="px-1.5 py-1.5 text-center">И</th>
+                <th className="px-1.5 py-1.5 text-center">В</th>
+                <th className="px-1.5 py-1.5 text-center">П</th>
+                <th className="px-1.5 py-1.5 text-center">Очки</th>
+                <th className="px-1.5 py-1.5 text-center">Партии</th>
+                <th className="px-1.5 py-1.5 text-center">±</th>
               </tr>
             </thead>
             <tbody>
               {group.standings.map((row) => (
                 <tr key={row.entrant_id} className="border-b border-navy-50 last:border-0">
-                  <td className="px-2 py-1.5 text-graphite-500">{row.place}</td>
-                  <td className="px-2 py-1.5 font-medium break-words text-navy-900">{row.name}</td>
-                  <td className="px-2 py-1.5 text-center">{row.played}</td>
-                  <td className="px-2 py-1.5 text-center">{row.wins}</td>
-                  <td className="px-2 py-1.5 text-center">{row.losses}</td>
-                  <td className="px-2 py-1.5 text-center font-semibold">{row.points}</td>
-                  <td className="px-2 py-1.5 text-center">
+                  <td className="px-1.5 py-1.5 text-graphite-500">{row.place}</td>
+                  <td className="px-1.5 py-1.5 font-medium break-words text-navy-900">{row.name}</td>
+                  <td className="px-1.5 py-1.5 text-center">{row.played}</td>
+                  <td className="px-1.5 py-1.5 text-center">{row.wins}</td>
+                  <td className="px-1.5 py-1.5 text-center">{row.losses}</td>
+                  <td className="px-1.5 py-1.5 text-center font-semibold">{row.points}</td>
+                  <td className="px-1.5 py-1.5 text-center">
                     {row.sets_for}:{row.sets_against}
                   </td>
-                  <td className="px-2 py-1.5 text-center">{row.diff > 0 ? `+${row.diff}` : row.diff}</td>
+                  <td className="px-1.5 py-1.5 text-center">{row.diff > 0 ? `+${row.diff}` : row.diff}</td>
                 </tr>
               ))}
             </tbody>
