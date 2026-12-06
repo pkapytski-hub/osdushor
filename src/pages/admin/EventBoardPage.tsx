@@ -899,12 +899,14 @@ function DrawTab({
   event,
   stages,
   entrants,
+  loading,
   canEdit,
   reload,
 }: {
   event: EventAdmin;
   stages: EventBoardStage[];
   entrants: EventEntrant[];
+  loading: boolean;
   canEdit: boolean;
   reload: () => void;
 }) {
@@ -1007,6 +1009,11 @@ function DrawTab({
       setBusy(false);
     }
   };
+
+  // Пока грузятся новые этапы, вместо прежних показываем заглушку.
+  if (loading) {
+    return <p className="text-sm text-graphite-500">Обновляем жеребьёвку…</p>;
+  }
 
   const doubleStage = stages.find(
     (stage) => stage.kind === "bracket" && stage.params.format === "double",
@@ -2097,7 +2104,14 @@ export default function EventBoardPage() {
             <EntriesTab event={event} entrants={entrants} canEdit={canEdit} reload={reloadEvent} />
           )}
           {tab === "draw" && (
-            <DrawTab event={event} stages={stages} entrants={entrants} canEdit={canEdit} reload={reloadEvent} />
+            <DrawTab
+              event={event}
+              stages={stages}
+              entrants={entrants}
+              loading={eventDetail.loading}
+              canEdit={canEdit}
+              reload={reloadEvent}
+            />
           )}
           {tab === "scheme" && <SchemeTab event={event} canEdit={canEdit} reload={reloadEvent} />}
           {tab === "results" && (
