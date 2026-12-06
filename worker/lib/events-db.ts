@@ -1418,6 +1418,15 @@ export async function loadBoard(env: Env, event: EventRow): Promise<{ stages: Bo
         )
       : [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
     const groups: BoardGroup[] = [];
+    // Стыковые группы подписаны диапазоном мест, поэтому и таблица считает
+    // места турнира: первая группа — 1 и 2, вторая — 3 и 4.
+    const crossStarts = new Map<number, number>();
+    if (stage.params.cross === true) {
+      const sizes = numbers.map(
+        (number) => entries.filter((entry) => (entry.group_no ?? 1) === number).length,
+      );
+      crossPlaceRanges(sizes).forEach(([from], index) => crossStarts.set(numbers[index], from));
+    }
     for (const no of numbers) {
       const groupMatches = matches.filter((match) => (match.group_no ?? 1) === no);
       const scheme = doublePlan
@@ -1489,7 +1498,8 @@ export async function loadBoard(env: Env, event: EventRow): Promise<{ stages: Bo
           sets_for: row.sets_for,
           sets_against: row.sets_against,
           diff: row.diff,
-          place: row.place,
+          // В стыковой группе место турнира: «за 3–4 места» — это 3 и 4.
+          place: crossStarts.has(no) ? row.place + (crossStarts.get(no) ?? 1) - 1 : row.place,
         })),
         matches: orderedMatches.map((match) => ({
           ...match,
