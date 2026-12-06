@@ -909,6 +909,29 @@ function replaceQuestion(base: string, played: number): string {
   return `${base}, а счёт уже есть у ${played} ${plural(played, "встречи", "встреч", "встреч")} — он пропадёт безвозвратно. Продолжить?`;
 }
 
+/**
+ * Замена этапов с подтверждением. Если страница о счёте не знает, сервер
+ * ответит 409 и своим числом — тогда спрашиваем ещё раз и повторяем с force.
+ * askFirst — спросить заранее, когда по данным страницы счёта ещё нет.
+ * Возвращает результат run или null, если администратор отказался.
+ */
+async function replaceStages<T>(
+  base: string,
+  played: number,
+  askFirst: boolean,
+  run: (force: boolean) => Promise<T>,
+): Promise<T | null> {
+  if (askFirst && !window.confirm(replaceQuestion(base, played))) return null;
+  try {
+    return await run(played > 0);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== "played_matches") throw error;
+    const actual = Number(error.fields.played) || played;
+    if (!window.confirm(replaceQuestion(base, actual))) return null;
+    return await run(true);
+  }
+}
+
 function DrawTab({
   event,
   stages,
@@ -960,10 +983,15 @@ function DrawTab({
   };
 
   const apply = async () => {
-    if (stages.length > 0 && !window.confirm(replaceQuestion("Жеребьёвка заменит текущие этапы", played))) return;
     setBusy(true);
     try {
-      await api.admin.events.drawApply(event.id, { groups, mode, force: played > 0 });
+      const applied = await replaceStages(
+        "Жеребьёвка заменит текущие этапы",
+        played,
+        stages.length > 0,
+        (force) => api.admin.events.drawApply(event.id, { groups, mode, force }),
+      );
+      if (applied === null) return;
       toast.success("Жеребьёвка сохранена");
       setPreview(null);
       reload();
@@ -1004,14 +1032,15 @@ function DrawTab({
   };
 
   const makeDouble = async () => {
-    if (
-      stages.length > 0 &&
-      !window.confirm(replaceQuestion("Двойная олимпийская система заменит текущие этапы", played))
-    )
-      return;
     setBusy(true);
     try {
-      const result = await api.admin.events.double(event.id, played > 0);
+      const result = await replaceStages(
+        "Двойная олимпийская система заменит текущие этапы",
+        played,
+        stages.length > 0,
+        (force) => api.admin.events.double(event.id, force),
+      );
+      if (result === null) return;
       toast.success(`Двойная сетка: участников ${result.qualifiers}`);
       reload();
     } catch (error) {
@@ -1235,45 +1264,51 @@ function SchemeTab({
     advance?: number;
     finals?: number;
   }) => {
-    if (
-      !window.confirm(
-        replaceQuestion(
-          `Применить вариант «${option.title}»: текущие этапы и сыгранные встречи будут заменены`,
-          played,
-        ),
-      )
-    )
-      return;
     setBusy(option.id);
     try {
-      if (option.id === "bracket" || option.id === "bracket_all") {
-        await api.admin.events.bracket(event.id, { advance: 2 });
-      } else if (option.id === "double") {
-        await api.admin.events.double(event.id, played > 0);
-      } else if (option.id === "groups_bracket") {
-        await api.admin.events.drawApply(event.id, {
-          groups: Math.max(1, option.group_count),
-          mode: "snake",
-          force: played > 0,
-        });
-        await api.admin.events.bracket(event.id, { advance: 2 });
-      } else if (option.id === "groups_final_groups") {
-        await api.admin.events.drawApply(event.id, {
-          groups: Math.max(1, option.group_count),
-          mode: "snake",
-          force: played > 0,
-        });
-        await api.admin.events.finalGroups(event.id, {
-          advance: finalAdvance ?? option.advance ?? 2,
-          finals: finalFinals ?? option.finals ?? 2,
-        });
-      } else {
-        await api.admin.events.drawApply(event.id, {
-          groups: option.id === "round_robin" ? 1 : Math.max(1, option.group_count),
-          mode: "snake",
-          force: played > 0,
-        });
-      }
+      const applied = await replaceStages(
+        `Применить вариант «${option.title}»: текущие этапы и сыгранные встречи будут заменены`,
+        played,
+        true,
+        async (force) => {
+          if (option.id === "bracket" || option.id === "bracket_all") {
+            await api.admin.events.bracket(event.id, { advance: 2 });
+          } else if (option.id === "double") {
+            await api.admin.events.double(event.id, force);
+          } else if (option.id === "groups_bracket") {
+            await api.admin.events.drawApply(event.id, {
+              groups: Math.max(1, option.group_count),
+              mode: "snake",
+              force,
+            });
+            await api.admin.events.bracket(event.id, { advance: 2 });
+          } else if (option.id === "groups_cross") {
+            await api.admin.events.drawApply(event.id, {
+              groups: Math.max(1, option.group_count),
+              mode: "snake",
+              force,
+            });
+            await api.admin.events.crossMatches(event.id);
+          } else if (option.id === "groups_final_groups") {
+            await api.admin.events.drawApply(event.id, {
+              groups: Math.max(1, option.group_count),
+              mode: "snake",
+              force,
+            });
+            await api.admin.events.finalGroups(event.id, {
+              advance: finalAdvance ?? option.advance ?? 2,
+              finals: finalFinals ?? option.finals ?? 2,
+            });
+          } else {
+            await api.admin.events.drawApply(event.id, {
+              groups: option.id === "round_robin" ? 1 : Math.max(1, option.group_count),
+              mode: "snake",
+              force,
+            });
+          }
+        },
+      );
+      if (applied === null) return;
       toast.success("Система применена");
       onApplied();
     } catch (error) {

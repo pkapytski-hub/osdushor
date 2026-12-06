@@ -71,6 +71,18 @@ export async function readJson(request: Request): Promise<Record<string, unknown
   return parsed as Record<string, unknown>;
 }
 
+/**
+ * Тело запроса, если оно есть. POST без тела — это пустой объект, а не ошибка:
+ * двойную сетку можно просить и без JSON, как раньше.
+ */
+export async function readJsonOrEmpty(request: Request): Promise<Record<string, unknown>> {
+  const type = request.headers.get("content-type") ?? "";
+  if (!type.includes("application/json")) return {};
+  const raw = await request.clone().text();
+  if (raw.trim() === "") return {};
+  return readJson(request);
+}
+
 export class ApiProblem extends Error {
   constructor(
     readonly status: number,

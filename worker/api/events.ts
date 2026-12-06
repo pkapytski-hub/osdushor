@@ -1,7 +1,7 @@
 // Панель: соревнования конструктора (разряды, состав, жеребьёвка, встречи,
 // итоги). Маршруты начинаются с /api/admin/events.
 
-import { ApiProblem, bool, fail, int, json, ok, readJson, str } from "../lib/http";
+import { ApiProblem, bool, fail, int, json, ok, readJson, readJsonOrEmpty, str } from "../lib/http";
 import { audit, type SessionUser } from "../lib/auth";
 import {
   addEntrants,
@@ -364,6 +364,8 @@ async function assertStagesReplaceable(env: Env, eventId: string, force: boolean
     409,
     "played_matches",
     `Сыгранных встреч в разряде: ${played}. Замена этапов сотрёт их счёт — подтвердите замену.`,
+    // Число отдаём полем: по нему клиент соберёт повторный вопрос.
+    { played: String(played) },
   );
 }
 
@@ -411,7 +413,7 @@ async function doubleRoute(
   eventId: string,
   request: Request,
 ): Promise<Response> {
-  const body = await readJson(request);
+  const body = await readJsonOrEmpty(request);
   const event = await eventOrThrow(env, eventId);
   await assertStagesReplaceable(env, eventId, body.force === true);
   try {
@@ -505,7 +507,7 @@ async function scheduleRoute(
   request: Request,
 ): Promise<Response> {
   const event = await eventOrThrow(env, eventId);
-  const body = request.headers.get("content-length") === "0" ? {} : await readJson(request);
+  const body = await readJsonOrEmpty(request);
   const start = hours(body.start ?? event.time_start, "start", "10:00");
   const tables = Math.min(64, Math.max(1, int(body.tables ?? event.schedule_tables, 8)));
   const minutes = Math.min(120, Math.max(5, int(body.minutes ?? event.schedule_minutes, 15)));
