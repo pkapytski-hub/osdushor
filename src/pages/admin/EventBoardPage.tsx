@@ -1198,11 +1198,12 @@ function DrawTab({
 function SchemeTab({
   event,
   canEdit,
-  reload,
+  onApplied,
 }: {
   event: EventAdmin;
   canEdit: boolean;
-  reload: () => void;
+  /** После применения: обновить разряд и открыть «Жеребьёвку». */
+  onApplied: () => void;
 }) {
   const options = useAsync((signal) => api.admin.events.options(event.id, signal), [event.id]);
   const [busy, setBusy] = useState("");
@@ -1241,7 +1242,7 @@ function SchemeTab({
         });
       }
       toast.success("Система применена");
-      reload();
+      onApplied();
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Не удалось применить систему");
     } finally {
@@ -1794,6 +1795,12 @@ export default function EventBoardPage() {
     detail.reload();
   };
 
+  // Систему выбрали — сразу показываем жеребьёвку, это следующий шаг.
+  const schemeApplied = () => {
+    reloadEvent();
+    setTab("draw");
+  };
+
   const event = eventDetail.data?.item.event;
   const entrants = eventDetail.data?.item.entrants ?? [];
   const stages = eventDetail.data?.item.board.stages ?? [];
@@ -2113,7 +2120,7 @@ export default function EventBoardPage() {
               reload={reloadEvent}
             />
           )}
-          {tab === "scheme" && <SchemeTab event={event} canEdit={canEdit} reload={reloadEvent} />}
+          {tab === "scheme" && <SchemeTab event={event} canEdit={canEdit} onApplied={schemeApplied} />}
           {tab === "results" && (
             <ResultsTab
               // При смене разряда поля настроек берут значения заново: без key
