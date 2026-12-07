@@ -201,6 +201,9 @@ async function patchTournamentRoute(
       throw new ApiProblem(400, "validation_failed", "Неизвестный статус соревнования.");
     }
     fields.event_status = status;
+    // Флаги турнира держим парой: по is_finished публичная страница решает,
+    // продолжать ли обновляться раз в 30 секунд, хотя итоги уже подведены.
+    fields.is_finished = status === "finished" ? 1 : 0;
   }
   await updateTournament(env, id, fields);
   await audit(env, user, "update", "event_tournament", id);
