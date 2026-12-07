@@ -19,6 +19,7 @@ import { useAsync } from "@/hooks/useAsync";
 import { formatDate, plural } from "@/lib/format";
 import { cn, formatRating } from "@/lib/utils";
 import { callQueue } from "@/lib/call-order";
+import { setsRatioColumn } from "@/lib/sets-ratio";
 import { BracketView, bracketTotals } from "@/components/BracketView";
 import { AdminCard, AdminPageHeader, ConfirmDialog } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
@@ -418,6 +419,8 @@ function GroupCard({
     queue && queue.onTable.length + queue.queue.length > 0 && queue.played.length > 0
       ? queue.onTable.length + queue.queue.length
       : -1;
+  // Соотношение партий решает только при равенстве очков у трёх и более участников.
+  const ratio = setsRatioColumn(group.standings);
   return (
     <div className="panel">
       <div className="flex items-center justify-between border-b border-navy-100 bg-mist px-3 py-2">
@@ -437,6 +440,14 @@ function GroupCard({
                 <th className="px-1 py-1.5 sm:px-1.5 text-center">В</th>
                 <th className="px-1 py-1.5 sm:px-1.5 text-center">П</th>
                 <th className="px-1 py-1.5 sm:px-1.5 text-center"><span className="sm:hidden">Оч.</span><span className="hidden sm:inline">Очки</span></th>
+                {ratio.show && (
+                  <th
+                    className="px-1 py-1.5 sm:px-1.5 text-center"
+                    title="Соотношение партий. Показывается только при равенстве очков у трёх и более участников."
+                  >
+                    Соотн
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -448,6 +459,11 @@ function GroupCard({
                   <td className="px-1 py-1.5 sm:px-1.5 text-center">{row.wins}</td>
                   <td className="px-1 py-1.5 sm:px-1.5 text-center">{row.losses}</td>
                   <td className="px-1 py-1.5 sm:px-1.5 text-center font-semibold">{row.points}</td>
+                  {ratio.show && (
+                    <td className="px-1 py-1.5 sm:px-1.5 text-center whitespace-nowrap">
+                      {ratio.valueOf(row)}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

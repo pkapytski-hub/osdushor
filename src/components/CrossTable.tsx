@@ -1,4 +1,5 @@
 import { cn, formatRating } from "@/lib/utils";
+import { setsRatioColumn, standingPoints } from "@/lib/sets-ratio";
 
 /** Строка таблицы: подходит и сохранённый вид турнира, и черновик конструктора. */
 export interface CrossTableRow {
@@ -74,11 +75,6 @@ export function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || "?";
 }
 
-/** Очки участника: берём готовое число из выдачи, иначе считаем по встречам. */
-function pointsOf(row: CrossTableRow): number {
-  return typeof row.points === "number" ? row.points : row.wins * WIN_POINTS + row.losses * LOSS_POINTS;
-}
-
 /**
  * Классическая турнирная таблица настольного тенниса («шахматка» / cross-table).
  * Строки и столбцы — участники по номерам посева (1..N), по диагонали — тёмное поле.
@@ -98,15 +94,8 @@ export function CrossTable({
   // Порядок строк и столбцов строго по посевному номеру (№1..N), как в протоколе
   const ordered = [...standings].sort((a, b) => (a.seed || 999) - (b.seed || 999));
 
-  // Сколько участников набрали одинаковое количество очков: соотношение партий
-  // показываем только там, где таких участников трое и больше.
-  // Участники без сыгранных встреч — не равные очки, а пустая строка: их не считаем.
-  const pointsCount = new Map<number, number>();
-  for (const row of ordered) {
-    if (!row.played) continue;
-    const points = pointsOf(row);
-    pointsCount.set(points, (pointsCount.get(points) ?? 0) + 1);
-  }
+  // Колонка «Соотн»: только при равенстве очков у трёх и более участников.
+  const ratio = setsRatioColumn(ordered);
 
   const matchMap = new Map<string, CrossTableMatch>();
   for (const m of matches) {
@@ -173,7 +162,7 @@ export function CrossTable({
               <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">
                 Очки
               </th>
-              {showSetsRatio && (
+              {showSetsRatio && ratio.show && (
                 <th
                   scope="col"
                   className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400"
@@ -189,7 +178,7 @@ export function CrossTable({
           </thead>
           <tbody>
             {ordered.map((row, rowIndex) => {
-              const points = pointsOf(row);
+              const points = standingPoints(row);
               const rating = ratings?.get(row.athlete_id);
               const before = rating?.rating_before ?? row.rating_before;
               const after = rating?.rating_after ?? null;
@@ -291,11 +280,9 @@ export function CrossTable({
                   <td className="px-1 py-2 text-[14px] font-semibold text-ink-900 tabular-nums">
                     {row.played > 0 ? points : "—"}
                   </td>
-                  {showSetsRatio && (
+                  {showSetsRatio && ratio.show && (
                     <td className="px-1 py-2 text-[12px] whitespace-nowrap text-ink-600">
-                      {row.played > 0 && (pointsCount.get(points) ?? 0) >= 3
-                        ? `${row.sets_for}:${row.sets_against}`
-                        : ""}
+                      {ratio.valueOf(row)}
                     </td>
                   )}
                   <td className="px-1 py-2 text-[14px] font-semibold text-clay-700">
@@ -356,7 +343,7 @@ export function CrossTable({
             <th scope="col" className="w-14 border border-graphite-500 px-1 py-1.5 font-display text-[12px] font-bold text-graphite-900">
               Очки
             </th>
-            {showSetsRatio && (
+            {showSetsRatio && ratio.show && (
               <th scope="col" className="w-16 border border-graphite-500 px-1 py-1.5 font-display text-[12px] font-bold text-graphite-900" title="Соотношение партий. Показывается только при равенстве очков у трёх и более участников.">
                 Соотн
               </th>
@@ -368,7 +355,7 @@ export function CrossTable({
         </thead>
         <tbody>
           {ordered.map((row, rowIndex) => {
-            const points = typeof row.points === "number" ? row.points : row.wins * WIN_POINTS + row.losses * LOSS_POINTS;
+            const points = standingPoints(row);
             const rating = ratings?.get(row.athlete_id);
             const before = rating?.rating_before ?? row.rating_before;
             const after = rating?.rating_after ?? null;
@@ -464,11 +451,9 @@ export function CrossTable({
                 <td className="border border-graphite-500 px-1 py-1 font-display text-[14px] font-bold text-graphite-900">
                   {row.played > 0 ? points : "—"}
                 </td>
-                {showSetsRatio && (
+                {showSetsRatio && ratio.show && (
                   <td className="border border-graphite-500 px-1 py-1 font-display text-[12px] text-graphite-700 whitespace-nowrap">
-                    {row.played > 0 && (pointsCount.get(points) ?? 0) >= 3
-                      ? `${row.sets_for}:${row.sets_against}`
-                      : ""}
+                    {ratio.valueOf(row)}
                   </td>
                 )}
                 <td className="border border-graphite-500 px-1 py-1 font-display text-[14px] font-bold text-red-600">
