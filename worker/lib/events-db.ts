@@ -2211,7 +2211,8 @@ async function syncCrossMatches(env: Env, stageId: string): Promise<void> {
     await drawCrossMatches(env, event, true);
   } catch (error) {
     // Счёт группы уже сохранён: из-за несостоявшихся стыковых его не откатываем.
-    await rememberError(error instanceof Error ? error.message : "не удалось составить пары");
+    // Причина показывается отдельным предложением — запасной текст тоже с точкой.
+    await rememberError(error instanceof Error ? error.message : "Не удалось составить пары.");
     return;
   }
   await rememberError(null);

@@ -1546,7 +1546,7 @@ function EventResults({
                 <p className={cn("text-[11px]", complete[index] ? "text-accent-700" : "text-graphite-500")}>
                   {complete[index]
                     ? typeof stage.params.cross_error === "string"
-                      ? `Стыковые пары не собрались: ${stage.params.cross_error}`
+                      ? `Стыковые пары не собрались. ${stage.params.cross_error}`
                       : "Стыковые пары не собрались. Нажмите «Стыковые матчи»."
                     : "Система «Группы + стыковые матчи»: пары соберутся сами, как только будет введён счёт по всем встречам групп."}
                 </p>
