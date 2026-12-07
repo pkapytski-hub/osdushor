@@ -1061,6 +1061,8 @@ export async function drawGroups(
   groupCount: number,
   mode: "snake" | "random" | "uniform" | "blocks",
   save: boolean,
+  /** Система «Группы + стыковые матчи»: второй этап построим сами, когда группы доиграют. */
+  crossPending = false,
 ): Promise<{ groups: ReturnType<typeof previewGroups>; applied: boolean }> {
   const entrants = (await listEntrants(env, event.id)).filter(
     (entrant) => entrant.status !== "withdrawn",
@@ -1100,7 +1102,7 @@ export async function drawGroups(
     1,
     "groups",
     "Групповой этап",
-    { group_count: groupCount, mode },
+    { group_count: groupCount, mode, ...(crossPending ? { cross_pending: true } : {}) },
     entries.map((entry) => ({ id: entry.id, group_no: entry.group_no, seed: entry.seed })),
     groupMatchPlan(entries),
   );
@@ -2154,24 +2156,48 @@ async function crossProblem(env: Env, stageId: string): Promise<string | null> {
   return "В стыковых матчах уже введён счёт. Если поменять таблицу групп, пары станут другими. Сначала очистите счёт стыковых матчей.";
 }
 
-/** Пересобирает стыковые пары после правки таблицы групп. */
+/**
+ * Собирает и пересобирает стыковые пары по таблицам групп.
+ *
+ * Счёт последней встречи группы сам поднимает второй этап, если систему выбрали
+ * как «Группы + стыковые» (пометка cross_pending): судье не нужно возвращаться
+ * к жеребьёвке, каждый сразу уходит в свою стыковую встречу.
+ */
 async function syncCrossMatches(env: Env, stageId: string): Promise<void> {
-  const context = await crossContext(env, stageId);
-  if (!context) return;
-  const event = await loadEvent(env, context.eventId);
-  if (!event) return;
-  const stages = await loadStages(env, context.eventId);
-  const groupStage = stages.find((stage) => stage.kind === "groups" && stage.params.cross !== true);
-  if (!groupStage) return;
+  const stage = await env.DB.prepare("SELECT event_id, kind, params FROM event_stages WHERE id = ?")
+    .bind(stageId)
+    .first<{ event_id: string; kind: string; params: string }>();
+  if (!stage || stage.kind !== "groups") return;
+  const params = parseParams(stage.params);
+  // Счёт самих стыковых встреч порядок пар не меняет.
+  if (params.cross === true) return;
+  const stages = await loadStages(env, stage.event_id);
+  const groupStage = stages.find((item) => item.kind === "groups" && item.params.cross !== true);
+  if (!groupStage || groupStage.id !== stageId) return;
+  const crossStage = stages.find((item) => item.params.cross === true);
   const groupMatches = await loadMatches(env, groupStage.id);
-  if (groupMatches.some((match) => match.entrant_a && match.entrant_b && match.sets_a === null)) {
+  const complete = !groupMatches.some(
+    (match) => match.entrant_a && match.entrant_b && match.sets_a === null,
+  );
+  if (!complete) {
     // Таблица групп снова неполная: стыковые пары уже не верны.
-    await env.DB.prepare("DELETE FROM event_stages WHERE event_id = ? AND ordinal > ?")
-      .bind(context.eventId, groupStage.ordinal)
-      .run();
+    if (crossStage) {
+      await env.DB.prepare("DELETE FROM event_stages WHERE event_id = ? AND ordinal > ?")
+        .bind(stage.event_id, groupStage.ordinal)
+        .run();
+    }
     return;
   }
-  await drawCrossMatches(env, event, true);
+  // Второй этап строится, только если его выбрали системой или построили вручную.
+  if (!crossStage && params.cross_pending !== true) return;
+  const event = await loadEvent(env, stage.event_id);
+  if (!event) return;
+  try {
+    await drawCrossMatches(env, event, true);
+  } catch {
+    // Счёт группы уже сохранён: из-за несостоявшихся стыковых его не откатываем.
+    return;
+  }
   // Пересборка помечает разряд как «жеребьёвка»: статус возвращаем прежний.
   if (event.status === "running" || event.status === "finished") {
     await env.DB.prepare("UPDATE tournament_events SET status = ? WHERE id = ?")

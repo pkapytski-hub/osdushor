@@ -1292,6 +1292,15 @@ function SchemeTab({
               advance: finalAdvance ?? option.advance ?? 2,
               finals: finalFinals ?? option.finals ?? 2,
             });
+          } else if (option.id === "groups_cross") {
+            // Стыковые пары считаются по таблицам групп, поэтому строятся сами —
+            // когда в группах будет сыграно всё. Здесь только помечаем систему.
+            await api.admin.events.drawApply(event.id, {
+              groups: Math.max(2, option.group_count),
+              mode: "snake",
+              force,
+              cross: true,
+            });
           } else {
             await api.admin.events.drawApply(event.id, {
               groups: option.id === "round_robin" ? 1 : Math.max(1, option.group_count),
@@ -1479,9 +1488,24 @@ function EventResults({
   });
   const played = counts.reduce((sum, count) => sum + count.played, 0);
   const total = counts.reduce((sum, count) => sum + count.total, 0);
+  const hasCross = stages.some((stage) => stage.params.cross === true);
+  const [crossBusy, setCrossBusy] = useState(false);
   const reload = () => {
     detail.reload();
     onSaved();
+  };
+
+  const buildCross = async () => {
+    setCrossBusy(true);
+    try {
+      const result = await api.admin.events.crossMatches(event.id);
+      toast.success(`Стыковые матчи: встреч ${result.matches}`);
+      reload();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Не удалось построить стыковые матчи");
+    } finally {
+      setCrossBusy(false);
+    }
   };
 
   return (
@@ -1511,14 +1535,36 @@ function EventResults({
         ) : (
           stages.map((stage, index) => (
             <div key={stage.id} className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-graphite-600">
                   {stage.title}
                 </h4>
-                <span className="text-xs text-graphite-500">
-                  сыграно {counts[index].played} из {counts[index].total}
-                </span>
+                <div className="flex items-center gap-2">
+                  {canEdit && stage.kind === "groups" && stage.params.cross !== true && !hasCross && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={buildCross}
+                      disabled={crossBusy || counts[index].played < counts[index].total}
+                      title={
+                        counts[index].played < counts[index].total
+                          ? "Стыковые пары считаются по таблицам групп: сначала доиграйте групповой этап"
+                          : undefined
+                      }
+                    >
+                      Стыковые матчи
+                    </button>
+                  )}
+                  <span className="text-xs text-graphite-500">
+                    сыграно {counts[index].played} из {counts[index].total}
+                  </span>
+                </div>
               </div>
+              {stage.kind === "groups" && stage.params.cross !== true && stage.params.cross_pending === true && !hasCross && (
+                <p className="text-[11px] text-graphite-500">
+                  Система «Группы + стыковые матчи»: пары соберутся сами, как только будет введён счёт по всем встречам групп.
+                </p>
+              )}
               {(() => {
                 const scoreCards = (
                   <div className="min-w-0 space-y-3">

@@ -381,7 +381,7 @@ async function drawApplyRoute(
   const groupCount = Math.min(32, Math.max(1, int(body.groups, 4)));
   const mode = drawMode(str(body.mode, 20));
   try {
-    await drawGroups(env, event, groupCount, mode, true);
+    await drawGroups(env, event, groupCount, mode, true, body.cross === true);
   } catch (error) {
     throw new ApiProblem(400, "draw_failed", error instanceof Error ? error.message : "Не удалось сохранить жеребьёвку.");
   }

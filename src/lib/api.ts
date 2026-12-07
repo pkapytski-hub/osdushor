@@ -537,7 +537,7 @@ export const api = {
         mutate<{ items: EventEntrant[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/seed`, "POST", { rating_source }),
       drawPreview: (id: string, payload: { groups: number; mode: string }) =>
         mutate<{ groups: DrawPreviewGroup[] }>(`/api/admin/events/events/${encodeURIComponent(id)}/draw/preview`, "POST", payload),
-      drawApply: (id: string, payload: { groups: number; mode: string; force?: boolean }) =>
+      drawApply: (id: string, payload: { groups: number; mode: string; force?: boolean; cross?: boolean }) =>
         mutate<{ item: { stages: EventBoardStage[] } }>(`/api/admin/events/events/${encodeURIComponent(id)}/draw/apply`, "POST", payload),
       bracket: (id: string, payload: { advance: number }) =>
         mutate<{ matches: number; qualifiers: number; item: { stages: EventBoardStage[] } }>(
