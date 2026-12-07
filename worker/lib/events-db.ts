@@ -2229,20 +2229,21 @@ export async function finishEvent(
   event: EventRow,
   user: { id: string; email: string },
 ): Promise<{ places: PlaceRow[]; complete: boolean }> {
-  if (event.status === "finished") throw new Error("Итоги уже подведены.");
-  // Пересбор жеребьёвки возвращает статус в «draw», хотя итоги уже подведены,
-  // поэтому смотрим ещё и данные: повторный запуск начислил бы рейтинг второй
-  // раз — дельты считаются от rating_at_draw и прибавляются к текущему рейтингу.
-  const already = await env.DB.prepare(
-    `SELECT
-       (SELECT COUNT(*) FROM event_places WHERE event_id = ?) AS places,
-       (SELECT COUNT(*) FROM rating_changes WHERE event_id = ?) AS rated`,
+  // Повторный запуск начислил бы рейтинг второй раз: дельты считаются от
+  // rating_at_draw и прибавляются к текущему рейтингу. Смотрим не только статус
+  // (пересбор жеребьёвки возвращает «draw»), но и записи итогов.
+  const finished = await env.DB.prepare(
+    `SELECT 1
+       FROM tournament_events e
+      WHERE e.id = ?
+        AND (e.status = 'finished'
+             OR EXISTS (SELECT 1 FROM event_places WHERE event_id = e.id)
+             OR EXISTS (SELECT 1 FROM rating_changes WHERE event_id = e.id))
+      LIMIT 1`,
   )
-    .bind(event.id, event.id)
-    .first<{ places: number; rated: number }>();
-  if (Number(already?.places ?? 0) > 0 || Number(already?.rated ?? 0) > 0) {
-    throw new Error("Итоги уже подведены: места и рейтинг по разряду посчитаны.");
-  }
+    .bind(event.id)
+    .first();
+  if (finished) throw new Error("Итоги уже подведены.");
   const entrants = await listEntrants(env, event.id);
   const stages = await loadStages(env, event.id);
   if (stages.length === 0) throw new Error("Сначала проведите жеребьёвку.");
