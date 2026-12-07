@@ -1282,13 +1282,6 @@ function SchemeTab({
               force,
             });
             await api.admin.events.bracket(event.id, { advance: 2 });
-          } else if (option.id === "groups_cross") {
-            await api.admin.events.drawApply(event.id, {
-              groups: Math.max(1, option.group_count),
-              mode: "snake",
-              force,
-            });
-            await api.admin.events.crossMatches(event.id);
           } else if (option.id === "groups_final_groups") {
             await api.admin.events.drawApply(event.id, {
               groups: Math.max(1, option.group_count),
