@@ -437,8 +437,6 @@ function GroupCard({
                 <th className="px-1 py-1.5 sm:px-1.5 text-center">В</th>
                 <th className="px-1 py-1.5 sm:px-1.5 text-center">П</th>
                 <th className="px-1 py-1.5 sm:px-1.5 text-center"><span className="sm:hidden">Оч.</span><span className="hidden sm:inline">Очки</span></th>
-                <th className="px-1 py-1.5 sm:px-1.5 text-center"><span className="sm:hidden">Пар.</span><span className="hidden sm:inline">Партии</span></th>
-                <th className="px-1 py-1.5 sm:px-1.5 text-center">±</th>
               </tr>
             </thead>
             <tbody>
@@ -450,10 +448,6 @@ function GroupCard({
                   <td className="px-1 py-1.5 sm:px-1.5 text-center">{row.wins}</td>
                   <td className="px-1 py-1.5 sm:px-1.5 text-center">{row.losses}</td>
                   <td className="px-1 py-1.5 sm:px-1.5 text-center font-semibold">{row.points}</td>
-                  <td className="px-1 py-1.5 sm:px-1.5 text-center">
-                    {row.sets_for}:{row.sets_against}
-                  </td>
-                  <td className="px-1 py-1.5 sm:px-1.5 text-center">{row.diff > 0 ? `+${row.diff}` : row.diff}</td>
                 </tr>
               ))}
             </tbody>
