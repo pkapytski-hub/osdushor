@@ -2758,19 +2758,30 @@ export async function publicEventViews(
     const board = await loadBoard(env, event);
     const places = await loadPlaces(env, event.id);
     const entrantsById = new Map(entrants.map((entrant) => [entrant.id, entrant]));
-    // Дельта рейтинга за разряд: итоги пишутся в rating_changes строкой на
-    // встречу, поэтому складываем их по спортсмену.
-    const { results: ratingRows } = await env.DB.prepare(
-      `SELECT athlete_id, SUM(delta) AS delta
-         FROM rating_changes
-        WHERE event_id = ? AND source = 'tournament'
-        GROUP BY athlete_id`,
+    // Итог турнира по спортсмену: в rating_changes строка пишется только на
+    // победу, поэтому поражения там не видны и сумма даёт завышенную дельту.
+    // Настоящий итог со всеми встречами лежит в rating_history — из неё же
+    // строится график в карточке спортсмена.
+    const { results: historyRows } = await env.DB.prepare(
+      `SELECT athlete_id, rating_before, delta
+         FROM rating_history
+        WHERE tournament_id = ?
+        ORDER BY held_on, created_at, rowid`,
     )
-      .bind(event.id)
-      .all<{ athlete_id: string; delta: number }>();
-    const deltaByAthlete = new Map(
-      (ratingRows ?? []).map((row) => [row.athlete_id, Number(row.delta ?? 0)]),
-    );
+      .bind(tournamentId)
+      .all<{ athlete_id: string; rating_before: number; delta: number }>();
+    // Один разряд на спортсмена в турнире: если строк всё же несколько,
+    // складываем изменения, а точкой отсчёта берём первую.
+    const historyByAthlete = new Map<string, { before: number; delta: number }>();
+    for (const row of historyRows ?? []) {
+      const current = historyByAthlete.get(row.athlete_id);
+      if (current) current.delta += Number(row.delta ?? 0);
+      else
+        historyByAthlete.set(row.athlete_id, {
+          before: Number(row.rating_before ?? 0),
+          delta: Number(row.delta ?? 0),
+        });
+    }
     result.push({
       id: event.id,
       title: event.title,
@@ -2844,13 +2855,14 @@ export async function publicEventViews(
       })),
       places: places.map((place) => {
         const entrant = entrantsById.get(place.entrant_id);
+        const history = entrant?.athlete_id ? historyByAthlete.get(entrant.athlete_id) : undefined;
         // Рейтинг на начало разряда — тот, с которым спортсмен играл;
         // тот же, что в составе участников и протоколе.
-        const before = entrant ? Math.round(entrant.rating_at_draw * 10) / 10 : null;
-        // Без единой встречи рейтинг не менялся: дельта 0, а не «—».
-        const delta = entrant?.athlete_id
-          ? Math.round((deltaByAthlete.get(entrant.athlete_id) ?? 0) * 10) / 10
+        const before = entrant
+          ? Math.round((history?.before ?? entrant.rating_at_draw) * 10) / 10
           : null;
+        // Без единой встречи спортсмен в историю не попадает: рейтинг не менялся.
+        const delta = entrant ? Math.round((history?.delta ?? 0) * 10) / 10 : null;
         return {
           name: entrant?.display_name ?? "",
           place: place.place,
