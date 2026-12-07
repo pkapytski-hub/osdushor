@@ -285,6 +285,14 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                 {stage.groups.map((group) => {
                   const rounds = stage.kind === "bracket" ? eventBracketRounds(group, event.best_of) : [];
                   const groupPlayed = group.matches.filter((match) => match.sets_a !== null).length;
+                  // Соотношение партий — только при равенстве очков у трёх и более участников:
+                  // при равенстве двух место решает личная встреча, партии не нужны.
+                  const pointsTally = new Map<number, number>();
+                  for (const row of group.standings) {
+                    if (!row.played) continue;
+                    pointsTally.set(row.points, (pointsTally.get(row.points) ?? 0) + 1);
+                  }
+                  const showSetsRatio = [...pointsTally.values()].some((count) => count >= 3);
                   return (
                     <div
                       key={group.no}
@@ -316,7 +324,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                       />
                     )}
                     {group.standings.length > 0 && group.matches.length > 0 && (
-                      <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400">Очки и партии</p>
+                      <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400">Очки</p>
                     )}
                     {group.standings.length > 0 && (
                       <div className="overflow-x-auto">
@@ -329,7 +337,14 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                               <th className="w-7 px-0.5 py-2 text-center font-medium sm:px-3">В</th>
                               <th className="w-7 px-0.5 py-2 text-center font-medium sm:px-3">П</th>
                               <th className="w-10 px-0.5 py-2 text-center font-medium sm:px-3">Очки</th>
-                              <th className="hidden w-14 px-1 py-2 text-center font-medium sm:table-cell sm:px-3">Партии</th>
+                              {showSetsRatio && (
+                                <th
+                                  className="w-14 px-1 py-2 text-center font-medium"
+                                  title="Соотношение партий. Показывается только при равенстве очков у трёх и более участников."
+                                >
+                                  Соотн
+                                </th>
+                              )}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-paper-line">
@@ -354,9 +369,11 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                                 <td className="px-0.5 py-2 text-center sm:px-3">{row.wins}</td>
                                 <td className="px-0.5 py-2 text-center sm:px-3">{row.losses}</td>
                                 <td className="px-0.5 py-2 text-center font-semibold sm:px-3">{row.points}</td>
-                                <td className="hidden whitespace-nowrap px-1 py-2 text-center sm:table-cell sm:px-3">
-                                  {row.sets_for}:{row.sets_against}
-                                </td>
+                                {showSetsRatio && (
+                                  <td className="whitespace-nowrap px-1 py-2 text-center">
+                                    {(pointsTally.get(row.points) ?? 0) >= 3 ? `${row.sets_for}:${row.sets_against}` : ""}
+                                  </td>
+                                )}
                               </tr>
                             ))}
                           </tbody>
