@@ -2738,6 +2738,10 @@ export interface PublicEventView {
     birth_year: number | null;
     /** Рейтинг на начало разряда; null — участник разряда не найден. */
     rating: number | null;
+    /** Изменение рейтинга за разряд; null — участник разряда не найден. */
+    delta: number | null;
+    /** Рейтинг после разряда; null — участник разряда не найден. */
+    rating_after: number | null;
   }>;
 }
 
@@ -2754,6 +2758,19 @@ export async function publicEventViews(
     const board = await loadBoard(env, event);
     const places = await loadPlaces(env, event.id);
     const entrantsById = new Map(entrants.map((entrant) => [entrant.id, entrant]));
+    // Дельта рейтинга за разряд: итоги пишутся в rating_changes строкой на
+    // встречу, поэтому складываем их по спортсмену.
+    const { results: ratingRows } = await env.DB.prepare(
+      `SELECT athlete_id, SUM(delta) AS delta
+         FROM rating_changes
+        WHERE event_id = ? AND source = 'tournament'
+        GROUP BY athlete_id`,
+    )
+      .bind(event.id)
+      .all<{ athlete_id: string; delta: number }>();
+    const deltaByAthlete = new Map(
+      (ratingRows ?? []).map((row) => [row.athlete_id, Number(row.delta ?? 0)]),
+    );
     result.push({
       id: event.id,
       title: event.title,
@@ -2827,13 +2844,23 @@ export async function publicEventViews(
       })),
       places: places.map((place) => {
         const entrant = entrantsById.get(place.entrant_id);
+        // Рейтинг на начало разряда — тот, с которым спортсмен играл;
+        // тот же, что в составе участников и протоколе.
+        const before = entrant ? Math.round(entrant.rating_at_draw * 10) / 10 : null;
+        // Без единой встречи рейтинг не менялся: дельта 0, а не «—».
+        const delta = entrant?.athlete_id
+          ? Math.round((deltaByAthlete.get(entrant.athlete_id) ?? 0) * 10) / 10
+          : null;
         return {
           name: entrant?.display_name ?? "",
           place: place.place,
           birth_year: entrant?.birth_year ?? null,
-          // Рейтинг на начало разряда — тот, с которым спортсмен играл;
-          // тот же, что в составе участников и протоколе.
-          rating: entrant ? Math.round(entrant.rating_at_draw * 10) / 10 : null,
+          rating: before,
+          delta,
+          rating_after:
+            before === null || delta === null
+              ? null
+              : Math.round(Math.max(0, before + delta) * 10) / 10,
         };
       }),
     });

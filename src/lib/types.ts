@@ -871,5 +871,9 @@ export interface PublicEventView {
     birth_year: number | null;
     /** Рейтинг на начало разряда; null — участник разряда не найден. */
     rating: number | null;
+    /** Изменение рейтинга за разряд; null — участник разряда не найден. */
+    delta: number | null;
+    /** Рейтинг после разряда; null — участник разряда не найден. */
+    rating_after: number | null;
   }>;
 }

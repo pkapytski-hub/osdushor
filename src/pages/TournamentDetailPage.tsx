@@ -234,24 +234,52 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                 <table className="table-paper w-full text-[12px] sm:min-w-[520px] sm:text-sm">
                   <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
                     <tr>
-                      <th className="w-16 px-1.5 py-2.5 font-medium sm:w-20 sm:px-4">Место</th>
-                      <th className="px-1.5 py-2.5 font-medium sm:px-4">Участник</th>
-                      <th className="w-24 whitespace-nowrap px-1.5 py-2.5 text-center font-medium sm:w-28 sm:px-4">
-                        Год рождения
+                      <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:w-20 sm:px-4">Место</th>
+                      <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:px-4">
+                        <span className="sm:hidden">До</span>
+                        <span className="hidden sm:inline">Рейтинг до</span>
                       </th>
-                      <th className="w-16 px-1.5 py-2.5 text-center font-medium sm:w-20 sm:px-4">Рейтинг</th>
+                      <th className="px-1 py-2.5 font-medium sm:px-4">Фамилия и имя</th>
+                      <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:w-28 sm:px-4">
+                        <span className="sm:hidden">Год</span>
+                        <span className="hidden sm:inline">Год рождения</span>
+                      </th>
+                      <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:px-4">Дельта</th>
+                      <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:px-4">
+                        <span className="sm:hidden">После</span>
+                        <span className="hidden sm:inline">Рейтинг после</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-paper-line">
                     {event.places.map((row) => (
                       <tr key={`${row.place}-${row.name}`} className={row.place === 1 ? "bg-clay-50" : undefined}>
-                        <td className="px-1.5 py-2 font-display text-base text-navy-900 sm:px-4">{row.place}</td>
-                        <td className="px-1.5 py-2 font-medium text-navy-900 sm:px-4">{row.name}</td>
-                        <td className="px-1.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
+                        <td className="px-0.5 py-2 text-center font-display text-base text-navy-900 sm:px-4">
+                          {row.place}
+                        </td>
+                        <td className="px-0.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
+                          {row.rating === null ? "—" : formatRating(row.rating)}
+                        </td>
+                        <td className="px-1 py-2 font-medium text-navy-900 sm:px-4">{row.name}</td>
+                        <td className="px-0.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
                           {row.birth_year ?? "—"}
                         </td>
-                        <td className="px-1.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
-                          {row.rating ?? "—"}
+                        <td
+                          className={cn(
+                            "px-0.5 py-2 text-center font-medium tabular-nums sm:px-4",
+                            row.delta === null
+                              ? "text-graphite-500"
+                              : row.delta > 0
+                                ? "text-emerald-700"
+                                : row.delta < 0
+                                  ? "text-accent-700"
+                                  : "text-graphite-500",
+                          )}
+                        >
+                          {row.delta === null ? "—" : `${row.delta > 0 ? "+" : ""}${formatRating(row.delta)}`}
+                        </td>
+                        <td className="px-0.5 py-2 text-center tabular-nums text-navy-900 sm:px-4">
+                          {row.rating_after === null ? "—" : formatRating(row.rating_after)}
                         </td>
                       </tr>
                     ))}
