@@ -865,5 +865,11 @@ export interface PublicEventView {
       }>;
     }>;
   }>;
-  places: Array<{ name: string; place: number; wins: number; losses: number }>;
+  places: Array<{
+    name: string;
+    place: number;
+    birth_year: number | null;
+    /** Рейтинг на начало разряда; null — участник разряда не найден. */
+    rating: number | null;
+  }>;
 }

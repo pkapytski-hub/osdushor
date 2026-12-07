@@ -2732,7 +2732,13 @@ export interface PublicEventView {
   birth_year_to: number | null;
   entrants: Array<{ name: string; seed: number; rating: number; city: string | null; organization: string | null }>;
   stages: PublicStageView[];
-  places: Array<{ name: string; place: number; wins: number; losses: number }>;
+  places: Array<{
+    name: string;
+    place: number;
+    birth_year: number | null;
+    /** Рейтинг на начало разряда; null — участник разряда не найден. */
+    rating: number | null;
+  }>;
 }
 
 export async function publicEventViews(
@@ -2747,7 +2753,7 @@ export async function publicEventViews(
     const entrants = await listEntrants(env, event.id);
     const board = await loadBoard(env, event);
     const places = await loadPlaces(env, event.id);
-    const names = new Map(entrants.map((entrant) => [entrant.id, entrant.display_name]));
+    const entrantsById = new Map(entrants.map((entrant) => [entrant.id, entrant]));
     result.push({
       id: event.id,
       title: event.title,
@@ -2819,12 +2825,17 @@ export async function publicEventViews(
             })),
         })),
       })),
-      places: places.map((place) => ({
-        name: names.get(place.entrant_id) ?? "",
-        place: place.place,
-        wins: Number(place.wins ?? 0),
-        losses: Number(place.losses ?? 0),
-      })),
+      places: places.map((place) => {
+        const entrant = entrantsById.get(place.entrant_id);
+        return {
+          name: entrant?.display_name ?? "",
+          place: place.place,
+          birth_year: entrant?.birth_year ?? null,
+          // Рейтинг на начало разряда — тот, с которым спортсмен играл;
+          // тот же, что в составе участников и протоколе.
+          rating: entrant ? Math.round(entrant.rating_at_draw * 10) / 10 : null,
+        };
+      }),
     });
   }
   return result;

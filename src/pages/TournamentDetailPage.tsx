@@ -236,6 +236,8 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                     <tr>
                       <th className="w-16 px-1.5 py-2.5 font-medium sm:w-20 sm:px-4">Место</th>
                       <th className="px-1.5 py-2.5 font-medium sm:px-4">Участник</th>
+                      <th className="w-20 px-1.5 py-2.5 text-center font-medium sm:w-24 sm:px-4">Год рождения</th>
+                      <th className="w-16 px-1.5 py-2.5 text-right font-medium sm:w-20 sm:px-4">Рейтинг</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-paper-line">
@@ -243,6 +245,12 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                       <tr key={`${row.place}-${row.name}`} className={row.place === 1 ? "bg-clay-50" : undefined}>
                         <td className="px-1.5 py-2 font-display text-base text-navy-900 sm:px-4">{row.place}</td>
                         <td className="px-1.5 py-2 font-medium text-navy-900 sm:px-4">{row.name}</td>
+                        <td className="px-1.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
+                          {row.birth_year ?? "—"}
+                        </td>
+                        <td className="px-1.5 py-2 text-right tabular-nums text-ink-600 sm:px-4">
+                          {row.rating ?? "—"}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
