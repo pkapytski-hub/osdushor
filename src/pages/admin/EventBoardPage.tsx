@@ -1016,21 +1016,6 @@ function DrawTab({
     }
   };
 
-  // Группы + стыковые матчи: второй этап строится, когда таблицы групп готовы.
-  const crossMatches = async () => {
-    if (!window.confirm("Построить стыковые матчи? Они строятся по таблицам групп, а прежние стыковые пары и сетка будут заменены. Групповой этап и его результаты останутся.")) return;
-    setBusy(true);
-    try {
-      const result = await api.admin.events.crossMatches(event.id);
-      toast.success(`Стыковые матчи: встреч ${result.matches}`);
-      reload();
-    } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "Не удалось построить стыковые матчи");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const makeDouble = async () => {
     setBusy(true);
     try {
@@ -1167,11 +1152,6 @@ function DrawTab({
           <button type="button" className="btn btn-outline btn-sm" onClick={bracket} disabled={busy || !canEdit}>
             <Trophy size={14} aria-hidden="true" /> Построить сетку
           </button>
-          {groupStage && (
-            <button type="button" className="btn btn-outline btn-sm" onClick={crossMatches} disabled={busy || !canEdit}>
-              Стыковые матчи
-            </button>
-          )}
         </div>
         {stages.length === 0 && (
           <p className="mt-3 border-l-2 border-accent-600/40 bg-accent-50/60 px-3 py-2 text-xs text-graphite-700">
@@ -1179,7 +1159,7 @@ function DrawTab({
           </p>
         )}
         <p className="mt-3 text-xs text-graphite-500">
-          Змейкой группы получаются равными по силе. Равномерно — сильнейшие расходятся по кругу. По рейтингу — группы идут блоками: сильнейшие в первой, слабейшие в последней. Сетка строится из победителей групп или, если групп нет, из всех участников по посеву. Стыковые матчи строятся по местам в группах и заменяют сетку, если она уже построена.
+          Змейкой группы получаются равными по силе. Равномерно — сильнейшие расходятся по кругу. По рейтингу — группы идут блоками: сильнейшие в первой, слабейшие в последней. Сетка строится из победителей групп или, если групп нет, из всех участников по посеву.
         </p>
         {bracketSeats > 0 && (
           <p className="mt-1 text-xs text-graphite-700">
@@ -1489,6 +1469,8 @@ function EventResults({
   const played = counts.reduce((sum, count) => sum + count.played, 0);
   const total = counts.reduce((sum, count) => sum + count.total, 0);
   const hasCross = stages.some((stage) => stage.params.cross === true);
+  // Группы доиграны: пора собирать стыковые пары.
+  const complete = counts.map((count) => count.played === count.total);
   const [crossBusy, setCrossBusy] = useState(false);
   const reload = () => {
     detail.reload();
@@ -1545,11 +1527,11 @@ function EventResults({
                       type="button"
                       className="btn btn-outline btn-sm"
                       onClick={buildCross}
-                      disabled={crossBusy || counts[index].played < counts[index].total}
+                      disabled={crossBusy || !complete[index]}
                       title={
-                        counts[index].played < counts[index].total
-                          ? "Стыковые пары считаются по таблицам групп: сначала доиграйте групповой этап"
-                          : undefined
+                        complete[index]
+                          ? undefined
+                          : "Стыковые пары считаются по таблицам групп: сначала доиграйте групповой этап"
                       }
                     >
                       Стыковые матчи
@@ -1561,8 +1543,12 @@ function EventResults({
                 </div>
               </div>
               {stage.kind === "groups" && stage.params.cross !== true && stage.params.cross_pending === true && !hasCross && (
-                <p className="text-[11px] text-graphite-500">
-                  Система «Группы + стыковые матчи»: пары соберутся сами, как только будет введён счёт по всем встречам групп.
+                <p className={cn("text-[11px]", complete[index] ? "text-accent-700" : "text-graphite-500")}>
+                  {complete[index]
+                    ? typeof stage.params.cross_error === "string"
+                      ? `Стыковые пары не собрались: ${stage.params.cross_error}`
+                      : "Стыковые пары не собрались. Нажмите «Стыковые матчи»."
+                    : "Система «Группы + стыковые матчи»: пары соберутся сами, как только будет введён счёт по всем встречам групп."}
                 </p>
               )}
               {(() => {

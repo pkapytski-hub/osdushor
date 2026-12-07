@@ -2192,12 +2192,29 @@ async function syncCrossMatches(env: Env, stageId: string): Promise<void> {
   if (!crossStage && params.cross_pending !== true) return;
   const event = await loadEvent(env, stage.event_id);
   if (!event) return;
+  // Причина, по которой пары не собрались: её покажет вкладка «Результаты».
+  const rememberError = async (message: string | null): Promise<void> => {
+    const current = typeof params.cross_error === "string" ? params.cross_error : null;
+    if (current === message) return;
+    const next = { ...params };
+    if (message) next.cross_error = message;
+    else delete next.cross_error;
+    try {
+      await env.DB.prepare("UPDATE event_stages SET params = ? WHERE id = ?")
+        .bind(JSON.stringify(next), stageId)
+        .run();
+    } catch {
+      // Счёт уже записан: без пометки о причине он всё равно верный.
+    }
+  };
   try {
     await drawCrossMatches(env, event, true);
-  } catch {
+  } catch (error) {
     // Счёт группы уже сохранён: из-за несостоявшихся стыковых его не откатываем.
+    await rememberError(error instanceof Error ? error.message : "не удалось составить пары");
     return;
   }
+  await rememberError(null);
   // Пересборка помечает разряд как «жеребьёвка»: статус возвращаем прежний.
   if (event.status === "running" || event.status === "finished") {
     await env.DB.prepare("UPDATE tournament_events SET status = ? WHERE id = ?")
