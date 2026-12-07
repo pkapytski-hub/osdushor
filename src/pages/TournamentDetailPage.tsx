@@ -236,7 +236,9 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                     <tr>
                       <th className="w-16 px-1.5 py-2.5 font-medium sm:w-20 sm:px-4">Место</th>
                       <th className="px-1.5 py-2.5 font-medium sm:px-4">Участник</th>
-                      <th className="w-20 px-1.5 py-2.5 text-center font-medium sm:w-24 sm:px-4">Год рождения</th>
+                      <th className="w-24 whitespace-nowrap px-1.5 py-2.5 text-center font-medium sm:w-28 sm:px-4">
+                        Год рождения
+                      </th>
                       <th className="w-16 px-1.5 py-2.5 text-right font-medium sm:w-20 sm:px-4">Рейтинг</th>
                     </tr>
                   </thead>
