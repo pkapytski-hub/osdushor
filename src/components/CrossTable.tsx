@@ -177,7 +177,7 @@ export function CrossTable({
                 <th
                   scope="col"
                   className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400"
-                  title="Соотношение партий: только при равенстве очков у трёх и более участников"
+                  title="Соотношение партий. Показывается только при равенстве очков у трёх и более участников."
                 >
                   Соотн
                 </th>
@@ -357,7 +357,7 @@ export function CrossTable({
               Очки
             </th>
             {showSetsRatio && (
-              <th scope="col" className="w-16 border border-graphite-500 px-1 py-1.5 font-display text-[12px] font-bold text-graphite-900" title="Соотношение партий: только при равенстве очков у трёх и более участников">
+              <th scope="col" className="w-16 border border-graphite-500 px-1 py-1.5 font-display text-[12px] font-bold text-graphite-900" title="Соотношение партий. Показывается только при равенстве очков у трёх и более участников.">
                 Соотн
               </th>
             )}
