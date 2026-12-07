@@ -239,7 +239,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                       <th className="w-24 whitespace-nowrap px-1.5 py-2.5 text-center font-medium sm:w-28 sm:px-4">
                         Год рождения
                       </th>
-                      <th className="w-16 px-1.5 py-2.5 text-right font-medium sm:w-20 sm:px-4">Рейтинг</th>
+                      <th className="w-16 px-1.5 py-2.5 text-center font-medium sm:w-20 sm:px-4">Рейтинг</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-paper-line">
@@ -250,7 +250,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                         <td className="px-1.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
                           {row.birth_year ?? "—"}
                         </td>
-                        <td className="px-1.5 py-2 text-right tabular-nums text-ink-600 sm:px-4">
+                        <td className="px-1.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
                           {row.rating ?? "—"}
                         </td>
                       </tr>
