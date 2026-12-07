@@ -1017,7 +1017,7 @@ async function generateSchedule(
   if (!data) return fail(404, "not_found", "Турнир не найден.");
   checkTournamentEditable(data.tournament);
   if (data.matches.length === 0) {
-    return fail(400, "no_matches", "Сначала проведите жеребьёвку: без встреч расписание нечего расставлять.");
+    return fail(400, "no_matches", "Сначала проведите жеребьёвку: без встреч расписание не построить.");
   }
 
   const body = await readJson(request);
