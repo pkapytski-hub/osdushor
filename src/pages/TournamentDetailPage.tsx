@@ -237,17 +237,17 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                       <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:w-20 sm:px-4">Место</th>
                       <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:px-4">
                         <span className="sm:hidden">До</span>
-                        <span className="hidden sm:inline">Рейтинг до</span>
+                        <span className="hidden sm:inline">Рейтинг До</span>
                       </th>
                       <th className="px-1 py-2.5 font-medium sm:px-4">Фамилия и имя</th>
                       <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:w-28 sm:px-4">
                         <span className="sm:hidden">Год</span>
                         <span className="hidden sm:inline">Год рождения</span>
                       </th>
-                      <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:px-4">Дельта</th>
+                      <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:px-4">+/−</th>
                       <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:px-4">
                         <span className="sm:hidden">После</span>
-                        <span className="hidden sm:inline">Рейтинг после</span>
+                        <span className="hidden sm:inline">Рейтинг После</span>
                       </th>
                     </tr>
                   </thead>
