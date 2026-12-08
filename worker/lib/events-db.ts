@@ -2387,11 +2387,13 @@ export async function finishEvent(
       next += 1;
     }
   } else {
+    // Один групповой этап без плей-офф: общего порядка между группами нет,
+    // поэтому место считается внутри группы — в каждой группе свой первый,
+    // второй и так далее, а номер группы уходит в подпись places_note.
     const stage = stages[0];
     const entries = await loadStageEntries(env, stage.id, entrants);
     const matches = await loadMatches(env, stage.id);
     const numbers = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
-    let next = 1;
     for (const no of numbers) {
       const table = groupStandings(
         entries,
@@ -2406,9 +2408,8 @@ export async function finishEvent(
         no,
       );
       for (const row of table) {
-        places.set(row.athlete_id, next);
+        places.set(row.athlete_id, row.place);
         notes.set(row.athlete_id, `Группа ${String.fromCharCode(64 + no)}`);
-        next += 1;
       }
     }
   }
@@ -2666,7 +2667,17 @@ export async function loadPlaces(env: Env, eventId: string): Promise<PlaceRow[]>
   )
     .bind(eventId)
     .all<PlaceRow>();
-  return results ?? [];
+  return orderPlaces(results ?? []);
+}
+
+/**
+ * Порядок мест для показа. У группового разряда места нумеруются внутри
+ * группы, поэтому строки идут группа за группой («Группа A», «Группа B»),
+ * а внутри группы — по месту. У сетки и финалов подпись у всех одна, и список
+ * остаётся прежним: место за местом.
+ */
+export function orderPlaces<T extends { place: number; note: string }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => a.note.localeCompare(b.note, "ru") || a.place - b.place);
 }
 
 // ---------------------------------------------------------------- публичная выдача
@@ -2866,6 +2877,8 @@ export async function publicEventViews(
         return {
           name: entrant?.display_name ?? "",
           place: place.place,
+          // Подпись места: «Группа A» — у группового разряда, «Сетка» — у сетки.
+          note: place.note,
           birth_year: entrant?.birth_year ?? null,
           rating: before,
           delta,

@@ -525,7 +525,9 @@ function placesByTournament(rows: PlaceRow[]): Map<string, PlaceRow[]> {
 }
 
 /**
- * Победители разрядов: по одному на каждый разряд, где подведены итоги.
+ * Победители разрядов: где итоги подведены — первый из каждого разряда.
+ * У группового разряда без плей-офф место считается внутри группы, поэтому
+ * победителей столько, сколько групп: в списке показываем всех.
  * Места разрядов лежат в event_places, а не в tournament_places, поэтому
  * турниру с разрядами нужна отдельная выборка.
  */
@@ -542,7 +544,7 @@ async function loadEventWinners(
        LEFT JOIN athletes a ON a.id = en.athlete_id
        JOIN tournaments t ON t.id = e.tournament_id
       WHERE p.place = 1 ${where}
-      ORDER BY e.tournament_id, e.ordinal`,
+      ORDER BY e.tournament_id, e.ordinal, COALESCE(p.place_note, ''), p.place`
   )
     .bind(...(filter?.params ?? []))
     .all<{ tournament_id: string; full_name: string | null }>();

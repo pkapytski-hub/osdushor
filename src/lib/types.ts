@@ -867,7 +867,10 @@ export interface PublicEventView {
   }>;
   places: Array<{
     name: string;
+    /** Место внутри группы («Группа A») или в сетке («Сетка»). */
     place: number;
+    /** Откуда место: «Группа A», «Финал A», «Сетка». */
+    note: string;
     birth_year: number | null;
     /** Рейтинг на начало разряда; null — участник разряда не найден. */
     rating: number | null;

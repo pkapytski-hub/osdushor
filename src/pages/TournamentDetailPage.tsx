@@ -252,15 +252,36 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-paper-line">
-                    {event.places.map((row) => (
-                      <tr key={`${row.place}-${row.name}`} className={row.place === 1 ? "bg-clay-50" : undefined}>
+                    {event.places.map((row) => {
+                      // У группового разряда место считается внутри группы:
+                      // рядом с цифрой стоит номер группы, где оно взято.
+                      const groupNo = row.note.startsWith("Группа ")
+                        ? row.note.slice("Группа ".length)
+                        : "";
+                      return (
+                      <tr key={`${row.note}-${row.place}-${row.name}`} className={row.place === 1 ? "bg-clay-50" : undefined}>
                         <td className="px-0.5 py-2 text-center font-display text-base text-navy-900 sm:px-4">
                           {row.place}
+                          {groupNo && (
+                            <span
+                              className="ml-1 align-[0.1em] text-[9.5px] font-sans font-medium uppercase tracking-[0.08em] text-ink-400"
+                              title={row.note}
+                            >
+                              {groupNo}
+                            </span>
+                          )}
                         </td>
                         <td className="px-0.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
                           {row.rating === null ? "—" : formatRating(row.rating)}
                         </td>
-                        <td className="px-1 py-2 font-medium text-navy-900 sm:px-4">{row.name}</td>
+                        <td
+                          className={cn(
+                            "px-1 py-2 text-navy-900 sm:px-4",
+                            row.place === 1 ? "font-semibold" : "font-medium",
+                          )}
+                        >
+                          {row.name}
+                        </td>
                         <td className="px-0.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
                           {row.birth_year ?? "—"}
                         </td>
@@ -282,7 +303,8 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                           {row.rating_after === null ? "—" : formatRating(row.rating_after)}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
