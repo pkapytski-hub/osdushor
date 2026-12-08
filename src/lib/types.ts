@@ -812,7 +812,15 @@ export interface PublicEventView {
   best_of: number;
   birth_year_from: number | null;
   birth_year_to: number | null;
-  entrants: Array<{ name: string; seed: number; rating: number; city: string | null; organization: string | null }>;
+  entrants: Array<{
+    name: string;
+    seed: number;
+    rating: number;
+    /** Год рождения: показывается рядом с фамилией в блоках сетки. */
+    birth_year: number | null;
+    city: string | null;
+    organization: string | null;
+  }>;
   stages: Array<{
     ordinal: number;
     kind: "groups" | "bracket";

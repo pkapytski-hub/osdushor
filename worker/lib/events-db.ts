@@ -2768,7 +2768,15 @@ export interface PublicEventView {
   best_of: number;
   birth_year_from: number | null;
   birth_year_to: number | null;
-  entrants: Array<{ name: string; seed: number; rating: number; city: string | null; organization: string | null }>;
+  entrants: Array<{
+    name: string;
+    seed: number;
+    rating: number;
+    /** Год рождения: год стоит рядом с фамилией и в сетке разряда. */
+    birth_year: number | null;
+    city: string | null;
+    organization: string | null;
+  }>;
   stages: PublicStageView[];
   places: Array<{
     name: string;
@@ -2834,6 +2842,7 @@ export async function publicEventViews(
           name: entrant.display_name,
           seed: entrant.seed,
           rating: Math.round(entrant.rating_at_draw * 10) / 10,
+          birth_year: entrant.birth_year,
           city: entrant.city,
           organization: entrant.organization,
         })),

@@ -213,6 +213,8 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
       {events.map((event) => {
         const live = eventLiveState(event);
         const placeMap = placesByName(event);
+        // Год рождения по фамилии: сетка хранит только имена, год берём из состава.
+        const birthYears = new Map(event.entrants.map((entrant) => [entrant.name, entrant.birth_year]));
         return (
           <section key={event.id} className="space-y-5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-paper-line pb-2">
@@ -383,6 +385,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                             <tr>
                               <th className="w-8 px-1 py-2 font-medium sm:px-3">#</th>
                               <th className="px-1 py-2 font-medium sm:px-3">Участник</th>
+                              <th className="w-9 px-1 py-2 text-center font-medium sm:px-3" title="Год рождения">Год</th>
                               <th className="hidden w-7 px-0.5 py-2 text-center font-medium sm:table-cell sm:px-3">И</th>
                               <th className="w-7 px-0.5 py-2 text-center font-medium sm:px-3">В</th>
                               <th className="w-7 px-0.5 py-2 text-center font-medium sm:px-3">П</th>
@@ -407,6 +410,9 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                                     <span className="min-w-0 truncate font-semibold text-ink-900">{row.name}</span>
                                   </div>
                                 </td>
+                                <td className="px-1 py-2 text-center text-ink-600 tabular-nums sm:px-3">
+                                  {row.birth_year ?? "—"}
+                                </td>
                                 <td className="hidden px-0.5 py-2 text-center sm:table-cell sm:px-3">{row.played}</td>
                                 <td className="px-0.5 py-2 text-center sm:px-3">{row.wins}</td>
                                 <td className="px-0.5 py-2 text-center sm:px-3">{row.losses}</td>
@@ -421,6 +427,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                       <BracketView
                         rounds={rounds}
                         places={placeMap}
+                        birthYears={birthYears}
                         look="paper"
                         layout={stage.format === "double" ? "columns" : "tree"}
                         title={stage.format === "double" ? group.title : undefined}

@@ -141,12 +141,15 @@ function MatchCard({
   match,
   places,
   lastMatch,
+  birthYears,
   style,
   look = "sheet",
 }: {
   match: TournamentMatch;
   places?: Map<string, number>;
   lastMatch?: Map<string, string>;
+  /** Год рождения по фамилии: подписывается рядом с именем в карточке. */
+  birthYears?: Map<string, number | null>;
   style?: React.CSSProperties;
   look?: "sheet" | "paper";
 }) {
@@ -160,12 +163,14 @@ function MatchCard({
       score: scoreLabel(match, "a"),
       winner: match.winner_id !== null && match.winner_id === match.player_a,
       place: placeFor(match.player_a),
+      birthYear: birthYears?.get(match.player_a_name) ?? null,
     },
     {
       name: match.player_b_name,
       score: scoreLabel(match, "b"),
       winner: match.winner_id !== null && match.winner_id === match.player_b,
       place: placeFor(match.player_b),
+      birthYear: birthYears?.get(match.player_b_name) ?? null,
     },
   ];
 
@@ -206,6 +211,11 @@ function MatchCard({
             >
               {row.name || "—"}
             </span>
+            {row.birthYear !== null && (
+              <span className="shrink-0 text-[9.5px] tabular-nums text-ink-400" title="Год рождения">
+                {row.birthYear}
+              </span>
+            )}
             {row.place !== null && (
               <span
                 className="shrink-0 rounded bg-clay-100 px-1 text-[9px] font-semibold leading-[1.6] text-clay-700"
@@ -255,6 +265,11 @@ function MatchCard({
         >
           <span className={cn("h-2.5 w-0.5 shrink-0", row.winner ? "bg-accent-600" : "bg-transparent")} aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{row.name || "—"}</span>
+          {row.birthYear !== null && (
+            <span className="shrink-0 font-display text-[11px] tabular-nums text-graphite-500" title="Год рождения">
+              {row.birthYear}
+            </span>
+          )}
           {row.place !== null && (
             <span
               className="shrink-0 border border-accent-600/40 bg-accent-50 px-1 font-display text-[9px] leading-[1.5] text-accent-700"
@@ -308,6 +323,7 @@ function BlockBracket({
   block,
   places,
   lastMatch,
+  birthYears,
   look = "sheet",
   layout = "tree",
   title,
@@ -315,6 +331,8 @@ function BlockBracket({
   block: TournamentPlayoffRound[];
   places?: Map<string, number>;
   lastMatch?: Map<string, string>;
+  /** Год рождения по фамилии: подписывается рядом с именем в карточках. */
+  birthYears?: Map<string, number | null>;
   look?: "sheet" | "paper";
   /** «tree» — сетка с линиями; «columns» — круги столбцами, как в двойной сетке. */
   layout?: "tree" | "columns";
@@ -388,6 +406,7 @@ function BlockBracket({
                     match={shown}
                     places={places}
                     lastMatch={lastMatch}
+                    birthYears={birthYears}
                     look="paper"
                   />
                 ))}
@@ -422,6 +441,7 @@ function BlockBracket({
                       match={shown}
                       places={places}
                       lastMatch={lastMatch}
+                      birthYears={birthYears}
                       look={look}
                     />
                   ))}
@@ -465,6 +485,7 @@ function BlockBracket({
                   match={shown}
                   places={places}
                   lastMatch={lastMatch}
+                  birthYears={birthYears}
                   look={look}
                   style={{ gridColumn: roundIndex + 1, gridRow: `${start + 1} / span 3` }}
                 />
@@ -481,6 +502,7 @@ function BlockBracket({
 export function BracketView({
   rounds,
   places,
+  birthYears,
   className,
   look = "sheet",
   layout = "tree",
@@ -489,6 +511,8 @@ export function BracketView({
   rounds: TournamentPlayoffRound[];
   /** Занятые места по id спортсмена: подписываются во встрече, где место решилось. */
   places?: Map<string, number>;
+  /** Год рождения по фамилии: подписывается рядом с именем в карточках сетки. */
+  birthYears?: Map<string, number | null>;
   className?: string;
   /** «paper» — тёплые карточки страницы турнира; по умолчанию прежний вид. */
   look?: "sheet" | "paper";
@@ -508,6 +532,7 @@ export function BracketView({
           block={block}
           places={places}
           lastMatch={lastMatch}
+          birthYears={birthYears}
           look={look}
           layout={layout}
           title={title}
