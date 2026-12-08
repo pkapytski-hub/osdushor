@@ -203,9 +203,9 @@ export function CrossTable({
                   <td className="px-1 py-2 text-[11px] text-ink-400 tabular-nums">
                     {row.seed || rowIndex + 1}
                   </td>
-                  <td className="px-2 py-2 text-left">
-                    <div className="break-words text-[13.5px] font-semibold leading-tight text-ink-900">
-                      <span className="sm:hidden">{shortName(row.full_name)}</span>
+                  <td className="px-1.5 py-2 text-left sm:px-2">
+                    <div className="text-[13.5px] font-semibold leading-tight text-ink-900">
+                      <span className="whitespace-nowrap sm:hidden">{shortName(row.full_name)}</span>
                       <span className="hidden sm:inline">{row.full_name}</span>
                     </div>
                   </td>
