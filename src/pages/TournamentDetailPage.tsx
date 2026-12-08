@@ -4,13 +4,7 @@ import { ArrowLeft, Calendar, ChevronDown, Trophy } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { Breadcrumbs } from "@/components/site/PageHero";
 import { EmptyState, LoadingBlock } from "@/components/site/primitives";
-import {
-  CrossTable,
-  dotColor,
-  initial,
-  type CrossTableMatch,
-  type CrossTableRow,
-} from "@/components/CrossTable";
+import { CrossTable, type CrossTableMatch, type CrossTableRow } from "@/components/CrossTable";
 import { BracketView, bracketTotals } from "@/components/BracketView";
 import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
@@ -393,22 +387,11 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-paper-line">
-                            {group.standings.map((row, rowIndex) => (
+                            {group.standings.map((row) => (
                               <tr key={row.name + row.place}>
                                 <td className="px-1 py-2 text-ink-400 sm:px-3">{row.place}</td>
                                 <td className="px-1 py-2 sm:px-3">
-                                  <div className="flex items-center gap-2 sm:gap-2.5">
-                                    <span
-                                      className={cn(
-                                        "hidden h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white sm:grid",
-                                        dotColor(rowIndex),
-                                      )}
-                                      aria-hidden="true"
-                                    >
-                                      {initial(row.name)}
-                                    </span>
-                                    <span className="min-w-0 truncate font-semibold text-ink-900">{row.name}</span>
-                                  </div>
+                                  <span className="block truncate font-semibold text-ink-900">{row.name}</span>
                                 </td>
                                 <td className="px-0.5 py-2 text-center text-ink-600 tabular-nums sm:px-3">
                                   {row.birth_year ?? "—"}

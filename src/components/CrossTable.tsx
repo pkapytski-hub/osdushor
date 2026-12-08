@@ -61,24 +61,6 @@ const TECH_LOSS_POINTS = 0;
 const RED = "text-red-600";
 const BLUE = "text-blue-700";
 
-/** Цвет кружка игрока: один и тот же в шапке колонки и в строке. */
-const DOT_COLORS = [
-  "bg-[#4c7a52]",
-  "bg-[#2f6d9e]",
-  "bg-[#c29a34]",
-  "bg-[#6d4a6d]",
-  "bg-[#a9563f]",
-  "bg-[#3f7a76]",
-];
-
-export function dotColor(index: number): string {
-  return DOT_COLORS[index % DOT_COLORS.length];
-}
-
-export function initial(name: string): string {
-  return name.trim().charAt(0).toUpperCase() || "?";
-}
-
 /**
  * Классическая турнирная таблица настольного тенниса («шахматка» / cross-table).
  * Строки и столбцы — участники по номерам посева (1..N), по диагонали — тёмное поле.
@@ -162,15 +144,12 @@ export function CrossTable({
                 </>
               )}
               {ordered.map((player, index) => (
-                <th key={player.athlete_id} scope="col" className="w-12 px-1 py-2">
-                  <span
-                    className={cn(
-                      "mx-auto grid h-6 w-6 place-items-center rounded-full text-[11px] font-semibold text-white",
-                      dotColor(index),
-                    )}
-                  >
-                    {player.seed || index + 1}
-                  </span>
+                <th
+                  key={player.athlete_id}
+                  scope="col"
+                  className="w-12 px-1 py-2 text-[11px] font-medium text-ink-600 tabular-nums"
+                >
+                  {player.seed || index + 1}
                 </th>
               ))}
               <th
@@ -217,21 +196,8 @@ export function CrossTable({
                     {row.seed || rowIndex + 1}
                   </td>
                   <td className="px-2 py-2 text-left">
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className={cn(
-                          "grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold text-white",
-                          dotColor(rowIndex),
-                        )}
-                        aria-hidden="true"
-                      >
-                        {initial(row.full_name)}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="break-words text-[13.5px] font-semibold leading-tight text-ink-900">
-                          {row.full_name}
-                        </div>
-                      </div>
+                    <div className="break-words text-[13.5px] font-semibold leading-tight text-ink-900">
+                      {row.full_name}
                     </div>
                   </td>
                   {showBirthYear && (

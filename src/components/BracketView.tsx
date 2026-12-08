@@ -4,26 +4,6 @@ import { cn } from "@/lib/utils";
 /** Высота одной «дорожки» сетки: карточка занимает три дорожки. */
 const ROW_HEIGHT = 26;
 
-/** Цвет кружка игрока в тёплом варианте сетки: один и тот же для одного имени. */
-const CARD_COLORS = [
-  "bg-[#4c7a52]",
-  "bg-[#2f6d9e]",
-  "bg-[#c29a34]",
-  "bg-[#6d4a6d]",
-  "bg-[#a9563f]",
-  "bg-[#3f7a76]",
-];
-
-function nameColor(name: string): string {
-  let sum = 0;
-  for (let index = 0; index < name.length; index += 1) sum += name.charCodeAt(index);
-  return CARD_COLORS[sum % CARD_COLORS.length];
-}
-
-function nameInitial(name: string): string {
-  return name.trim().charAt(0).toUpperCase() || "?";
-}
-
 function groupBlocks(rounds: TournamentPlayoffRound[]): TournamentPlayoffRound[][] {
   const blocks: TournamentPlayoffRound[][] = [];
   const indexByPlace = new Map<string, number>();
@@ -187,22 +167,6 @@ function MatchCard({
       >
         {rows.map((row, index) => (
           <div key={index} className="flex items-center gap-1.5 leading-tight">
-            {row.name ? (
-              <span
-                className={cn(
-                  "grid h-5 w-5 shrink-0 place-items-center rounded-full text-[9.5px] font-semibold text-white",
-                  nameColor(row.name),
-                )}
-                aria-hidden="true"
-              >
-                {nameInitial(row.name)}
-              </span>
-            ) : (
-              <span
-                className="h-5 w-5 shrink-0 rounded-full border border-dashed border-paper-line"
-                aria-hidden="true"
-              />
-            )}
             {/* На телефоне год и место уходят под фамилию: иначе они отнимают
                 у неё место и она обрезается в «Шульга Т…». */}
             <span className="min-w-0 flex-1">
