@@ -75,6 +75,11 @@ export function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || "?";
 }
 
+/** Фамилия для узкой карточки на телефоне: полное имя не помещается. */
+function surname(name: string): string {
+  return name.trim().split(/\s+/)[0] ?? name;
+}
+
 /**
  * Классическая турнирная таблица настольного тенниса («шахматка» / cross-table).
  * Строки и столбцы — участники по номерам посева (1..N), по диагонали — тёмное поле.
@@ -119,9 +124,91 @@ export function CrossTable({
   }
 
   // Страница турнира: без тонких рамок по сетке, зато с кружками игроков
-  // и подсветкой выигранного счёта. На телефоне таблица та же, что на ПК:
-  // если не помещается, её можно прокрутить вбок.
+  // и подсветкой выигранного счёта. Шахматка шириной около 500 px на телефоне
+  // не помещается, поэтому ниже md те же данные идут карточками — без прокрутки вбок.
   if (look === "paper") {
+    const phoneRows = (
+      <ul className="space-y-2" aria-label={title ?? "Круговая таблица"}>
+        {ordered.map((row, rowIndex) => {
+          const points = standingPoints(row);
+          const ratioValue = ratio.show ? ratio.valueOf(row) : null;
+
+          return (
+            <li
+              key={row.athlete_id}
+              className="rounded-lg border border-paper-line px-2.5 py-2"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-start gap-2">
+                  <span
+                    className={cn(
+                      "mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[10.5px] font-semibold text-white",
+                      dotColor(rowIndex),
+                    )}
+                    aria-hidden="true"
+                  >
+                    {initial(row.full_name)}
+                  </span>
+                  <span className="min-w-0 break-words text-[13px] font-semibold leading-tight text-ink-900">
+                    {row.full_name}
+                  </span>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="text-[13.5px] font-semibold leading-none text-ink-900 tabular-nums">
+                    {row.played > 0 ? points : "—"}
+                    <span className="ml-1 text-[10.5px] font-medium text-ink-400">очк.</span>
+                  </div>
+                  <div className="mt-1 text-[10.5px] leading-none text-ink-400">
+                    место <span className="font-semibold text-clay-700">{row.place || "—"}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[11.5px]">
+                {ordered.map((col) => {
+                  if (col.athlete_id === row.athlete_id) return null;
+                  const cell = cellInfo(row.athlete_id, col.athlete_id);
+                  return (
+                    <span
+                      key={col.athlete_id}
+                      className="inline-flex items-baseline gap-1 whitespace-nowrap"
+                      title={cell?.techLoss ? `${col.full_name} — техническое поражение` : col.full_name}
+                    >
+                      <span className="text-ink-400">{surname(col.full_name)}</span>
+                      {cell ? (
+                        <span
+                          className={cn(
+                            "rounded px-1 py-0.5 font-semibold tabular-nums",
+                            cell.techLoss
+                              ? "bg-paper-soft text-ink-400"
+                              : cell.won
+                                ? "bg-clay-100 text-clay-700"
+                                : "text-ink-400",
+                          )}
+                        >
+                          {cell.myScore}:{cell.theirScore}
+                        </span>
+                      ) : (
+                        <span className="text-ink-400">·</span>
+                      )}
+                    </span>
+                  );
+                })}
+                {ratio.show && (
+                  <span
+                    className="ml-auto inline-flex items-baseline gap-1 whitespace-nowrap text-[11px] text-ink-400"
+                    title="Отношение выигранных партий к проигранным только во встречах между участниками с равными очками. Показывается, когда таких трое и более."
+                  >
+                    Соотн{" "}
+                    <span className="font-semibold text-ink-900 tabular-nums">{ratioValue ?? "—"}</span>
+                  </span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    );
+
     const matrix = (
         <table
           className="w-full table-auto border-collapse text-center"
@@ -318,7 +405,12 @@ export function CrossTable({
     );
 
     // Отступы и вынос на всю ширину карточки задаёт страница через className.
-    return <div className={cn("overflow-x-auto", className)}>{matrix}</div>;
+    return (
+      <div className={cn("overflow-x-auto", className)}>
+        <div className="md:hidden">{phoneRows}</div>
+        <div className="hidden md:block">{matrix}</div>
+      </div>
+    );
   }
 
   return (
