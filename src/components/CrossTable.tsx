@@ -5,6 +5,8 @@ import { setsRatioColumn, standingPoints } from "@/lib/sets-ratio";
 export interface CrossTableRow {
   athlete_id: string;
   full_name: string;
+  /** Год рождения: отдельной колонкой сразу после фамилии. */
+  birth_year?: number | null;
   seed?: number | null;
   rating_before: number;
   played: number;
@@ -34,6 +36,8 @@ export interface CrossTableProps {
   className?: string;
   /** Рейтинг спортсмена отдельной колонкой сразу после фамилии. */
   showRating?: boolean;
+  /** Колонка «Год рождения» сразу после фамилии. */
+  showBirthYear?: boolean;
   /**
    * Рейтинг «было → стало»: вместо одной колонки «Рейтинг» после фамилии —
    * три: было, стало и изменение. Ключ — id спортсмена.
@@ -87,6 +91,7 @@ export function CrossTable({
   matches,
   className,
   showRating = false,
+  showBirthYear = false,
   ratings,
   showSetsRatio = false,
   look = "sheet",
@@ -135,6 +140,15 @@ export function CrossTable({
               <th scope="col" className="min-w-[88px] px-2 py-2 text-left text-[11px] font-medium text-ink-400">
                 Игроки
               </th>
+              {showBirthYear && (
+                <th
+                  scope="col"
+                  className="w-12 px-1 py-2 text-[11px] font-medium text-ink-400"
+                  title="Год рождения"
+                >
+                  Год
+                </th>
+              )}
               {showRating && (
                 <th scope="col" className="w-16 px-1 py-2 text-[11px] font-medium text-ink-400">
                   Рейтинг
@@ -220,6 +234,11 @@ export function CrossTable({
                       </div>
                     </div>
                   </td>
+                  {showBirthYear && (
+                    <td className="whitespace-nowrap px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                      {row.birth_year ?? "—"}
+                    </td>
+                  )}
                   {showRating && (
                     <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
                       {formatRating(row.rating_before)}
@@ -335,6 +354,15 @@ export function CrossTable({
             <th scope="col" className="w-48 border border-graphite-500 px-2 py-1.5 text-left font-display text-[12px] font-bold text-graphite-900">
               участник
             </th>
+            {showBirthYear && (
+              <th
+                scope="col"
+                className="w-14 border border-graphite-500 px-1 py-1.5 text-center font-display text-[12px] font-bold text-graphite-900"
+                title="Год рождения"
+              >
+                Год
+              </th>
+            )}
             {showRating && (
               <th scope="col" className="w-16 border border-graphite-500 px-1 py-1.5 text-center font-display text-[12px] font-bold text-graphite-900">
                 Рейтинг
@@ -391,6 +419,11 @@ export function CrossTable({
                 <td className="border border-graphite-500 px-2 py-1 text-left text-[13px] font-medium text-graphite-900 whitespace-nowrap">
                   {row.full_name}
                 </td>
+                {showBirthYear && (
+                  <td className="border border-graphite-500 px-1 py-1 text-center font-display text-[12px] text-graphite-600 whitespace-nowrap tabular-nums">
+                    {row.birth_year ?? "—"}
+                  </td>
+                )}
                 {showRating && (
                   <td className="border border-graphite-500 px-1 py-1 text-center font-display text-[12px] text-graphite-600 whitespace-nowrap tabular-nums">
                     {formatRating(row.rating_before)}

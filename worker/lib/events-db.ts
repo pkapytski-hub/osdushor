@@ -2847,6 +2847,8 @@ export async function publicEventViews(
           title: group.title,
           standings: group.standings.map((row) => ({
             name: row.name,
+            // Год рождения стоит рядом с фамилией в таблице группы.
+            birth_year: entrantsById.get(row.entrant_id)?.birth_year ?? null,
             place: row.place,
             played: row.played,
             wins: row.wins,

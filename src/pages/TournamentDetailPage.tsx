@@ -57,6 +57,7 @@ function eventCrossRows(group: EventGroup): CrossTableRow[] {
   return group.standings.map((row, index) => ({
     athlete_id: row.name,
     full_name: row.name,
+    birth_year: row.birth_year,
     seed: row.place || index + 1,
     rating_before: 0,
     played: row.played,
@@ -368,6 +369,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                         standings={eventCrossRows(group)}
                         matches={eventCrossMatches(group)}
                         look="paper"
+                        showBirthYear
                         showSetsRatio
                         title={`${group.title}: встречи по парам`}
                         className="-mx-4 px-4 pb-3 sm:mx-0 sm:px-3"

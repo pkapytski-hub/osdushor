@@ -824,6 +824,8 @@ export interface PublicEventView {
       title: string;
       standings: Array<{
         name: string;
+        /** Год рождения: показывается колонкой сразу после фамилии. */
+        birth_year: number | null;
         place: number;
         played: number;
         wins: number;
