@@ -61,6 +61,14 @@ const TECH_LOSS_POINTS = 0;
 const RED = "text-red-600";
 const BLUE = "text-blue-700";
 
+/** На телефоне в шахматке хватает фамилии с инициалами: полное имя рвёт строку. */
+function shortName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length < 2) return fullName;
+  const [surname, ...rest] = parts;
+  return `${surname} ${rest.map((part) => `${part.charAt(0).toUpperCase()}.`).join(" ")}`;
+}
+
 /**
  * Классическая турнирная таблица настольного тенниса («шахматка» / cross-table).
  * Строки и столбцы — участники по номерам посева (1..N), по диагонали — тёмное поле.
@@ -197,7 +205,8 @@ export function CrossTable({
                   </td>
                   <td className="px-2 py-2 text-left">
                     <div className="break-words text-[13.5px] font-semibold leading-tight text-ink-900">
-                      {row.full_name}
+                      <span className="sm:hidden">{shortName(row.full_name)}</span>
+                      <span className="hidden sm:inline">{row.full_name}</span>
                     </div>
                   </td>
                   {showBirthYear && (
