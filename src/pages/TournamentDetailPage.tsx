@@ -385,11 +385,11 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                             <tr>
                               <th className="w-8 px-1 py-2 font-medium sm:px-3">#</th>
                               <th className="px-1 py-2 font-medium sm:px-3">Участник</th>
-                              <th className="w-9 px-1 py-2 text-center font-medium sm:px-3" title="Год рождения">Год</th>
+                              <th className="w-8 px-0.5 py-2 text-center font-medium sm:w-9 sm:px-3" title="Год рождения">Год</th>
                               <th className="hidden w-7 px-0.5 py-2 text-center font-medium sm:table-cell sm:px-3">И</th>
-                              <th className="w-7 px-0.5 py-2 text-center font-medium sm:px-3">В</th>
-                              <th className="w-7 px-0.5 py-2 text-center font-medium sm:px-3">П</th>
-                              <th className="w-10 px-0.5 py-2 text-center font-medium sm:px-3">Очки</th>
+                              <th className="hidden w-7 px-0.5 py-2 text-center font-medium sm:table-cell sm:px-3">В</th>
+                              <th className="hidden w-7 px-0.5 py-2 text-center font-medium sm:table-cell sm:px-3">П</th>
+                              <th className="w-8 px-0.5 py-2 text-center font-medium sm:w-10 sm:px-3">Очки</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-paper-line">
@@ -410,13 +410,13 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                                     <span className="min-w-0 truncate font-semibold text-ink-900">{row.name}</span>
                                   </div>
                                 </td>
-                                <td className="px-1 py-2 text-center text-ink-600 tabular-nums sm:px-3">
+                                <td className="px-0.5 py-2 text-center text-ink-600 tabular-nums sm:px-3">
                                   {row.birth_year ?? "—"}
                                 </td>
                                 <td className="hidden px-0.5 py-2 text-center sm:table-cell sm:px-3">{row.played}</td>
-                                <td className="px-0.5 py-2 text-center sm:px-3">{row.wins}</td>
-                                <td className="px-0.5 py-2 text-center sm:px-3">{row.losses}</td>
-                                <td className="px-0.5 py-2 text-center font-semibold sm:px-3">{row.points}</td>
+                                <td className="hidden px-0.5 py-2 text-center sm:table-cell sm:px-3">{row.wins}</td>
+                                <td className="hidden px-0.5 py-2 text-center sm:table-cell sm:px-3">{row.losses}</td>
+                                <td className="px-0.5 py-2 text-center font-semibold tabular-nums sm:px-3">{row.points}</td>
                               </tr>
                             ))}
                           </tbody>

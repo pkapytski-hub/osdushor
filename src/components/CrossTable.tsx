@@ -134,35 +134,35 @@ export function CrossTable({
         >
           <thead>
             <tr className="border-b border-paper-line">
-              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-400">
+              <th scope="col" className="hidden w-5 px-0.5 py-2 text-[11px] font-medium text-ink-400 sm:table-cell sm:w-8 sm:px-1">
                 #
               </th>
-              <th scope="col" className="min-w-[88px] px-2 py-2 text-left text-[11px] font-medium text-ink-400">
+              <th scope="col" className="min-w-0 px-1 py-2 text-left text-[10px] font-medium text-ink-400 sm:min-w-[88px] sm:px-2 sm:text-[11px]">
                 Игроки
               </th>
               {showBirthYear && (
                 <th
                   scope="col"
-                  className="w-12 px-1 py-2 text-[11px] font-medium text-ink-400"
+                  className="w-9 px-0.5 py-2 text-[10px] font-medium text-ink-400 sm:w-12 sm:px-1 sm:text-[11px]"
                   title="Год рождения"
                 >
                   Год
                 </th>
               )}
               {showRating && (
-                <th scope="col" className="w-16 px-1 py-2 text-[11px] font-medium text-ink-400">
+                <th scope="col" className="hidden w-16 px-1 py-2 text-[11px] font-medium text-ink-400 sm:table-cell">
                   Рейтинг
                 </th>
               )}
               {ratings && (
                 <>
-                  <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">Было</th>
-                  <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">Стало</th>
-                  <th scope="col" className="w-12 px-1 py-2 text-[11px] font-medium text-ink-400">+/−</th>
+                  <th scope="col" className="hidden w-8 px-0.5 py-2 text-[11px] font-medium text-ink-400 sm:table-cell sm:w-14 sm:px-1">Было</th>
+                  <th scope="col" className="hidden w-8 px-0.5 py-2 text-[11px] font-medium text-ink-400 sm:table-cell sm:w-14 sm:px-1">Стало</th>
+                  <th scope="col" className="hidden w-12 px-1 py-2 text-[11px] font-medium text-ink-400 sm:table-cell">+/−</th>
                 </>
               )}
               {ordered.map((player, index) => (
-                <th key={player.athlete_id} scope="col" className="w-12 px-1 py-2">
+                <th key={player.athlete_id} scope="col" className="hidden w-10 px-1 py-2 sm:table-cell sm:w-12">
                   <span
                     className={cn(
                       "mx-auto grid h-6 w-6 place-items-center rounded-full text-[11px] font-semibold text-white",
@@ -180,25 +180,25 @@ export function CrossTable({
               >
                 И
               </th>
-              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-400" title="Победы">
+              <th scope="col" className="hidden w-6 px-0.5 py-2 text-[10px] font-medium text-ink-400 sm:table-cell sm:w-8 sm:px-1 sm:text-[11px]" title="Победы">
                 В
               </th>
-              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-400" title="Поражения">
+              <th scope="col" className="hidden w-6 px-0.5 py-2 text-[10px] font-medium text-ink-400 sm:table-cell sm:w-8 sm:px-1 sm:text-[11px]" title="Поражения">
                 П
               </th>
-              <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">
+              <th scope="col" className="w-8 px-0.5 py-2 text-[11px] font-medium text-ink-400 sm:w-14 sm:px-1">
                 Очки
               </th>
               {showSetsRatio && ratio.show && (
                 <th
                   scope="col"
-                  className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400"
+                  className="hidden w-8 px-0.5 py-2 text-[11px] font-medium text-ink-400 sm:table-cell sm:w-14 sm:px-1"
                   title="Отношение выигранных партий к проигранным только во встречах между участниками с равными очками. Показывается, когда таких трое и более."
                 >
                   Соотн
                 </th>
               )}
-              <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">
+              <th scope="col" className="w-8 px-0.5 py-2 text-[11px] font-medium text-ink-400 sm:w-14 sm:px-1">
                 Место
               </th>
             </tr>
@@ -213,14 +213,14 @@ export function CrossTable({
 
               return (
                 <tr key={row.athlete_id} className="border-b border-paper-line last:border-b-0">
-                  <td className="px-1 py-2 text-[11px] text-ink-400 tabular-nums">
+                  <td className="hidden px-1 py-2 text-[11px] text-ink-400 tabular-nums sm:table-cell">
                     {row.seed || rowIndex + 1}
                   </td>
                   <td className="px-2 py-2 text-left">
                     <div className="flex items-center gap-2.5">
                       <span
                         className={cn(
-                          "grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold text-white",
+                          "hidden h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold text-white sm:grid",
                           dotColor(rowIndex),
                         )}
                         aria-hidden="true"
@@ -228,33 +228,33 @@ export function CrossTable({
                         {initial(row.full_name)}
                       </span>
                       <div className="min-w-0">
-                        <div className="break-words text-[13.5px] font-semibold leading-tight text-ink-900">
+                        <div className="break-words text-[12px] font-semibold leading-tight text-ink-900 sm:text-[13.5px]">
                           {row.full_name}
                         </div>
                       </div>
                     </div>
                   </td>
                   {showBirthYear && (
-                    <td className="whitespace-nowrap px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                    <td className="whitespace-nowrap px-0.5 py-2 text-[11px] text-ink-600 tabular-nums sm:px-1 sm:text-[12px]">
                       {row.birth_year ?? "—"}
                     </td>
                   )}
                   {showRating && (
-                    <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                    <td className="hidden px-0.5 py-2 text-[12px] text-ink-600 tabular-nums sm:table-cell sm:px-1">
                       {formatRating(row.rating_before)}
                     </td>
                   )}
                   {ratings && (
                     <>
-                      <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                      <td className="hidden px-0.5 py-2 text-[12px] text-ink-600 tabular-nums sm:table-cell sm:px-1">
                         {formatRating(before)}
                       </td>
-                      <td className="px-1 py-2 text-[12px] font-semibold text-ink-900 tabular-nums">
+                      <td className="hidden px-1 py-2 text-[12px] font-semibold text-ink-900 tabular-nums sm:table-cell">
                         {after === null ? "—" : formatRating(after)}
                       </td>
                       <td
                         className={cn(
-                          "px-1 py-2 text-[12px] font-semibold tabular-nums",
+                          "hidden px-1 py-2 text-[12px] font-semibold tabular-nums sm:table-cell",
                           delta === null
                             ? "text-ink-400"
                             : delta > 0
@@ -272,7 +272,7 @@ export function CrossTable({
                   {ordered.map((col) => {
                     if (col.athlete_id === row.athlete_id) {
                       return (
-                        <td key={col.athlete_id} className="px-1 py-1.5" aria-label="—">
+                        <td key={col.athlete_id} className="hidden px-1 py-1.5 sm:table-cell" aria-label="—">
                           <span className="mx-auto block h-7 rounded-md bg-paper-soft" aria-hidden="true" />
                         </td>
                       );
@@ -281,7 +281,7 @@ export function CrossTable({
                     const cell = cellInfo(row.athlete_id, col.athlete_id);
                     if (!cell) {
                       return (
-                        <td key={col.athlete_id} className="px-1 py-1.5 text-[11px] text-ink-400">
+                        <td key={col.athlete_id} className="hidden px-1 py-1.5 text-[11px] text-ink-400 sm:table-cell">
                           ·
                         </td>
                       );
@@ -290,7 +290,7 @@ export function CrossTable({
                     return (
                       <td
                         key={col.athlete_id}
-                        className="px-1 py-1.5 align-middle select-none"
+                        className="hidden px-1 py-1.5 align-middle select-none sm:table-cell"
                         title={cell.techLoss ? "Техническое поражение" : undefined}
                       >
                         <span
@@ -312,21 +312,21 @@ export function CrossTable({
                   <td className="hidden px-1 py-2 text-[12px] text-ink-600 tabular-nums sm:table-cell">
                     {row.played > 0 ? row.played : "—"}
                   </td>
-                  <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                  <td className="hidden px-0.5 py-2 text-[12px] text-ink-600 tabular-nums sm:table-cell sm:px-1">
                     {row.played > 0 ? row.wins : "—"}
                   </td>
-                  <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                  <td className="hidden px-0.5 py-2 text-[12px] text-ink-600 tabular-nums sm:table-cell sm:px-1">
                     {row.played > 0 ? row.losses : "—"}
                   </td>
-                  <td className="px-1 py-2 text-[14px] font-semibold text-ink-900 tabular-nums">
+                  <td className="px-0.5 py-2 text-[12.5px] font-semibold text-ink-900 tabular-nums sm:px-1 sm:text-[14px]">
                     {row.played > 0 ? points : "—"}
                   </td>
                   {showSetsRatio && ratio.show && (
-                    <td className="px-1 py-2 text-[12px] whitespace-nowrap text-ink-600">
+                    <td className="hidden px-1 py-2 text-[12px] whitespace-nowrap text-ink-600 sm:table-cell">
                       {ratio.valueOf(row)}
                     </td>
                   )}
-                  <td className="px-1 py-2 text-[14px] font-semibold text-clay-700">
+                  <td className="px-0.5 py-2 text-[12.5px] font-semibold text-clay-700 sm:px-1 sm:text-[14px]">
                     {row.place || "—"}
                   </td>
                 </tr>

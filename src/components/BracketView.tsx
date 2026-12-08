@@ -203,22 +203,37 @@ function MatchCard({
                 aria-hidden="true"
               />
             )}
-            <span
-              className={cn(
-                "min-w-0 flex-1 truncate text-[11.5px]",
-                row.winner ? "font-semibold text-ink-900" : played ? "text-ink-600" : "text-ink-400",
+            {/* На телефоне год и место уходят под фамилию: иначе они отнимают
+                у неё место и она обрезается в «Шульга Т…». */}
+            <span className="min-w-0 flex-1">
+              <span
+                className={cn(
+                  "block truncate text-[11.5px]",
+                  row.winner ? "font-semibold text-ink-900" : played ? "text-ink-600" : "text-ink-400",
+                )}
+              >
+                {row.name || "—"}
+              </span>
+              {(row.birthYear !== null || row.place !== null) && (
+                <span className="mt-0.5 block truncate text-[9px] leading-tight text-ink-400 sm:hidden">
+                  {row.birthYear !== null && <span title="Год рождения">{row.birthYear}</span>}
+                  {row.birthYear !== null && row.place !== null && " · "}
+                  {row.place !== null && (
+                    <span className="font-semibold text-clay-700" title={`Занятое место: ${row.place}`}>
+                      {row.place} место
+                    </span>
+                  )}
+                </span>
               )}
-            >
-              {row.name || "—"}
             </span>
             {row.birthYear !== null && (
-              <span className="shrink-0 text-[9.5px] tabular-nums text-ink-400" title="Год рождения">
+              <span className="hidden shrink-0 text-[9.5px] tabular-nums text-ink-400 sm:inline" title="Год рождения">
                 {row.birthYear}
               </span>
             )}
             {row.place !== null && (
               <span
-                className="shrink-0 rounded bg-clay-100 px-1 text-[9px] font-semibold leading-[1.6] text-clay-700"
+                className="hidden shrink-0 rounded bg-clay-100 px-1 text-[9px] font-semibold leading-[1.6] text-clay-700 sm:inline"
                 title={`Занятое место: ${row.place}`}
               >
                 {row.place} место
