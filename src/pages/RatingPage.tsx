@@ -304,7 +304,7 @@ export default function RatingPage() {
                           {place ?? "—"}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <Link to={`/sportsmeny/${item.id}`} className="block truncate font-medium text-navy-900 transition-colors hover:text-accent-600">
+                          <Link to={`/sportsmeny/${item.id}`} className="block break-words font-medium text-navy-900 transition-colors hover:text-accent-600">
                             {item.full_name}
                           </Link>
                           {grouped && item.group && (

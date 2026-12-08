@@ -9,7 +9,7 @@ import { BracketView, bracketTotals } from "@/components/BracketView";
 import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
-import { cn, formatRating, winnersLabel } from "@/lib/utils";
+import { cn, formatRating, shortName, winnersLabel } from "@/lib/utils";
 
 import { TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } from "../../worker/lib/seo";
 import { groupWinnersFromPlaces } from "../../worker/lib/stages";
@@ -277,7 +277,8 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                             row.place === 1 ? "font-semibold" : "font-medium",
                           )}
                         >
-                          {row.name}
+                          <span className="sm:hidden">{shortName(row.name)}</span>
+                          <span className="hidden sm:inline">{row.name}</span>
                         </td>
                         <td className="px-0.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
                           {row.birth_year ?? "—"}
@@ -391,7 +392,10 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                               <tr key={row.name + row.place}>
                                 <td className="px-1 py-2 text-ink-400 sm:px-3">{row.place}</td>
                                 <td className="px-1 py-2 sm:px-3">
-                                  <span className="block truncate font-semibold text-ink-900">{row.name}</span>
+                                  <span className="block font-semibold text-ink-900">
+                                    <span className="sm:hidden">{shortName(row.name)}</span>
+                                    <span className="hidden sm:inline">{row.name}</span>
+                                  </span>
                                 </td>
                                 <td className="px-0.5 py-2 text-center text-ink-600 tabular-nums sm:px-3">
                                   {row.birth_year ?? "—"}

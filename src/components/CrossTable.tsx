@@ -1,4 +1,4 @@
-import { cn, formatRating } from "@/lib/utils";
+import { cn, formatRating, shortName } from "@/lib/utils";
 import { setsRatioColumn, standingPoints } from "@/lib/sets-ratio";
 
 /** Строка таблицы: подходит и сохранённый вид турнира, и черновик конструктора. */
@@ -60,14 +60,6 @@ const TECH_LOSS_POINTS = 0;
 
 const RED = "text-red-600";
 const BLUE = "text-blue-700";
-
-/** На телефоне в шахматке хватает фамилии с инициалами: полное имя рвёт строку. */
-function shortName(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/);
-  if (parts.length < 2) return fullName;
-  const [surname, ...rest] = parts;
-  return `${surname} ${rest.map((part) => `${part.charAt(0).toUpperCase()}.`).join(" ")}`;
-}
 
 /**
  * Классическая турнирная таблица настольного тенниса («шахматка» / cross-table).
