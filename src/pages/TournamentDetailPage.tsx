@@ -277,7 +277,9 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                             row.place === 1 ? "font-semibold" : "font-medium",
                           )}
                         >
-                          <span className="sm:hidden">{shortName(row.name)}</span>
+                          <span className="whitespace-nowrap text-[11px] sm:hidden">
+                            {shortName(row.name)}
+                          </span>
                           <span className="hidden sm:inline">{row.name}</span>
                         </td>
                         <td className="px-0.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
@@ -393,7 +395,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                                 <td className="px-1 py-2 text-ink-400 sm:px-3">{row.place}</td>
                                 <td className="px-1 py-2 sm:px-3">
                                   <span className="block font-semibold text-ink-900">
-                                    <span className="sm:hidden">{shortName(row.name)}</span>
+                                    <span className="whitespace-nowrap sm:hidden">{shortName(row.name)}</span>
                                     <span className="hidden sm:inline">{row.name}</span>
                                   </span>
                                 </td>
