@@ -1214,7 +1214,12 @@ export default function TournamentDetailPage() {
                       return (
                         <tr key={row.athlete_id} className={row.place === 1 ? "bg-clay-50" : undefined}>
                           <td className="px-1.5 py-2 font-display text-base text-navy-900 sm:px-4">{row.place}</td>
-                          <td className="px-1.5 py-2 font-medium text-navy-900 sm:px-4">{row.full_name}</td>
+                          <td className="px-1.5 py-2 font-medium text-navy-900 sm:px-4">
+                            <span className="whitespace-nowrap text-[11px] sm:hidden">
+                              {shortName(row.full_name)}
+                            </span>
+                            <span className="hidden sm:inline">{row.full_name}</span>
+                          </td>
                           {splitGender && (
                             <td className="hidden px-4 py-2 text-graphite-600 sm:table-cell">{row.note}</td>
                           )}
