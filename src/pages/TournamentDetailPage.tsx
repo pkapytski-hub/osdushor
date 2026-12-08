@@ -9,7 +9,7 @@ import { BracketView, bracketTotals } from "@/components/BracketView";
 import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
-import { cn, formatRating, shortName, winnersLabel } from "@/lib/utils";
+import { cn, formatRating, winnersLabel } from "@/lib/utils";
 
 import { TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } from "../../worker/lib/seo";
 import { groupWinnersFromPlaces } from "../../worker/lib/stages";
@@ -195,6 +195,19 @@ function eventBracketRounds(group: EventGroup, bestOf: number): TournamentPlayof
     );
 }
 
+/**
+ * Короткое имя для телефона: «Буйницкая В.», для имени из трёх частей —
+ * «Иванов И. П.». Первое слово считается фамилией: так имена и хранятся.
+ * Только у шестиколоночных таблиц разряда: полное имя вытесняет последний
+ * столбец на экране 320 px.
+ */
+function shortName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length < 2) return fullName;
+  const [surname, ...rest] = parts;
+  return `${surname} ${rest.map((part) => `${part.charAt(0).toUpperCase()}.`).join(" ")}`;
+}
+
 /** Места разряда по имени участника: подпись «N место» ставится там, где решена. */
 function placesByName(event: PublicEventView): Map<string, number> {
   return new Map(event.places.map((place) => [place.name, place.place]));
@@ -277,9 +290,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                             row.place === 1 ? "font-semibold" : "font-medium",
                           )}
                         >
-                          <span className="whitespace-nowrap text-[11px] sm:hidden">
-                            {shortName(row.name)}
-                          </span>
+                          <span className="whitespace-nowrap sm:hidden">{shortName(row.name)}</span>
                           <span className="hidden sm:inline">{row.name}</span>
                         </td>
                         <td className="px-0.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
@@ -394,9 +405,8 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                               <tr key={row.name + row.place}>
                                 <td className="px-1 py-2 text-ink-400 sm:px-3">{row.place}</td>
                                 <td className="px-1 py-2 sm:px-3">
-                                  <span className="block font-semibold text-ink-900">
-                                    <span className="whitespace-nowrap sm:hidden">{shortName(row.name)}</span>
-                                    <span className="hidden sm:inline">{row.name}</span>
+                                  <span className="block whitespace-nowrap font-semibold text-ink-900">
+                                    {row.name}
                                   </span>
                                 </td>
                                 <td className="px-0.5 py-2 text-center text-ink-600 tabular-nums sm:px-3">
@@ -1215,9 +1225,7 @@ export default function TournamentDetailPage() {
                         <tr key={row.athlete_id} className={row.place === 1 ? "bg-clay-50" : undefined}>
                           <td className="px-1.5 py-2 font-display text-base text-navy-900 sm:px-4">{row.place}</td>
                           <td className="px-1.5 py-2 font-medium text-navy-900 sm:px-4">
-                            <span className="whitespace-nowrap text-[11px] sm:hidden">
-                              {shortName(row.full_name)}
-                            </span>
+                            <span className="whitespace-nowrap sm:hidden">{shortName(row.full_name)}</span>
                             <span className="hidden sm:inline">{row.full_name}</span>
                           </td>
                           {splitGender && (

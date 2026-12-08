@@ -42,14 +42,3 @@ export function winnersLabel(
 export function hasSetting(settings: Record<string, string> | null | undefined, key: string): boolean {
   return Boolean(settings?.[key]?.trim());
 }
-
-/**
- * Короткое имя для узких экранов: «Буйницкая В.», для имени из трёх частей —
- * «Иванов И. П.». Первое слово считается фамилией: так имена и хранятся.
- */
-export function shortName(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/);
-  if (parts.length < 2) return fullName;
-  const [surname, ...rest] = parts;
-  return `${surname} ${rest.map((part) => `${part.charAt(0).toUpperCase()}.`).join(" ")}`;
-}

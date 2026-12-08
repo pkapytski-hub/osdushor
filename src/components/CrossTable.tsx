@@ -1,4 +1,4 @@
-import { cn, formatRating, shortName } from "@/lib/utils";
+import { cn, formatRating } from "@/lib/utils";
 import { setsRatioColumn, standingPoints } from "@/lib/sets-ratio";
 
 /** Строка таблицы: подходит и сохранённый вид турнира, и черновик конструктора. */
@@ -105,9 +105,9 @@ export function CrossTable({
     return { points, myScore, theirScore, won, techLoss };
   }
 
-  // Страница турнира: без тонких рамок по сетке, зато с кружками игроков
-  // и подсветкой выигранного счёта. На телефоне таблица та же, что на ПК:
-  // если не помещается, её можно прокрутить вбок.
+  // Страница турнира: без тонких рамок по сетке, с подсветкой выигранного
+  // счёта. На телефоне таблица та же, что на ПК: если не помещается, её
+  // можно прокрутить вбок.
   if (look === "paper") {
     const matrix = (
         <table
@@ -196,9 +196,8 @@ export function CrossTable({
                     {row.seed || rowIndex + 1}
                   </td>
                   <td className="px-1.5 py-2 text-left sm:px-2">
-                    <div className="text-[13.5px] font-semibold leading-tight text-ink-900">
-                      <span className="whitespace-nowrap sm:hidden">{shortName(row.full_name)}</span>
-                      <span className="hidden sm:inline">{row.full_name}</span>
+                    <div className="whitespace-nowrap text-[13.5px] font-semibold leading-tight text-ink-900">
+                      {row.full_name}
                     </div>
                   </td>
                   {showBirthYear && (
