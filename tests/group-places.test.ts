@@ -67,20 +67,27 @@ test("места идут группа за группой, внутри гру�
 });
 
 test("в победители турнира попадают все первые места групп", () => {
-  const winners = winnerPlaces(orderPlaces(groupStagePlaces(tables)));
+  // Строки подготовлены как из запроса: место, подпись и фамилия.
+  const rows = [
+    { tournament_id: "t1", place: 1, note: "Группа A", full_name: "Буйницкая Варвара" },
+    { tournament_id: "t1", place: 1, note: "Группа B", full_name: "Якшук Полина" },
+    { tournament_id: "t1", place: 1, note: "Группа C", full_name: "Машнюк Кирилл" },
+    { tournament_id: "t2", place: 1, note: "Сетка", full_name: "Струпинский Роман" },
+  ];
 
   assert.deepEqual(
-    winners.map((row) => row.athlete_id),
-    ["a1", "b1"],
+    winnerPlaces(rows).map((row) => row.full_name),
+    ["Буйницкая Варвара", "Якшук Полина", "Машнюк Кирилл", "Струпинский Роман"],
   );
 
-  // У сетки место одно: победитель турнира остаётся один.
-  const bracket = [
-    { athlete_id: "c1", place: 1, note: "Сетка" },
-    { athlete_id: "c2", place: 2, note: "Сетка" },
+  // Вторые места в победители не попадают: отбор — только первые места.
+  const withRunnersUp = [
+    ...rows,
+    { tournament_id: "t1", place: 2, note: "Группа A", full_name: "Шлапик Николай" },
+    { tournament_id: "t1", place: 3, note: "Группа B", full_name: "Шишко Анастасия" },
   ];
   assert.deepEqual(
-    winnerPlaces(bracket).map((row) => row.athlete_id),
-    ["c1"],
+    winnerPlaces(withRunnersUp).map((row) => row.full_name),
+    ["Буйницкая Варвара", "Якшук Полина", "Машнюк Кирилл", "Струпинский Роман"],
   );
 });

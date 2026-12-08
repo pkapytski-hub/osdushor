@@ -544,14 +544,15 @@ async function loadEventWinners(
        JOIN event_entrants en ON en.id = p.entrant_id
        LEFT JOIN athletes a ON a.id = en.athlete_id
        JOIN tournaments t ON t.id = e.tournament_id
-      WHERE 1 = 1 ${where}
+      WHERE p.place = 1 ${where}
       ORDER BY e.tournament_id, e.ordinal, COALESCE(p.place_note, ''), p.place`
   )
     .bind(...(filter?.params ?? []))
     .all<{ tournament_id: string; place: number; full_name: string | null }>();
   const map = new Map<string, string[]>();
-  // Первые места бывают не у одного: в групповом разряде без плей-офф
-  // победитель есть в каждой группе.
+  // Выборка уже отдаёт только первые места: индекса по place хватает,
+  // а все места подряд списку турниров не нужны. Отбор оставляем и здесь —
+  // первых мест бывает несколько (по одному на группу), а не одно.
   for (const row of winnerPlaces(results ?? [])) {
     const name = String(row.full_name ?? "").trim();
     if (!name) continue;
