@@ -136,7 +136,7 @@ export default function TournamentsPage() {
                                 </div>
                                 <Winners
                                   winners={item.winners}
-                                  groupWord={item.events ? "разрядов" : "групп"}
+                                  groupWord={item.events ? "турниров" : "групп"}
                                 />
                               </div>
                               <div className="flex shrink-0 flex-wrap gap-2">
