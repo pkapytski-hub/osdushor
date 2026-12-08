@@ -28,16 +28,16 @@ function Winners({
     );
   }
   return (
-    <div className="mt-2 flex items-start gap-1.5 text-sm text-accent-700">
-      <Trophy size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-      <div>
-        <p>Победители {groupWord}:</p>
-        <ul className="mt-1 space-y-0.5">
-          {names.map((name) => (
-            <li key={name}>{name}</li>
-          ))}
-        </ul>
-      </div>
+    <div className="mt-2 text-sm text-accent-700">
+      <p>Победители {groupWord}:</p>
+      <ul className="mt-1 space-y-0.5">
+        {names.map((name) => (
+          <li key={name} className="flex items-center gap-1.5">
+            <Trophy size={14} className="shrink-0" aria-hidden="true" />
+            {name}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
