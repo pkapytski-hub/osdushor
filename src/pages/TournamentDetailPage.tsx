@@ -438,12 +438,12 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                         {group.matches.map((match, index) => (
                           <div
                             key={`${match.a_name}-${match.b_name}-${index}`}
-                            className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-3 py-2 text-sm"
+                            className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2 py-2 text-sm sm:gap-3 sm:px-3"
                           >
                             <span className={cn("text-right leading-tight break-words", match.winner === "a" && "font-semibold text-navy-900")}>
                               {match.a_name}
                             </span>
-                            <span className="min-w-14 text-center font-display tabular-nums">{eventScore(match)}</span>
+                            <span className="min-w-10 text-center font-display tabular-nums sm:min-w-14">{eventScore(match)}</span>
                             <span className={cn("leading-tight break-words", match.winner === "b" && "font-semibold text-navy-900")}>
                               {match.b_name}
                             </span>
