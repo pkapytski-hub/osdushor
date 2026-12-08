@@ -2224,6 +2224,33 @@ async function syncCrossMatches(env: Env, stageId: string): Promise<void> {
   }
 }
 
+/**
+ * Места разряда, в котором есть только групповой этап. Плей-офф не играли,
+ * поэтому общего порядка между группами нет: в каждой группе свой первый,
+ * второй и так далее, а номер группы уходит в подпись места. Из этого списка
+ * видно, что победителей несколько — по одному на группу.
+ */
+export function groupStagePlaces(
+  tables: Array<{ no: number; rows: Array<{ athlete_id: string; place: number }> }>,
+): Array<{ athlete_id: string; place: number; note: string }> {
+  const places: Array<{ athlete_id: string; place: number; note: string }> = [];
+  for (const table of tables) {
+    const note = `Группа ${String.fromCharCode(64 + table.no)}`;
+    for (const row of table.rows) {
+      places.push({ athlete_id: row.athlete_id, place: row.place, note });
+    }
+  }
+  return places;
+}
+
+/**
+ * Победители разряда: все первые места. У разряда только с группами первых
+ * столько, сколько групп, и в список победителей турнира попадает каждый.
+ */
+export function winnerPlaces<T extends { place: number }>(places: T[]): T[] {
+  return places.filter((place) => place.place === 1);
+}
+
 export async function finishEvent(
   env: Env,
   event: EventRow,
@@ -2388,14 +2415,14 @@ export async function finishEvent(
     }
   } else {
     // Один групповой этап без плей-офф: общего порядка между группами нет,
-    // поэтому место считается внутри группы — в каждой группе свой первый,
-    // второй и так далее, а номер группы уходит в подпись places_note.
+    // поэтому место берётся из таблицы своей группы.
     const stage = stages[0];
     const entries = await loadStageEntries(env, stage.id, entrants);
     const matches = await loadMatches(env, stage.id);
     const numbers = [...new Set(entries.map((entry) => entry.group_no ?? 1))].sort((a, b) => a - b);
-    for (const no of numbers) {
-      const table = groupStandings(
+    const tables = numbers.map((no) => ({
+      no,
+      rows: groupStandings(
         entries,
         matches.map((match) => ({
           group_no: match.group_no,
@@ -2406,11 +2433,11 @@ export async function finishEvent(
           walkover_side: match.walkover_side,
         })),
         no,
-      );
-      for (const row of table) {
-        places.set(row.athlete_id, row.place);
-        notes.set(row.athlete_id, `Группа ${String.fromCharCode(64 + no)}`);
-      }
+      ),
+    }));
+    for (const row of groupStagePlaces(tables)) {
+      places.set(row.athlete_id, row.place);
+      notes.set(row.athlete_id, row.note);
     }
   }
 

@@ -25,6 +25,7 @@ import {
   type ParticipantInput,
 } from "../lib/tournament";
 import { applyRatings, revertRatings, type RatingPlace } from "../lib/rating";
+import { winnerPlaces } from "../lib/events-db";
 import { assignGroupPlaces, parseRatingScope, placeWithinList } from "../lib/rating-groups";
 import {
   bracketRounds,
@@ -537,19 +538,21 @@ async function loadEventWinners(
 ): Promise<Map<string, string[]>> {
   const where = filter && filter.where.length > 0 ? `AND ${filter.where.join(" AND ")}` : "";
   const { results } = await env.DB.prepare(
-    `SELECT e.tournament_id, COALESCE(NULLIF(en.display_name, ''), a.full_name) AS full_name
+    `SELECT e.tournament_id, p.place, COALESCE(NULLIF(en.display_name, ''), a.full_name) AS full_name
        FROM event_places p
        JOIN tournament_events e ON e.id = p.event_id
        JOIN event_entrants en ON en.id = p.entrant_id
        LEFT JOIN athletes a ON a.id = en.athlete_id
        JOIN tournaments t ON t.id = e.tournament_id
-      WHERE p.place = 1 ${where}
+      WHERE 1 = 1 ${where}
       ORDER BY e.tournament_id, e.ordinal, COALESCE(p.place_note, ''), p.place`
   )
     .bind(...(filter?.params ?? []))
-    .all<{ tournament_id: string; full_name: string | null }>();
+    .all<{ tournament_id: string; place: number; full_name: string | null }>();
   const map = new Map<string, string[]>();
-  for (const row of results ?? []) {
+  // Первые места бывают не у одного: в групповом разряде без плей-офф
+  // победитель есть в каждой группе.
+  for (const row of winnerPlaces(results ?? [])) {
     const name = String(row.full_name ?? "").trim();
     if (!name) continue;
     const list = map.get(row.tournament_id);
