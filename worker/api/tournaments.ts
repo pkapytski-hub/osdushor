@@ -545,14 +545,17 @@ async function loadEventWinners(
        LEFT JOIN athletes a ON a.id = en.athlete_id
        JOIN tournaments t ON t.id = e.tournament_id
       WHERE p.place = 1 ${where}
-      ORDER BY e.tournament_id, e.ordinal, COALESCE(p.place_note, ''), p.place`
+      ORDER BY e.tournament_id, e.ordinal, COALESCE(p.place_note, '')`
   )
     .bind(...(filter?.params ?? []))
     .all<{ tournament_id: string; place: number; full_name: string | null }>();
   const map = new Map<string, string[]>();
-  // Выборка уже отдаёт только первые места: индекса по place хватает,
-  // а все места подряд списку турниров не нужны. Отбор оставляем и здесь —
-  // первых мест бывает несколько (по одному на группу), а не одно.
+  // Выборка уже отдаёт только первые места, так что все места подряд списку
+  // турниров читать не нужно. Индекса одной колонкой place нет — есть
+  // idx_event_places(event_id, place); по нему место читается внутри разряда,
+  // а фильтр по place по таблице всё равно перебирает строки.
+  // Отбор оставляем и здесь: первых мест бывает несколько (по одному на
+  // группу), а не одно.
   for (const row of winnerPlaces(results ?? [])) {
     const name = String(row.full_name ?? "").trim();
     if (!name) continue;
