@@ -419,8 +419,17 @@ function GroupCard({
     queue && queue.onTable.length + queue.queue.length > 0 && queue.played.length > 0
       ? queue.onTable.length + queue.queue.length
       : -1;
-  // Соотношение партий решает только при равенстве очков у трёх и более участников.
-  const ratio = setsRatioColumn(group.standings);
+  // Соотношение партий решает только при равенстве очков у трёх и более участников:
+  // партии считаются по встречам между этими участниками.
+  const ratio = setsRatioColumn(
+    group.standings,
+    matches.map((match) => ({
+      player_a: match.entrant_a,
+      player_b: match.entrant_b,
+      score_a: match.sets_a,
+      score_b: match.sets_b,
+    })),
+  );
   return (
     <div className="panel">
       <div className="flex items-center justify-between border-b border-navy-100 bg-mist px-3 py-2">
@@ -443,7 +452,7 @@ function GroupCard({
                 {ratio.show && (
                   <th
                     className="px-1 py-1.5 sm:px-1.5 text-center"
-                    title="Соотношение партий. Показывается только при равенстве очков у трёх и более участников."
+                    title="Отношение выигранных партий к проигранным только во встречах между участниками с равными очками. Показывается, когда таких трое и более."
                   >
                     Соотн
                   </th>

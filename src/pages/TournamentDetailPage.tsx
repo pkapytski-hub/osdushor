@@ -16,7 +16,7 @@ import { api } from "@/lib/api";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/lib/format";
 import { cn, formatRating, winnersLabel } from "@/lib/utils";
-import { setsRatioColumn } from "@/lib/sets-ratio";
+
 import { TOURNAMENT_NOT_FOUND_TITLE, tournamentDescription, tournamentTitle } from "../../worker/lib/seo";
 import { groupWinnersFromPlaces } from "../../worker/lib/stages";
 import { walkoverLabel } from "../../worker/lib/events";
@@ -320,8 +320,6 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                 {stage.groups.map((group) => {
                   const rounds = stage.kind === "bracket" ? eventBracketRounds(group, event.best_of) : [];
                   const groupPlayed = group.matches.filter((match) => match.sets_a !== null).length;
-                  // Соотношение партий — только при равенстве очков у трёх и более участников.
-                  const ratio = setsRatioColumn(group.standings);
                   return (
                     <div
                       key={group.no}
@@ -348,14 +346,13 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                         standings={eventCrossRows(group)}
                         matches={eventCrossMatches(group)}
                         look="paper"
+                        showSetsRatio
                         title={`${group.title}: встречи по парам`}
                         className="-mx-4 px-4 pb-3 sm:mx-0 sm:px-3"
                       />
                     )}
-                    {group.standings.length > 0 && group.matches.length > 0 && (
-                      <p className="text-[11px] uppercase tracking-[0.12em] text-ink-400">Очки</p>
-                    )}
-                    {group.standings.length > 0 && (
+                    {/* Без встреч объединять не с чем — показываем только таблицу очков. */}
+                    {group.standings.length > 0 && group.matches.length === 0 && (
                       <div className="overflow-x-auto">
                         <table className="table-paper w-full text-[12px] sm:min-w-[520px] sm:text-sm">
                           <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
@@ -366,14 +363,6 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                               <th className="w-7 px-0.5 py-2 text-center font-medium sm:px-3">В</th>
                               <th className="w-7 px-0.5 py-2 text-center font-medium sm:px-3">П</th>
                               <th className="w-10 px-0.5 py-2 text-center font-medium sm:px-3">Очки</th>
-                              {ratio.show && (
-                                <th
-                                  className="w-14 px-1 py-2 text-center font-medium"
-                                  title="Соотношение партий. Показывается только при равенстве очков у трёх и более участников."
-                                >
-                                  Соотн
-                                </th>
-                              )}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-paper-line">
@@ -398,11 +387,6 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                                 <td className="px-0.5 py-2 text-center sm:px-3">{row.wins}</td>
                                 <td className="px-0.5 py-2 text-center sm:px-3">{row.losses}</td>
                                 <td className="px-0.5 py-2 text-center font-semibold sm:px-3">{row.points}</td>
-                                {ratio.show && (
-                                  <td className="whitespace-nowrap px-1 py-2 text-center">
-                                    {ratio.valueOf(row)}
-                                  </td>
-                                )}
                               </tr>
                             ))}
                           </tbody>

@@ -95,7 +95,7 @@ export function CrossTable({
   const ordered = [...standings].sort((a, b) => (a.seed || 999) - (b.seed || 999));
 
   // Колонка «Соотн»: только при равенстве очков у трёх и более участников.
-  const ratio = setsRatioColumn(ordered);
+  const ratio = setsRatioColumn(ordered, matches);
 
   const matchMap = new Map<string, CrossTableMatch>();
   for (const m of matches) {
@@ -159,6 +159,19 @@ export function CrossTable({
                   </span>
                 </th>
               ))}
+              <th
+                scope="col"
+                className="hidden w-8 px-1 py-2 text-[11px] font-medium text-ink-400 sm:table-cell"
+                title="Игры"
+              >
+                И
+              </th>
+              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-400" title="Победы">
+                В
+              </th>
+              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-400" title="Поражения">
+                П
+              </th>
               <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">
                 Очки
               </th>
@@ -166,7 +179,7 @@ export function CrossTable({
                 <th
                   scope="col"
                   className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400"
-                  title="Соотношение партий. Показывается только при равенстве очков у трёх и более участников."
+                  title="Отношение выигранных партий к проигранным только во встречах между участниками с равными очками. Показывается, когда таких трое и более."
                 >
                   Соотн
                 </th>
@@ -277,6 +290,15 @@ export function CrossTable({
                     );
                   })}
 
+                  <td className="hidden px-1 py-2 text-[12px] text-ink-600 tabular-nums sm:table-cell">
+                    {row.played > 0 ? row.played : "—"}
+                  </td>
+                  <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                    {row.played > 0 ? row.wins : "—"}
+                  </td>
+                  <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                    {row.played > 0 ? row.losses : "—"}
+                  </td>
                   <td className="px-1 py-2 text-[14px] font-semibold text-ink-900 tabular-nums">
                     {row.played > 0 ? points : "—"}
                   </td>
@@ -344,7 +366,7 @@ export function CrossTable({
               Очки
             </th>
             {showSetsRatio && ratio.show && (
-              <th scope="col" className="w-16 border border-graphite-500 px-1 py-1.5 font-display text-[12px] font-bold text-graphite-900" title="Соотношение партий. Показывается только при равенстве очков у трёх и более участников.">
+              <th scope="col" className="w-16 border border-graphite-500 px-1 py-1.5 font-display text-[12px] font-bold text-graphite-900" title="Отношение выигранных партий к проигранным только во встречах между участниками с равными очками. Показывается, когда таких трое и более.">
                 Соотн
               </th>
             )}
