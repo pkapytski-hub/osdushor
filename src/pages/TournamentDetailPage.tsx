@@ -1496,15 +1496,20 @@ export default function TournamentDetailPage() {
             >
               <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Итоговые места и рейтинг</h2>
               <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
-                <table className="table-paper text-sm">
+                <table className="table-paper w-full text-[11.5px] sm:min-w-[520px] sm:text-sm">
                   <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
                     <tr>
-                      <th scope="col" className="w-14 px-4 py-2.5 font-medium">Место</th>
-                      <th scope="col" className="px-4 py-2.5 font-medium">Спортсмен</th>
-                      <th scope="col" className="px-4 py-2.5 font-medium">Лига</th>
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Было</th>
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Стало</th>
-                      <th scope="col" className="px-4 py-2.5 text-right font-medium">+ / −</th>
+                      <th scope="col" className="w-12 px-1.5 py-2.5 sm:w-16 sm:px-4 font-medium">Место</th>
+                      <th scope="col" className="px-0.5 py-2.5 sm:px-4 font-medium">Спортсмен</th>
+                      <th scope="col" className="px-0.5 py-2.5 sm:px-4 font-medium">Лига</th>
+                      <th scope="col" className="px-0.5 py-2.5 sm:px-4 text-right font-medium">Было</th>
+                      <th scope="col" className="px-0.5 py-2.5 sm:px-4 text-right font-medium">Стало</th>
+                      <th scope="col" className="px-0.5 py-2.5 text-right font-medium sm:px-4">
+                        <span className="whitespace-nowrap">
+                          <span className="sm:hidden">+/−</span>
+                          <span className="hidden sm:inline">+ / −</span>
+                        </span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-paper-line">
@@ -1515,20 +1520,23 @@ export default function TournamentDetailPage() {
                           : 0;
                       return (
                         <tr key={participant.athlete_id} className="hover:bg-paper-soft/40">
-                          <td className="px-4 py-2.5 font-display text-navy-900">{participant.place ?? "—"}</td>
-                          <td className="px-4 py-2.5 font-medium text-navy-900">
-                            <AthleteLink id={participant.athlete_id}>{participant.full_name}</AthleteLink>
+                          <td className="px-0.5 py-2.5 sm:px-4 font-display text-navy-900">{participant.place ?? "—"}</td>
+                          <td className="px-0.5 py-2.5 sm:px-4 font-medium text-navy-900">
+                            <AthleteLink id={participant.athlete_id}>
+                              <span className="whitespace-nowrap sm:hidden">{shortName(participant.full_name)}</span>
+                              <span className="hidden sm:inline">{participant.full_name}</span>
+                            </AthleteLink>
                           </td>
-                          <td className="px-4 py-2.5 text-graphite-600">
+                          <td className="whitespace-nowrap px-0.5 py-2.5 text-graphite-600 sm:px-4">
                             {participant.league ? `${participant.league} лига` : "—"}
                           </td>
-                          <td className="px-4 py-2.5 text-right text-graphite-600">{formatRating(participant.rating_before)}</td>
-                          <td className="px-4 py-2.5 text-right font-display text-navy-900">
+                          <td className="px-0.5 py-2.5 sm:px-4 text-right text-graphite-600">{formatRating(participant.rating_before)}</td>
+                          <td className="px-0.5 py-2.5 sm:px-4 text-right font-display text-navy-900">
                             {participant.rating_after === null || participant.rating_after === undefined
                               ? "—"
                               : formatRating(participant.rating_after)}
                           </td>
-                          <td className={cn("px-4 py-2.5 text-right font-medium", delta > 0 ? "text-emerald-700" : delta < 0 ? "text-accent-700" : "text-graphite-500")}>
+                          <td className={cn("px-0.5 py-2.5 sm:px-4 text-right font-medium", delta > 0 ? "text-emerald-700" : delta < 0 ? "text-accent-700" : "text-graphite-500")}>
                             {delta > 0 ? "+" : ""}
                             {formatRating(delta)}
                           </td>
