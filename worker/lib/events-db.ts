@@ -2782,6 +2782,8 @@ export interface PublicEventView {
   stages: PublicStageView[];
   places: Array<{
     name: string;
+    /** id спортсмена в базе: по нему страница ведёт в карточку; null — не привязан. */
+    athlete_id: string | null;
     place: number;
     birth_year: number | null;
     /** Рейтинг на начало разряда; null — участник разряда не найден. */
@@ -2917,6 +2919,7 @@ export async function publicEventViews(
         const delta = entrant ? Math.round((history?.delta ?? 0) * 10) / 10 : null;
         return {
           name: entrant?.display_name ?? "",
+          athlete_id: entrant?.athlete_id ?? null,
           place: place.place,
           // Подпись места: «Группа A» — у группового разряда, «Сетка» — у сетки.
           note: place.note,

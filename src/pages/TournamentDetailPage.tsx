@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, Calendar, ChevronDown, Trophy } from "lucide-react";
 import { Seo } from "@/components/Seo";
@@ -217,6 +217,16 @@ function shortName(fullName: string): string {
   return `${surname} ${rest.map((part) => `${part.charAt(0).toUpperCase()}.`).join(" ")}`;
 }
 
+/** Фамилия в таблице итогов: ссылка на карточку, если id спортсмена известен. */
+function AthleteLink({ id, children }: { id?: string | null; children: ReactNode }) {
+  if (!id) return <>{children}</>;
+  return (
+    <Link to={`/sportsmeny/${id}`} className="transition-colors hover:text-clay-700">
+      {children}
+    </Link>
+  );
+}
+
 /** Места разряда по имени участника: подпись «N место» ставится там, где решена. */
 function placesByName(event: PublicEventView): Map<string, number> {
   return new Map(event.places.map((place) => [place.name, place.place]));
@@ -305,8 +315,10 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                             row.place === 1 ? "font-semibold" : "font-medium",
                           )}
                         >
-                          <span className="whitespace-nowrap sm:hidden">{shortName(row.name)}</span>
-                          <span className="hidden sm:inline">{row.name}</span>
+                          <AthleteLink id={row.athlete_id}>
+                            <span className="whitespace-nowrap sm:hidden">{shortName(row.name)}</span>
+                            <span className="hidden sm:inline">{row.name}</span>
+                          </AthleteLink>
                         </td>
                         <td className="px-0.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
                           {row.birth_year ?? "—"}
@@ -1335,8 +1347,10 @@ export default function TournamentDetailPage() {
                         <tr key={row.athlete_id} className={row.place === 1 ? "bg-clay-50" : undefined}>
                           <td className="px-1.5 py-2 font-display text-base text-navy-900 sm:px-4">{row.place}</td>
                           <td className="px-1.5 py-2 font-medium text-navy-900 sm:px-4">
-                            <span className="whitespace-nowrap sm:hidden">{shortName(row.full_name)}</span>
-                            <span className="hidden sm:inline">{row.full_name}</span>
+                            <AthleteLink id={row.athlete_id}>
+                              <span className="whitespace-nowrap sm:hidden">{shortName(row.full_name)}</span>
+                              <span className="hidden sm:inline">{row.full_name}</span>
+                            </AthleteLink>
                           </td>
                           {splitGender && (
                             <td className="hidden px-4 py-2 text-graphite-600 sm:table-cell">{row.note}</td>
@@ -1502,7 +1516,9 @@ export default function TournamentDetailPage() {
                       return (
                         <tr key={participant.athlete_id} className="hover:bg-paper-soft/40">
                           <td className="px-4 py-2.5 font-display text-navy-900">{participant.place ?? "—"}</td>
-                          <td className="px-4 py-2.5 font-medium text-navy-900">{participant.full_name}</td>
+                          <td className="px-4 py-2.5 font-medium text-navy-900">
+                            <AthleteLink id={participant.athlete_id}>{participant.full_name}</AthleteLink>
+                          </td>
                           <td className="px-4 py-2.5 text-graphite-600">
                             {participant.league ? `${participant.league} лига` : "—"}
                           </td>

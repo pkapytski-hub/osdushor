@@ -879,6 +879,8 @@ export interface PublicEventView {
   }>;
   places: Array<{
     name: string;
+    /** id спортсмена в базе: по нему страница ведёт в карточку; null — не привязан. */
+    athlete_id?: string | null;
     /** Место внутри группы («Группа A») или в сетке («Сетка»). */
     place: number;
     /** Откуда место: «Группа A», «Финал A», «Сетка». */
