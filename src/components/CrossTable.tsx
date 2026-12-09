@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from "react";
 import { cn, formatRating } from "@/lib/utils";
 import { setsRatioColumn, standingPoints } from "@/lib/sets-ratio";
 
