@@ -929,6 +929,43 @@ export default function TournamentDetailPage() {
     if (tournament.data) setCheckedAt(new Date());
   }, [tournament.data]);
 
+  // Подсветка полосы переходов: активен блок, который последним дошёл до полосы.
+  // Порядок блоков на странице: поиск, разряды, итоги — берём блок с самой нижней
+  // границей из тех, что уже прошли полосу.
+  const [activeJump, setActiveJump] = useState<string | null>(null);
+  useEffect(() => {
+    if (!tournament.data) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const edge = 150; // низ липкой полосы (77 + 52) и небольшой запас под отступ якоря
+      let current: string | null = null;
+      let currentTop = -Infinity;
+      for (const key of ["razryady", "itogi", "poisk"]) {
+        const el = document.getElementById(key);
+        if (!el) continue;
+        const top = el.getBoundingClientRect().top;
+        if (top <= edge && top > currentTop) {
+          current = key;
+          currentTop = top;
+        }
+      }
+      setActiveJump((prev) => (prev === current ? prev : current));
+    };
+    const onScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [tournament.data]);
+
   if (tournament.loading && !tournament.data) {
     return (
       <div className="container-site py-16">
@@ -1026,6 +1063,14 @@ export default function TournamentDetailPage() {
     ? eventItems.some((event) => event.places.length > 0)
     : stages.length === 0 && (Boolean(legacyItogi) || Boolean(legacyFinished));
 
+  const jumpLinkClass = (key: string) =>
+    cn(
+      "inline-flex items-center rounded-full border px-3 py-1.5 text-[12.5px] font-medium",
+      activeJump === key
+        ? "border-clay-500/45 bg-clay-50 text-clay-700"
+        : "border-paper-line bg-white text-ink-700 hover:border-clay-300 hover:text-ink-900",
+    );
+
   return (
     <>
       <Seo
@@ -1118,14 +1163,16 @@ export default function TournamentDetailPage() {
             <span className="hidden text-[11px] uppercase tracking-[0.12em] text-ink-400 sm:inline">Перейти:</span>
             <a
               href="#razryady"
-              className="inline-flex items-center rounded-full border border-paper-line bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-700 hover:border-clay-300 hover:text-ink-900"
+              className={jumpLinkClass("razryady")}
+              aria-current={activeJump === "razryady" ? "location" : undefined}
             >
               Разряды
             </a>
             {showItogi && (
               <a
                 href="#itogi"
-                className="inline-flex items-center rounded-full border border-paper-line bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-700 hover:border-clay-300 hover:text-ink-900"
+                className={jumpLinkClass("itogi")}
+                aria-current={activeJump === "itogi" ? "location" : undefined}
               >
                 Итоги
               </a>
@@ -1133,7 +1180,8 @@ export default function TournamentDetailPage() {
             {hasEvents && (
               <a
                 href="#poisk"
-                className="inline-flex items-center rounded-full border border-paper-line bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-700 hover:border-clay-300 hover:text-ink-900"
+                className={jumpLinkClass("poisk")}
+                aria-current={activeJump === "poisk" ? "location" : undefined}
               >
                 Поиск
               </a>
