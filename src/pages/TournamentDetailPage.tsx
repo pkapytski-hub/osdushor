@@ -245,7 +245,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
             {event.places.length > 0 && (
               <div
                 id={index === firstPlacesIndex ? "itogi" : undefined}
-                className="scroll-mt-24 overflow-x-auto rounded-xl border border-paper-line bg-white"
+                className="scroll-mt-36 overflow-x-auto rounded-xl border border-paper-line bg-white"
               >
                 <table className="table-paper w-full text-[12px] sm:min-w-[520px] sm:text-sm">
                   <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
@@ -806,7 +806,7 @@ function ParticipantSearch({ events }: { events: PublicEventView[] }) {
   };
 
   return (
-    <div id="poisk" className="scroll-mt-24 rounded-xl border border-paper-line bg-white">
+    <div id="poisk" className="scroll-mt-36 rounded-xl border border-paper-line bg-white">
       <div className="space-y-2 border-b border-paper-line bg-paper-soft px-4 py-3">
         <label
           htmlFor="participant-search"
@@ -835,7 +835,7 @@ function ParticipantSearch({ events }: { events: PublicEventView[] }) {
       {found.length > 0 && (
         <div className="space-y-3 px-4 py-3">
           {found.map((card) => (
-            <article key={card.key} id={card.key} className="scroll-mt-24 border border-paper-line">
+            <article key={card.key} id={card.key} className="scroll-mt-36 border border-paper-line">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-paper-line bg-paper-soft/60 px-3 py-2">
                 <h3 className="text-lg text-navy-900">{card.name}</h3>
                 <div className="flex items-center gap-3">
@@ -1111,7 +1111,10 @@ export default function TournamentDetailPage() {
       <section className="section bg-paper">
         <div className="container-site space-y-10">
           {(hasEvents || stages.length > 0) && (
-          <nav aria-label="Переходы по странице" className="flex flex-wrap items-center gap-2">
+          <nav
+            aria-label="Переходы по странице"
+            className="sticky top-[76px] z-40 -mx-5 flex flex-wrap items-center gap-2 border-y border-paper-line bg-paper/95 px-5 py-2 backdrop-blur-md sm:-mx-8 sm:px-8"
+          >
             <span className="hidden text-[11px] uppercase tracking-[0.12em] text-ink-400 sm:inline">Перейти:</span>
             <a
               href="#razryady"
@@ -1151,7 +1154,7 @@ export default function TournamentDetailPage() {
           )}
 
           {eventItems.length > 0 && (
-            <div id="razryady" className="scroll-mt-24">
+            <div id="razryady" className="scroll-mt-36">
               <EventsSection events={eventItems} />
             </div>
           )}
@@ -1160,7 +1163,7 @@ export default function TournamentDetailPage() {
             <div
               key={stage.no}
               id={!hasEvents && index === 0 ? "razryady" : undefined}
-              className="scroll-mt-24 space-y-5"
+              className="scroll-mt-36 space-y-5"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">
@@ -1246,7 +1249,7 @@ export default function TournamentDetailPage() {
           ))}
 
           {rated && places.length > 0 && !hasGroupTables && (
-            <div id={!hasEvents ? "itogi" : undefined} className="scroll-mt-24 space-y-3">
+            <div id={!hasEvents ? "itogi" : undefined} className="scroll-mt-36 space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Итоговые места и рейтинг</h2>
                 <span className="text-[11px] uppercase tracking-[0.12em] text-ink-400">
@@ -1418,7 +1421,7 @@ export default function TournamentDetailPage() {
           {stages.length === 0 && t.is_finished && item.participants.length > 0 && (
             <div
               id={!hasEvents && !legacyItogi ? "itogi" : undefined}
-              className="scroll-mt-24 space-y-3"
+              className="scroll-mt-36 space-y-3"
             >
               <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Итоговые места и рейтинг</h2>
               <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
