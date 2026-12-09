@@ -215,9 +215,12 @@ function placesByName(event: PublicEventView): Map<string, number> {
 
 /** Разряды соревнования нового конструктора: состав, группы, сетки, места. */
 function EventsSection({ events }: { events: PublicEventView[] }) {
+  // Быстрый переход «Итоги» ведёт к первой таблице мест: это она отвечает на
+  // самый частый вопрос после турнира.
+  const firstPlacesIndex = events.findIndex((event) => event.places.length > 0);
   return (
     <div className="space-y-12">
-      {events.map((event) => {
+      {events.map((event, index) => {
         const live = eventLiveState(event);
         const placeMap = placesByName(event);
         // Год рождения по фамилии: сетка хранит только имена, год берём из состава.
@@ -240,7 +243,10 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
             <EventLive live={live} />
 
             {event.places.length > 0 && (
-              <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
+              <div
+                id={index === firstPlacesIndex ? "itogi" : undefined}
+                className="scroll-mt-24 overflow-x-auto rounded-xl border border-paper-line bg-white"
+              >
                 <table className="table-paper w-full text-[12px] sm:min-w-[520px] sm:text-sm">
                   <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
                     <tr>
@@ -800,7 +806,7 @@ function ParticipantSearch({ events }: { events: PublicEventView[] }) {
   };
 
   return (
-    <div className="rounded-xl border border-paper-line bg-white">
+    <div id="poisk" className="scroll-mt-24 rounded-xl border border-paper-line bg-white">
       <div className="space-y-2 border-b border-paper-line bg-paper-soft px-4 py-3">
         <label
           htmlFor="participant-search"
@@ -1012,6 +1018,14 @@ export default function TournamentDetailPage() {
         : { total: legacyPlayoff.total + legacyGroups.total, played: legacyPlayoff.played + legacyGroups.played };
   const progress = totals.total > 0 ? Math.round((totals.played / totals.total) * 100) : 0;
 
+  // Полоса быстрых переходов: показываем только те пункты, чей блок есть на странице.
+  const hasEvents = eventItems.length > 0;
+  const legacyItogi = rated && places.length > 0 && !hasGroupTables;
+  const legacyFinished = stages.length === 0 && t.is_finished && item.participants.length > 0;
+  const showItogi = hasEvents
+    ? eventItems.some((event) => event.places.length > 0)
+    : stages.length === 0 && (Boolean(legacyItogi) || Boolean(legacyFinished));
+
   return (
     <>
       <Seo
@@ -1096,6 +1110,34 @@ export default function TournamentDetailPage() {
 
       <section className="section bg-paper">
         <div className="container-site space-y-10">
+          {(hasEvents || stages.length > 0) && (
+          <nav aria-label="Переходы по странице" className="flex flex-wrap items-center gap-2">
+            <span className="hidden text-[11px] uppercase tracking-[0.12em] text-ink-400 sm:inline">Перейти:</span>
+            <a
+              href="#razryady"
+              className="inline-flex items-center rounded-full border border-paper-line bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-700 hover:border-clay-300 hover:text-ink-900"
+            >
+              Разряды
+            </a>
+            {showItogi && (
+              <a
+                href="#itogi"
+                className="inline-flex items-center rounded-full border border-paper-line bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-700 hover:border-clay-300 hover:text-ink-900"
+              >
+                Итоги
+              </a>
+            )}
+            {hasEvents && (
+              <a
+                href="#poisk"
+                className="inline-flex items-center rounded-full border border-paper-line bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-700 hover:border-clay-300 hover:text-ink-900"
+              >
+                Поиск
+              </a>
+            )}
+          </nav>
+          )}
+
           {t.notes && <p className="max-w-3xl border-l-2 border-accent-600 pl-4 text-sm leading-relaxed text-graphite-600">{t.notes}</p>}
 
           {eventItems.length > 0 && <ParticipantSearch events={eventItems} />}
@@ -1108,10 +1150,18 @@ export default function TournamentDetailPage() {
             </p>
           )}
 
-          {eventItems.length > 0 && <EventsSection events={eventItems} />}
+          {eventItems.length > 0 && (
+            <div id="razryady" className="scroll-mt-24">
+              <EventsSection events={eventItems} />
+            </div>
+          )}
 
           {stages.map((stage, index) => (
-            <div key={stage.no} className="space-y-5">
+            <div
+              key={stage.no}
+              id={!hasEvents && index === 0 ? "razryady" : undefined}
+              className="scroll-mt-24 space-y-5"
+            >
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">
                   {stages.length > 1 ? `Этап ${stage.no}. ${stage.title}` : stage.title}
@@ -1196,7 +1246,7 @@ export default function TournamentDetailPage() {
           ))}
 
           {rated && places.length > 0 && !hasGroupTables && (
-            <div className="space-y-3">
+            <div id={!hasEvents ? "itogi" : undefined} className="scroll-mt-24 space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Итоговые места и рейтинг</h2>
                 <span className="text-[11px] uppercase tracking-[0.12em] text-ink-400">
@@ -1366,7 +1416,10 @@ export default function TournamentDetailPage() {
           )}
 
           {stages.length === 0 && t.is_finished && item.participants.length > 0 && (
-            <div className="space-y-3">
+            <div
+              id={!hasEvents && !legacyItogi ? "itogi" : undefined}
+              className="scroll-mt-24 space-y-3"
+            >
               <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Итоговые места и рейтинг</h2>
               <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
                 <table className="table-paper text-sm">
