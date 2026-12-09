@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { cn, formatRating } from "@/lib/utils";
 import { setsRatioColumn, standingPoints } from "@/lib/sets-ratio";
 
@@ -78,6 +79,9 @@ export function CrossTable({
   showSetsRatio = false,
   look = "sheet",
 }: CrossTableProps) {
+  // Черта у закреплённой фамилии нужна только после прокрутки вбок.
+  const [scrolled, setScrolled] = useState(false);
+
   // Порядок строк и столбцов строго по посевному номеру (№1..N), как в протоколе
   const ordered = [...standings].sort((a, b) => (a.seed || 999) - (b.seed || 999));
 
@@ -107,7 +111,8 @@ export function CrossTable({
 
   // Страница турнира: без тонких рамок по сетке, с подсветкой выигранного
   // счёта. На телефоне таблица та же, что на ПК: если не помещается, её
-  // можно прокрутить вбок.
+  // можно прокрутить вбок. Номер и фамилия закреплены слева, чтобы при
+  // прокрутке было видно, чья это строка.
   if (look === "paper") {
     const matrix = (
         <table
@@ -116,10 +121,19 @@ export function CrossTable({
         >
           <thead>
             <tr className="border-b border-paper-line">
-              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-400">
+              <th
+                scope="col"
+                className="sticky left-0 z-20 w-8 bg-white px-1 py-2 text-[11px] font-medium text-ink-400"
+              >
                 #
               </th>
-              <th scope="col" className="min-w-[88px] px-2 py-2 text-left text-[11px] font-medium text-ink-400">
+              <th
+                scope="col"
+                className={cn(
+                  "sticky left-8 z-20 min-w-[88px] bg-white px-2 py-2 text-left text-[11px] font-medium text-ink-400",
+                  scrolled && "border-r border-paper-line",
+                )}
+              >
                 Игроки
               </th>
               {showBirthYear && (
@@ -192,10 +206,15 @@ export function CrossTable({
 
               return (
                 <tr key={row.athlete_id} className="border-b border-paper-line last:border-b-0">
-                  <td className="px-1 py-2 text-[11px] text-ink-400 tabular-nums">
+                  <td className="sticky left-0 z-10 w-8 bg-white px-1 py-2 text-[11px] text-ink-400 tabular-nums">
                     {row.seed || rowIndex + 1}
                   </td>
-                  <td className="px-1.5 py-2 text-left sm:px-2">
+                  <td
+                    className={cn(
+                      "sticky left-8 z-10 min-w-[88px] bg-white px-1.5 py-2 text-left sm:px-2",
+                      scrolled && "border-r border-paper-line",
+                    )}
+                  >
                     <div className="whitespace-nowrap text-[13.5px] font-semibold leading-tight text-ink-900">
                       {row.full_name}
                     </div>
@@ -303,7 +322,17 @@ export function CrossTable({
     );
 
     // Отступы и вынос на всю ширину карточки задаёт страница через className.
-    return <div className={cn("overflow-x-auto", className)}>{matrix}</div>;
+    return (
+      <div
+        className={cn("overflow-x-auto", className)}
+        onScroll={(event) => {
+          const next = event.currentTarget.scrollLeft > 0;
+          if (next !== scrolled) setScrolled(next);
+        }}
+      >
+        {matrix}
+      </div>
+    );
   }
 
   return (
