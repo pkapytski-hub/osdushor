@@ -832,6 +832,8 @@ export interface PublicEventView {
       title: string;
       standings: Array<{
         name: string;
+        /** id спортсмена в базе: по нему страница ведёт в карточку; null — не привязан. */
+        athlete_id?: string | null;
         /** Год рождения: показывается колонкой сразу после фамилии. */
         birth_year: number | null;
         place: number;

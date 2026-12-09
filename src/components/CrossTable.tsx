@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { cn, formatRating } from "@/lib/utils";
 import { setsRatioColumn, standingPoints } from "@/lib/sets-ratio";
 
@@ -6,6 +7,8 @@ import { setsRatioColumn, standingPoints } from "@/lib/sets-ratio";
 export interface CrossTableRow {
   athlete_id: string;
   full_name: string;
+  /** Ссылка на карточку спортсмена; нет — фамилия без ссылки. */
+  href?: string | null;
   /** Год рождения: отдельной колонкой сразу после фамилии. */
   birth_year?: number | null;
   seed?: number | null;
@@ -216,7 +219,13 @@ export function CrossTable({
                     )}
                   >
                     <div className="whitespace-nowrap text-[13.5px] font-semibold leading-tight text-ink-900">
-                      {row.full_name}
+                      {row.href ? (
+                        <Link to={row.href} className="transition-colors hover:text-clay-700">
+                          {row.full_name}
+                        </Link>
+                      ) : (
+                        row.full_name
+                      )}
                     </div>
                   </td>
                   {showBirthYear && (

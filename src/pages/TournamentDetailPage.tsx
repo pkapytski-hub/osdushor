@@ -51,6 +51,7 @@ function eventCrossRows(group: EventGroup): CrossTableRow[] {
   return group.standings.map((row, index) => ({
     athlete_id: row.name,
     full_name: row.name,
+    href: row.athlete_id ? `/sportsmeny/${row.athlete_id}` : null,
     birth_year: row.birth_year,
     seed: row.place || index + 1,
     rating_before: 0,
@@ -61,6 +62,14 @@ function eventCrossRows(group: EventGroup): CrossTableRow[] {
     sets_for: row.sets_for,
     sets_against: row.sets_against,
     place: row.place ?? null,
+  }));
+}
+
+/** Строки таблицы группы этапа: у них есть id спортсмена, значит фамилия ведёт в карточку. */
+function stageRows(standings: CrossTableRow[]): CrossTableRow[] {
+  return standings.map((row) => ({
+    ...row,
+    href: row.athlete_id ? `/sportsmeny/${row.athlete_id}` : null,
   }));
 }
 
@@ -1255,7 +1264,7 @@ export default function TournamentDetailPage() {
                   </div>
                   {group.standings.length > 0 && (
                     <CrossTable
-                      standings={group.standings}
+                      standings={stageRows(group.standings)}
                       matches={group.matches}
                       ratings={rated ? ratingByAthlete : undefined}
                       look="paper"
@@ -1431,7 +1440,7 @@ export default function TournamentDetailPage() {
                 )}
               </div>
               <CrossTable
-                standings={group.standings}
+                standings={stageRows(group.standings)}
                 matches={group.matches}
                 ratings={rated ? ratingByAthlete : undefined}
                 look="paper"

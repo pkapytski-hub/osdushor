@@ -2720,6 +2720,8 @@ export interface PublicStageView {
     title: string;
     standings: Array<{
       name: string;
+      /** id спортсмена в базе: по нему страница ведёт в карточку; null — участник не привязан. */
+      athlete_id: string | null;
       place: number;
       played: number;
       wins: number;
@@ -2856,6 +2858,7 @@ export async function publicEventViews(
           title: group.title,
           standings: group.standings.map((row) => ({
             name: row.name,
+            athlete_id: entrantsById.get(row.entrant_id)?.athlete_id ?? null,
             // Год рождения стоит рядом с фамилией в таблице группы.
             birth_year: entrantsById.get(row.entrant_id)?.birth_year ?? null,
             place: row.place,
