@@ -65,6 +65,25 @@ const TECH_LOSS_POINTS = 0;
 const RED = "text-red-600";
 const BLUE = "text-blue-700";
 
+/** Ракетка для диагонали шахматки: участник не встречается сам с собой. */
+function PaddleMark({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={cn("mx-auto block", className)}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <ellipse cx="9.8" cy="9.4" rx="6.3" ry="6.5" />
+      <path d="M14.4 14.2 19.9 19.7" />
+    </svg>
+  );
+}
+
 /**
  * Классическая турнирная таблица настольного тенниса («шахматка» / cross-table).
  * Строки и столбцы — участники по номерам посева (1..N), по диагонали — тёмное поле.
@@ -266,8 +285,10 @@ export function CrossTable({
                   {ordered.map((col) => {
                     if (col.athlete_id === row.athlete_id) {
                       return (
-                        <td key={col.athlete_id} className="px-1 py-1.5" aria-label="—">
-                          <span className="mx-auto block h-7 rounded-md bg-paper-soft" aria-hidden="true" />
+                        <td key={col.athlete_id} className="px-1 py-1.5" aria-label="играет сам с собой">
+                          <span className="mx-auto flex h-7 items-center justify-center rounded-md bg-paper-soft text-ink-400">
+                            <PaddleMark className="h-4 w-4" />
+                          </span>
                         </td>
                       );
                     }
@@ -463,9 +484,11 @@ export function CrossTable({
                     return (
                       <td
                         key={col.athlete_id}
-                        className="border border-graphite-500 bg-graphite-600"
-                        aria-label="—"
-                      />
+                        className="border border-graphite-500 bg-graphite-600 px-1 py-1 text-graphite-300"
+                        aria-label="играет сам с собой"
+                      >
+                        <PaddleMark className="h-3.5 w-3.5 opacity-70" />
+                      </td>
                     );
                   }
 
