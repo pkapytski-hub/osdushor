@@ -24,11 +24,7 @@ export function Hint({
     if (!open) return;
     const close = () => setOpen(false);
     window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
+    return () => window.removeEventListener("scroll", close, true);
   }, [open]);
 
   function show() {
