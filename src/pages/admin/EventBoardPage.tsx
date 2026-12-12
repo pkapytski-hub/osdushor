@@ -1651,6 +1651,14 @@ function ResultsTab({
   const [rest, setRest] = useState(settings.rest);
   const [busy, setBusy] = useState(false);
 
+  // Выбранный разряд идёт первым: судья выбрал его сверху, и на вкладке
+  // «Результаты» он должен открываться сразу, а не в конце списка.
+  const orderedEvents = useMemo(() => {
+    const current = events.find((item) => item.id === eventId);
+    if (!current) return events;
+    return [current, ...events.filter((item) => item.id !== eventId)];
+  }, [events, eventId]);
+
   const schedule = async () => {
     setBusy(true);
     try {
@@ -1726,14 +1734,14 @@ function ResultsTab({
       )}
       <p className="text-sm leading-relaxed text-graphite-600">
         Ниже все разряды соревнования: счёт выбирается у любой встречи и сохраняется сразу.
-        Переключаться между разрядами не нужно.
+        Переключаться между разрядами не нужно. Выбранный разряд идёт первым.
       </p>
       {events.length === 0 ? (
         <AdminCard>
           <p className="text-sm text-graphite-500">В соревновании пока нет разрядов.</p>
         </AdminCard>
       ) : (
-        events.map((item) => (
+        orderedEvents.map((item) => (
           <EventResults
             key={item.id}
             event={item}
