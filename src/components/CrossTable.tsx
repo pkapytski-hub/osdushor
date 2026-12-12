@@ -69,18 +69,14 @@ const BLUE = "text-blue-700";
 function PaddleMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={cn("mx-auto block", className)} aria-hidden="true">
+      <path d="M14.6 15.2 19.4 20.2" stroke="#8a5a24" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M13.6 14.4 17.6 18.4" stroke="#514b42" strokeWidth="2.2" strokeLinecap="round" />
+      <ellipse cx="9.6" cy="9.2" rx="6.7" ry="7" fill="#d63b3b" stroke="#9c2323" strokeWidth="0.8" />
       <path
-        d="M14.4 14.4 18.1 18.1"
-        stroke="#514b42"
-        strokeWidth="2.9"
-        strokeLinecap="round"
-      />
-      <circle cx="9.4" cy="9.4" r="6.5" fill="#d63b3b" stroke="#9c2323" strokeWidth="0.8" />
-      <path
-        d="M5.5 7.3a5.7 5.7 0 0 1 3.1-2.5"
+        d="M5.4 7.2a5.9 5.9 0 0 1 3.2-2.6"
         fill="none"
         stroke="#ffffff"
-        strokeOpacity="0.55"
+        strokeOpacity="0.6"
         strokeWidth="1.5"
         strokeLinecap="round"
       />
@@ -291,7 +287,7 @@ export function CrossTable({
                       return (
                         <td key={col.athlete_id} className="px-1 py-1.5" aria-label="играет сам с собой">
                           <span className="mx-auto flex h-7 items-center justify-center rounded-md bg-paper-soft text-ink-400">
-                            <PaddleMark className="h-[18px] w-[18px]" />
+                            <PaddleMark className="h-5 w-5" />
                           </span>
                         </td>
                       );
