@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { cn, formatRating } from "@/lib/utils";
 import { setsRatioColumn, standingPoints } from "@/lib/sets-ratio";
+import { SetsRatioHint } from "@/components/ui/Hint";
 
 /** Строка таблицы: подходит и сохранённый вид турнира, и черновик конструктора. */
 export interface CrossTableRow {
@@ -208,9 +209,11 @@ export function CrossTable({
                 <th
                   scope="col"
                   className="w-14 px-1 py-2 text-[11px] font-medium text-ink-600"
-                  title="Отношение выигранных партий к проигранным только во встречах между участниками с равными очками. Показывается, когда таких трое и более."
                 >
-                  Соотн
+                  <span className="inline-flex items-center gap-0.5">
+                    Соотн
+                    <SetsRatioHint />
+                  </span>
                 </th>
               )}
               <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-600">
@@ -419,8 +422,11 @@ export function CrossTable({
               Очки
             </th>
             {showSetsRatio && ratio.show && (
-              <th scope="col" className="w-16 border border-graphite-500 px-1 py-1.5 font-display text-[12px] font-bold text-graphite-900" title="Отношение выигранных партий к проигранным только во встречах между участниками с равными очками. Показывается, когда таких трое и более.">
-                Соотн
+              <th scope="col" className="w-16 border border-graphite-500 px-1 py-1.5 font-display text-[12px] font-bold text-graphite-900">
+                <span className="inline-flex items-center gap-0.5">
+                  Соотн
+                  <SetsRatioHint />
+                </span>
               </th>
             )}
             <th scope="col" className="w-14 border border-graphite-500 px-1 py-1.5 font-display text-[12px] font-bold text-graphite-900">

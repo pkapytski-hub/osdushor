@@ -20,6 +20,7 @@ import { formatDate, plural } from "@/lib/format";
 import { cn, formatRating } from "@/lib/utils";
 import { callQueue } from "@/lib/call-order";
 import { setsRatioColumn } from "@/lib/sets-ratio";
+import { SetsRatioHint } from "@/components/ui/Hint";
 import { BracketView, bracketTotals } from "@/components/BracketView";
 import { AdminCard, AdminPageHeader, ConfirmDialog } from "./admin-ui";
 import { useAdmin } from "./AdminGuard";
@@ -452,9 +453,11 @@ function GroupCard({
                 {ratio.show && (
                   <th
                     className="px-1 py-1.5 sm:px-1.5 text-center"
-                    title="Отношение выигранных партий к проигранным только во встречах между участниками с равными очками. Показывается, когда таких трое и более."
                   >
-                    Соотн
+                    <span className="inline-flex items-center gap-0.5">
+                      Соотн
+                      <SetsRatioHint />
+                    </span>
                   </th>
                 )}
               </tr>
