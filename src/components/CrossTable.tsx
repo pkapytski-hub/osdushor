@@ -161,7 +161,7 @@ export function CrossTable({
               {showBirthYear && (
                 <th
                   scope="col"
-                  className="w-14 px-2 py-2 text-[11px] font-medium text-ink-600"
+                  className="w-16 min-w-16 py-2 pl-3 pr-4 text-[11px] font-medium text-ink-600"
                   title="Год рождения"
                 >
                   Год
@@ -248,7 +248,7 @@ export function CrossTable({
                     </div>
                   </td>
                   {showBirthYear && (
-                    <td className="whitespace-nowrap px-2 py-2 text-[12px] font-medium text-ink-900 tabular-nums">
+                    <td className="w-16 min-w-16 whitespace-nowrap py-2 pl-3 pr-4 text-[12px] font-medium text-ink-900 tabular-nums">
                       {row.birth_year ?? "—"}
                     </td>
                   )}
@@ -382,7 +382,7 @@ export function CrossTable({
             {showBirthYear && (
               <th
                 scope="col"
-                className="w-14 border border-graphite-500 px-1 py-1.5 text-center font-display text-[12px] font-bold text-graphite-900"
+                className="w-16 border border-graphite-500 px-2 py-1.5 text-center font-display text-[12px] font-bold text-graphite-900"
                 title="Год рождения"
               >
                 Год
@@ -445,7 +445,7 @@ export function CrossTable({
                   {row.full_name}
                 </td>
                 {showBirthYear && (
-                  <td className="border border-graphite-500 px-1 py-1 text-center font-display text-[12px] text-graphite-600 whitespace-nowrap tabular-nums">
+                  <td className="border border-graphite-500 px-2 py-1 text-center font-display text-[12px] text-graphite-600 whitespace-nowrap tabular-nums">
                     {row.birth_year ?? "—"}
                   </td>
                 )}
