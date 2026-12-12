@@ -126,7 +126,7 @@ export function CrossTable({
             <tr className="border-b border-paper-line">
               <th
                 scope="col"
-                className="sticky left-0 z-20 w-8 bg-white px-1 py-2 text-[11px] font-medium text-ink-600"
+                className="sticky left-0 z-20 w-8 min-w-8 bg-white px-1 py-2 text-[11px] font-medium text-ink-600"
               >
                 #
               </th>
@@ -209,7 +209,7 @@ export function CrossTable({
 
               return (
                 <tr key={row.athlete_id} className="border-b border-paper-line last:border-b-0">
-                  <td className="sticky left-0 z-10 w-8 bg-white px-1 py-2 text-[11px] text-ink-600 tabular-nums">
+                  <td className="sticky left-0 z-10 w-8 min-w-8 bg-white px-1 py-2 text-[11px] text-ink-600 tabular-nums">
                     {row.seed || rowIndex + 1}
                   </td>
                   <td
