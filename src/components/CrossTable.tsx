@@ -65,21 +65,25 @@ const TECH_LOSS_POINTS = 0;
 const RED = "text-red-600";
 const BLUE = "text-blue-700";
 
-/** Ракетка для диагонали шахматки: участник не встречается сам с собой. */
+/** Красная ракетка для диагонали шахматки: участник не встречается сам с собой. */
 function PaddleMark({ className }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className={cn("mx-auto block", className)}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <ellipse cx="9.8" cy="9.4" rx="6.3" ry="6.5" />
-      <path d="M14.4 14.2 19.9 19.7" />
+    <svg viewBox="0 0 24 24" className={cn("mx-auto block", className)} aria-hidden="true">
+      <path
+        d="M14.4 14.4 18.1 18.1"
+        stroke="#514b42"
+        strokeWidth="2.9"
+        strokeLinecap="round"
+      />
+      <circle cx="9.4" cy="9.4" r="6.5" fill="#d63b3b" stroke="#9c2323" strokeWidth="0.8" />
+      <path
+        d="M5.5 7.3a5.7 5.7 0 0 1 3.1-2.5"
+        fill="none"
+        stroke="#ffffff"
+        strokeOpacity="0.55"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -287,7 +291,7 @@ export function CrossTable({
                       return (
                         <td key={col.athlete_id} className="px-1 py-1.5" aria-label="играет сам с собой">
                           <span className="mx-auto flex h-7 items-center justify-center rounded-md bg-paper-soft text-ink-400">
-                            <PaddleMark className="h-4 w-4" />
+                            <PaddleMark className="h-[18px] w-[18px]" />
                           </span>
                         </td>
                       );
@@ -487,7 +491,7 @@ export function CrossTable({
                         className="border border-graphite-500 bg-graphite-600 px-1 py-1 text-graphite-300"
                         aria-label="играет сам с собой"
                       >
-                        <PaddleMark className="h-3.5 w-3.5 opacity-70" />
+                        <PaddleMark className="h-4 w-4" />
                       </td>
                     );
                   }
