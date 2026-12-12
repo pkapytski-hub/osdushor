@@ -239,13 +239,31 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
   const firstPlacesIndex = events.findIndex((event) => event.places.length > 0);
   return (
     <div className="space-y-12">
+      {events.length > 1 && (
+        <nav aria-label="Разряды соревнования" className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] uppercase tracking-[0.12em] text-ink-400">Разряды:</span>
+          {events.map((event) => (
+            <a
+              key={event.id}
+              href={`#razryad-${event.id}`}
+              className="inline-flex items-center rounded-full border border-paper-line bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-700 hover:border-clay-300 hover:text-ink-900"
+            >
+              {event.title}
+            </a>
+          ))}
+        </nav>
+      )}
       {events.map((event, index) => {
         const live = eventLiveState(event);
         const placeMap = placesByName(event);
         // Год рождения по фамилии: сетка хранит только имена, год берём из состава.
         const birthYears = new Map(event.entrants.map((entrant) => [entrant.name, entrant.birth_year]));
         return (
-          <section key={event.id} className="space-y-5">
+          <section
+            key={event.id}
+            id={`razryad-${event.id}`}
+            className="scroll-mt-36 space-y-5"
+          >
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-paper-line pb-2">
               <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">{event.title}</h2>
               <span className="text-[11px] uppercase tracking-[0.12em] text-ink-400">
