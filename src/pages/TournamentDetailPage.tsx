@@ -267,7 +267,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                 className="scroll-mt-36 overflow-x-auto rounded-xl border border-paper-line bg-white"
               >
                 <table className="table-paper w-full text-[12px] sm:min-w-[520px] sm:text-sm">
-                  <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
+                  <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-700">
                     <tr>
                       <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:w-20 sm:px-4">Место</th>
                       <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:px-4">
@@ -275,7 +275,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                         <span className="hidden sm:inline">Рейтинг До</span>
                       </th>
                       <th className="px-1 py-2.5 font-medium sm:px-4">Фамилия и имя</th>
-                      <th className="whitespace-nowrap px-0.5 py-2.5 text-center font-medium sm:w-28 sm:px-4">
+                      <th className="w-12 whitespace-nowrap px-1 py-2.5 text-center font-medium sm:w-28 sm:px-4">
                         <span className="sm:hidden">Год</span>
                         <span className="hidden sm:inline">Год рождения</span>
                       </th>
@@ -306,7 +306,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                             </span>
                           )}
                         </td>
-                        <td className="px-0.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
+                        <td className="px-0.5 py-2 text-center tabular-nums text-ink-900 sm:px-4">
                           {row.rating === null ? "—" : formatRating(row.rating)}
                         </td>
                         <td
@@ -320,7 +320,7 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                             <span className="hidden sm:inline">{row.name}</span>
                           </AthleteLink>
                         </td>
-                        <td className="px-0.5 py-2 text-center tabular-nums text-ink-600 sm:px-4">
+                        <td className="px-1 py-2 text-center font-medium tabular-nums text-ink-900 sm:px-4">
                           {row.birth_year ?? "—"}
                         </td>
                         <td
@@ -416,11 +416,11 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                     {group.standings.length > 0 && group.matches.length === 0 && (
                       <div className="overflow-x-auto">
                         <table className="table-paper w-full text-[12px] sm:min-w-[520px] sm:text-sm">
-                          <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
+                          <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-700">
                             <tr>
                               <th className="w-8 px-1 py-2 font-medium sm:px-3">#</th>
                               <th className="px-1 py-2 font-medium sm:px-3">Участник</th>
-                              <th className="w-8 px-0.5 py-2 text-center font-medium sm:w-9 sm:px-3" title="Год рождения">Год</th>
+                              <th className="w-12 px-1 py-2 text-center font-medium sm:w-9 sm:px-3" title="Год рождения">Год</th>
                               <th className="hidden w-7 px-0.5 py-2 text-center font-medium sm:table-cell sm:px-3">И</th>
                               <th className="hidden w-7 px-0.5 py-2 text-center font-medium sm:table-cell sm:px-3">В</th>
                               <th className="hidden w-7 px-0.5 py-2 text-center font-medium sm:table-cell sm:px-3">П</th>
@@ -430,13 +430,13 @@ function EventsSection({ events }: { events: PublicEventView[] }) {
                           <tbody className="divide-y divide-paper-line">
                             {group.standings.map((row) => (
                               <tr key={row.name + row.place}>
-                                <td className="px-1 py-2 text-ink-400 sm:px-3">{row.place}</td>
+                                <td className="px-1 py-2 text-ink-600 sm:px-3">{row.place}</td>
                                 <td className="px-1 py-2 sm:px-3">
                                   <span className="block whitespace-nowrap font-semibold text-ink-900">
                                     {row.name}
                                   </span>
                                 </td>
-                                <td className="px-0.5 py-2 text-center text-ink-600 tabular-nums sm:px-3">
+                                <td className="px-0.5 py-2 text-center font-medium text-ink-900 tabular-nums sm:px-3">
                                   {row.birth_year ?? "—"}
                                 </td>
                                 <td className="hidden px-0.5 py-2 text-center sm:table-cell sm:px-3">{row.played}</td>
@@ -1327,7 +1327,7 @@ export default function TournamentDetailPage() {
               </div>
               <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
                 <table className="table-paper w-full text-[12px] sm:min-w-[520px] sm:text-sm">
-                  <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
+                  <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-700">
                     <tr>
                       <th scope="col" className="w-12 px-1.5 py-2.5 font-medium sm:w-16 sm:px-4">Место</th>
                       <th scope="col" className="px-1.5 py-2.5 font-medium sm:px-4">Спортсмен</th>
@@ -1355,7 +1355,7 @@ export default function TournamentDetailPage() {
                           {splitGender && (
                             <td className="hidden px-4 py-2 text-graphite-600 sm:table-cell">{row.note}</td>
                           )}
-                          <td className="px-1 py-2 text-right text-graphite-600 sm:px-4">
+                          <td className="px-1 py-2 text-right text-graphite-800 sm:px-4">
                             {before === null ? "—" : formatRating(before)}
                           </td>
                           <td className="px-1 py-2 text-right font-display text-navy-900 sm:px-4">
@@ -1497,7 +1497,7 @@ export default function TournamentDetailPage() {
               <h2 className="font-serif text-2xl font-semibold normal-case text-ink-900">Итоговые места и рейтинг</h2>
               <div className="overflow-x-auto rounded-xl border border-paper-line bg-white">
                 <table className="table-paper w-full text-[11.5px] sm:min-w-[520px] sm:text-sm">
-                  <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-400">
+                  <thead className="bg-paper-soft text-[10px] uppercase tracking-[0.12em] text-ink-700">
                     <tr>
                       <th scope="col" className="w-12 px-1.5 py-2.5 sm:w-16 sm:px-4 font-medium">Место</th>
                       <th scope="col" className="px-0.5 py-2.5 sm:px-4 font-medium">Спортсмен</th>
@@ -1527,10 +1527,10 @@ export default function TournamentDetailPage() {
                               <span className="hidden sm:inline">{participant.full_name}</span>
                             </AthleteLink>
                           </td>
-                          <td className="whitespace-nowrap px-0.5 py-2.5 text-graphite-600 sm:px-4">
+                          <td className="whitespace-nowrap px-0.5 py-2.5 text-graphite-800 sm:px-4">
                             {participant.league ? `${participant.league} лига` : "—"}
                           </td>
-                          <td className="px-0.5 py-2.5 sm:px-4 text-right text-graphite-600">{formatRating(participant.rating_before)}</td>
+                          <td className="px-0.5 py-2.5 sm:px-4 text-right text-graphite-800">{formatRating(participant.rating_before)}</td>
                           <td className="px-0.5 py-2.5 sm:px-4 text-right font-display text-navy-900">
                             {participant.rating_after === null || participant.rating_after === undefined
                               ? "—"
@@ -1559,7 +1559,7 @@ export default function TournamentDetailPage() {
                     {item.participants.map((participant) => (
                       <tr key={participant.athlete_id}>
                         <td className="px-4 py-2.5 font-medium text-navy-900">{participant.full_name}</td>
-                        <td className="px-4 py-2.5 text-graphite-600">{participant.birth_year ?? "—"}</td>
+                        <td className="px-4 py-2.5 text-graphite-800">{participant.birth_year ?? "—"}</td>
                         <td className="px-4 py-2.5 text-right font-display text-navy-900">
                           {formatRating(participant.rating_before)}
                         </td>

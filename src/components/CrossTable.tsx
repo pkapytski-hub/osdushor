@@ -126,14 +126,14 @@ export function CrossTable({
             <tr className="border-b border-paper-line">
               <th
                 scope="col"
-                className="sticky left-0 z-20 w-8 bg-white px-1 py-2 text-[11px] font-medium text-ink-400"
+                className="sticky left-0 z-20 w-8 bg-white px-1 py-2 text-[11px] font-medium text-ink-600"
               >
                 #
               </th>
               <th
                 scope="col"
                 className={cn(
-                  "sticky left-8 z-20 min-w-[88px] bg-white px-2 py-2 text-left text-[11px] font-medium text-ink-400",
+                  "sticky left-8 z-20 min-w-[88px] bg-white px-2 py-2 text-left text-[11px] font-medium text-ink-600",
                   scrolled && "border-r border-paper-line",
                 )}
               >
@@ -142,22 +142,22 @@ export function CrossTable({
               {showBirthYear && (
                 <th
                   scope="col"
-                  className="w-12 px-1 py-2 text-[11px] font-medium text-ink-400"
+                  className="w-14 px-2 py-2 text-[11px] font-medium text-ink-600"
                   title="Год рождения"
                 >
                   Год
                 </th>
               )}
               {showRating && (
-                <th scope="col" className="w-16 px-1 py-2 text-[11px] font-medium text-ink-400">
+                <th scope="col" className="w-16 px-1 py-2 text-[11px] font-medium text-ink-600">
                   Рейтинг
                 </th>
               )}
               {ratings && (
                 <>
-                  <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">Было</th>
-                  <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">Стало</th>
-                  <th scope="col" className="w-12 px-1 py-2 text-[11px] font-medium text-ink-400">+/−</th>
+                  <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-600">Было</th>
+                  <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-600">Стало</th>
+                  <th scope="col" className="w-12 px-1 py-2 text-[11px] font-medium text-ink-600">+/−</th>
                 </>
               )}
               {ordered.map((player, index) => (
@@ -171,30 +171,30 @@ export function CrossTable({
               ))}
               <th
                 scope="col"
-                className="hidden w-8 px-1 py-2 text-[11px] font-medium text-ink-400 sm:table-cell"
+                className="hidden w-8 px-1 py-2 text-[11px] font-medium text-ink-600 sm:table-cell"
                 title="Игры"
               >
                 И
               </th>
-              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-400" title="Победы">
+              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-600" title="Победы">
                 В
               </th>
-              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-400" title="Поражения">
+              <th scope="col" className="w-8 px-1 py-2 text-[11px] font-medium text-ink-600" title="Поражения">
                 П
               </th>
-              <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">
+              <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-600">
                 Очки
               </th>
               {showSetsRatio && ratio.show && (
                 <th
                   scope="col"
-                  className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400"
+                  className="w-14 px-1 py-2 text-[11px] font-medium text-ink-600"
                   title="Отношение выигранных партий к проигранным только во встречах между участниками с равными очками. Показывается, когда таких трое и более."
                 >
                   Соотн
                 </th>
               )}
-              <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-400">
+              <th scope="col" className="w-14 px-1 py-2 text-[11px] font-medium text-ink-600">
                 Место
               </th>
             </tr>
@@ -209,7 +209,7 @@ export function CrossTable({
 
               return (
                 <tr key={row.athlete_id} className="border-b border-paper-line last:border-b-0">
-                  <td className="sticky left-0 z-10 w-8 bg-white px-1 py-2 text-[11px] text-ink-400 tabular-nums">
+                  <td className="sticky left-0 z-10 w-8 bg-white px-1 py-2 text-[11px] text-ink-600 tabular-nums">
                     {row.seed || rowIndex + 1}
                   </td>
                   <td
@@ -229,18 +229,18 @@ export function CrossTable({
                     </div>
                   </td>
                   {showBirthYear && (
-                    <td className="whitespace-nowrap px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                    <td className="whitespace-nowrap px-2 py-2 text-[12px] font-medium text-ink-900 tabular-nums">
                       {row.birth_year ?? "—"}
                     </td>
                   )}
                   {showRating && (
-                    <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                    <td className="px-1 py-2 text-[12px] text-ink-900 tabular-nums">
                       {formatRating(row.rating_before)}
                     </td>
                   )}
                   {ratings && (
                     <>
-                      <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                      <td className="px-1 py-2 text-[12px] text-ink-900 tabular-nums">
                         {formatRating(before)}
                       </td>
                       <td className="px-1 py-2 text-[12px] font-semibold text-ink-900 tabular-nums">
@@ -255,7 +255,7 @@ export function CrossTable({
                               ? "text-olive-700"
                               : delta < 0
                                 ? "text-clay-700"
-                                : "text-ink-600",
+                                : "text-ink-700",
                         )}
                       >
                         {delta === null ? "—" : `${delta > 0 ? "+" : ""}${formatRating(delta)}`}
@@ -291,10 +291,10 @@ export function CrossTable({
                           className={cn(
                             "inline-flex min-w-[40px] justify-center rounded-md px-1.5 py-1 text-[12px] font-semibold leading-none tabular-nums",
                             cell.techLoss
-                              ? "bg-paper-soft text-ink-400"
+                              ? "bg-paper-soft text-ink-600"
                               : cell.won
                                 ? "bg-clay-100 text-clay-700"
-                                : "text-ink-400",
+                                : "text-ink-700",
                           )}
                         >
                           {cell.myScore}:{cell.theirScore}
@@ -303,20 +303,20 @@ export function CrossTable({
                     );
                   })}
 
-                  <td className="hidden px-1 py-2 text-[12px] text-ink-600 tabular-nums sm:table-cell">
+                  <td className="hidden px-1 py-2 text-[12px] text-ink-900 tabular-nums sm:table-cell">
                     {row.played > 0 ? row.played : "—"}
                   </td>
-                  <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                  <td className="px-1 py-2 text-[12px] text-ink-900 tabular-nums">
                     {row.played > 0 ? row.wins : "—"}
                   </td>
-                  <td className="px-1 py-2 text-[12px] text-ink-600 tabular-nums">
+                  <td className="px-1 py-2 text-[12px] text-ink-900 tabular-nums">
                     {row.played > 0 ? row.losses : "—"}
                   </td>
                   <td className="px-1 py-2 text-[14px] font-semibold text-ink-900 tabular-nums">
                     {row.played > 0 ? points : "—"}
                   </td>
                   {showSetsRatio && ratio.show && (
-                    <td className="px-1 py-2 text-[12px] whitespace-nowrap text-ink-600">
+                    <td className="px-1 py-2 text-[12px] whitespace-nowrap text-ink-900">
                       {ratio.valueOf(row)}
                     </td>
                   )}

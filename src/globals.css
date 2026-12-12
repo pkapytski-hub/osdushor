@@ -434,7 +434,7 @@
 
   & :where(thead th) {
     background-color: var(--color-paper-soft);
-    color: var(--color-ink-600);
+    color: var(--color-ink-700);
     font-weight: 600;
     letter-spacing: 0;
     text-transform: none;
